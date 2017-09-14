@@ -21,11 +21,43 @@ function bookacti_init_settings() {
 		'bookacti_general_settings', 
 		'bookacti_settings_section_general'
 	);
+	
+	add_settings_field(  
+		'when_events_load', 
+		__( 'When to load the events?', BOOKACTI_PLUGIN_NAME ), 
+		'bookacti_settings_field_when_events_load_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general'
+	);
 
 	add_settings_field(  
 		'started_events_bookable', 
 		__( 'Are started events bookable?', BOOKACTI_PLUGIN_NAME ), 
 		'bookacti_settings_field_started_events_bookable_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general' 
+	);
+
+	add_settings_field(  
+		'default_booking_state', 
+		__( 'Default booking state', BOOKACTI_PLUGIN_NAME ), 
+		'bookacti_settings_field_default_booking_state_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general' 
+	);
+
+	add_settings_field(  
+		'timezone', 
+		__( 'Calendars timezone', BOOKACTI_PLUGIN_NAME ), 
+		'bookacti_settings_field_timezone_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general' 
+	);
+
+	add_settings_field(  
+		'date_format', 
+		__( 'Date format', BOOKACTI_PLUGIN_NAME ), 
+		'bookacti_settings_field_date_format_callback', 
 		'bookacti_general_settings', 
 		'bookacti_settings_section_general' 
 	);
@@ -153,9 +185,9 @@ function bookacti_action_links_in_plugins_table( $links ) {
 add_filter( 'plugin_row_meta', 'bookacti_meta_links_in_plugins_table', 10, 2 );
 function bookacti_meta_links_in_plugins_table( $links, $file ) {
    if ( $file == BOOKACTI_PLUGIN_BASENAME ) {
-		$links[ 'docs' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_user_docs_url',	__( 'http://booking-activities.fr/en/documentation/user-documentation/', BOOKACTI_PLUGIN_NAME ) ) ) . '" title="' . esc_attr( __( 'View Booking Activities Documentation', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Docs', BOOKACTI_PLUGIN_NAME ) . '</a>';
-		$links[ 'report' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_report_url',	'https://github.com/bookingactivities/booking-activities/issues/' ) ) . '" title="' . esc_attr( __( 'Report a bug or request a feature', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Report & Request', BOOKACTI_PLUGIN_NAME ) . '</a>';
-		$links[ 'contact' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_contact_url',	__( 'http://booking-activities.fr/en/#contact', BOOKACTI_PLUGIN_NAME ) ) ) . '" title="' . esc_attr( __( 'Contact us directly', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Contact us', BOOKACTI_PLUGIN_NAME ) . '</a>';
+		$links[ 'docs' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_user_docs_url',	'https://booking-activities.fr/en/documentation/user-documentation/?utm_source=plugin&utm_medium=plugin&utm_content=plugin-list' ) ) . '" title="' . esc_attr( __( 'View Booking Activities Documentation', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Docs', BOOKACTI_PLUGIN_NAME ) . '</a>';
+		$links[ 'report' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_report_url',		'https://github.com/bookingactivities/booking-activities/issues/' ) ) . '" title="' . esc_attr( __( 'Report a bug or request a feature', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Report & Request', BOOKACTI_PLUGIN_NAME ) . '</a>';
+		$links[ 'contact' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_contact_url',		'https://booking-activities.fr/en/#contact?utm_source=plugin&utm_medium=plugin&utm_content=plugin-list' ) ) . '" title="' . esc_attr( __( 'Contact us directly', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Contact us', BOOKACTI_PLUGIN_NAME ) . '</a>';
 	}
 	return $links;
 }
@@ -166,27 +198,28 @@ function bookacti_meta_links_in_plugins_table( $links, $file ) {
 // FIRST20 DISCOUNT NOTICE
 add_action( 'admin_notices', 'bookacti_first20_notice' );
 function bookacti_first20_notice() {
-	if( ! empty( get_option( 'bookacti-first20-notice-dismissed' ) ) || ! current_user_can( 'bookacti_manage_booking_activities' ) ) {
+	$dismissed = get_option( 'bookacti-first20-notice-dismissed' );
+	if( $dismissed || ! current_user_can( 'bookacti_manage_booking_activities' ) ) {
 		return;
 	}
 	
 	$switch_message = false;
+	$viewed = get_option( 'bookacti-first20-notice-viewed' );
 	if( ! empty( $_GET ) && isset( $_GET[ 'page' ] ) ) {
 		if( sanitize_title_with_dashes( $_GET[ 'page' ] ) === 'booking-activities' ) {
 			$switch_message = true;
-			if( empty( get_option( 'bookacti-first20-notice-viewed' ) ) ) {
+			if( ! $viewed ) {
 				update_option( 'bookacti-first20-notice-viewed', 1 );
+				$viewed = 1;
 			}
 			if( isset( $_GET[ 'dismiss_first20_notice' ] ) && wp_verify_nonce( $_GET[ 'nonce' ], 'bookacti_dismiss_first20_notice' ) && current_user_can( 'bookacti_manage_booking_activities' ) ) {
 				update_option( 'bookacti-first20-notice-dismissed', 1 );
 				return;
 			}
-		} else {
-			if( ! empty( get_option( 'bookacti-first20-notice-viewed' ) ) ) {
-				return;
-			}
+		} else if( $viewed ) {
+			return;
 		}
-	} else if( ! empty( get_option( 'bookacti-first20-notice-viewed' ) ) ) {
+	} else if( $viewed ) {
 		return;
 	}
 	?>
@@ -207,7 +240,8 @@ function bookacti_first20_notice() {
 // ASK TO RATE THE PLUGIN 5 STARS
 add_action( 'admin_notices', 'bookacti_5stars_rating_notice' );
 function bookacti_5stars_rating_notice() {
-	if( empty( get_option( 'bookacti-5stars-rating-notice-dismissed' ) ) ) {
+	$dismissed = get_option( 'bookacti-5stars-rating-notice-dismissed' );
+	if( ! $dismissed ) {
 		if( current_user_can( 'bookacti_manage_booking_activities' ) ) {
 			$install_date = get_option( 'bookacti-install-date' );
 			if( ! empty( $install_date ) ) {
@@ -217,9 +251,17 @@ function bookacti_5stars_rating_notice() {
 				if( $nb_days >= 7 ) {
 					?>
 					<div class='notice notice-info bookacti-5stars-rating-notice is-dismissible' >
-						<p><?php esc_html_e( 'You have been using Booking Activities for one week now. We are glad you like it! Please let people know by rating us five stars on wordpress.org, this is really important for us as we provide Booking Activities for free, and it will only take you five minutes.', BOOKACTI_PLUGIN_NAME ); ?></p>
 						<p>
-							<a class='button' href='<?php echo esc_url( 'https://wordpress.org/support/plugin/booking-activities/reviews/' ); ?>' target='_blank' ><?php esc_html_e( "Ok, I'll rate you five stars!", BOOKACTI_PLUGIN_NAME ); ?></a>
+							<?php 
+							_e( '<strong>Booking Activities</strong> has been helping you for one week now.', BOOKACTI_PLUGIN_NAME );
+							/* translators: %s: five stars */
+							echo '<br/>' 
+								. sprintf( esc_html__( 'Would you help it back leaving us a %s rating? We need you now to make it last!', BOOKACTI_PLUGIN_NAME ), 
+								  '<a href="https://wordpress.org/support/plugin/booking-activities/reviews?rate=5#new-post" target="_blank" >&#9733;&#9733;&#9733;&#9733;&#9733;</a>' );
+							?>
+						</p>
+						<p>
+							<a class='button' href='<?php echo esc_url( 'https://wordpress.org/support/plugin/booking-activities/reviews?rate=5#new-post' ); ?>' target='_blank' ><?php esc_html_e( "Ok, I'll rate you five stars!", BOOKACTI_PLUGIN_NAME ); ?></a>
 							<span class='button' id='bookacti-dismiss-5stars-rating' ><?php esc_html_e( "I already rated you, hide this message", BOOKACTI_PLUGIN_NAME ); ?></span>
 						</p>
 					</div>
@@ -252,3 +294,31 @@ function bookacti_dismiss_5stars_rating_notice() {
 		wp_send_json( array( 'status' => 'failed', 'error' => 'not_allowed' ) );
 	}
 }
+
+
+/**
+ * Display a custom message in the footer
+ * 
+ * @param string $footer_text
+ * @return string
+ */
+function bookacti_admin_footer_text( $footer_text ) {
+	if ( ! current_user_can( 'bookacti_manage_booking_activities' ) || ! function_exists( 'bookacti_get_screen_ids' ) ) {
+		return $footer_text;
+	}
+	
+	$current_screen	= get_current_screen();
+	$bookacti_pages	= bookacti_get_screen_ids();
+	
+	// Check to make sure we're on a BA admin page.
+	if ( isset( $current_screen->id ) && in_array( $current_screen->id, $bookacti_pages ) ) {
+		// Change the footer text
+		if ( ! get_option( 'woocommerce_admin_footer_text_rated' ) ) {
+			/* translators: %s: five stars */
+			$footer_text = sprintf( __( 'If <strong>Booking Activities</strong> helps you, help it back leaving us a %s rating. We need you now to make it last!', BOOKACTI_PLUGIN_NAME ), '<a href="https://wordpress.org/support/plugin/booking-activities/reviews?rate=5#new-post" target="_blank" >&#9733;&#9733;&#9733;&#9733;&#9733;</a>' );
+		}
+	}
+
+	return $footer_text;
+}
+add_filter( 'admin_footer_text', 'bookacti_admin_footer_text', 10, 1 );
