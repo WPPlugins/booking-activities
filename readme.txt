@@ -3,9 +3,9 @@ Contributors: bookingactivities
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7EKU434L7NEVC
 Tags: booking activities, booking sport, booking form, event reservation, reservation schedule
 Requires at least: 3.6
-Tested up to: 4.8
+Tested up to: 4.9
 Requires PHP: 5.3
-Stable tag: 1.1.4
+Stable tag: 1.2.3
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -61,6 +61,13 @@ Try this reservation tool live on the [demo website](http://demo.booking-activit
 * Booking actions: validate, cancel, reschedule, ★ refund...
 * ★ Your customers can **cancel** or **reschedule** their bookings and **ask a refund** by themselves
 
+**Notifications**
+
+* **Automatic emails** are sent to both administrator and customer when a booking is made, when its state changes, and when it is rescheduled
+* **Fully customize** and configure all your email notifications
+* In multilangual sites, emails are sent to your customers **in their own language**
+* *Send notifications and **reminders** via email, **SMS and ★ Push**, and set **★ event-specific messages** thanks to [Notification Pack](https://booking-activities.fr/en/downloads/notification-pack/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=notification-pack&utm_content=readme) add-on*
+
 **Translation ready**
 
 * **Multilingual support** with ★ QTranslateX (free plugin)
@@ -69,8 +76,8 @@ Try this reservation tool live on the [demo website](http://demo.booking-activit
 
 **The best inside**
 
-* **API for developpers** (PHP actions and filters, JS actions). *Documentation coming soon.*
-* Use the lattest version of the beautiful and handy **[FullCalendar](https://fullcalendar.io/)**
+* **API for developers** (PHP actions and filters, JS actions). *Documentation coming soon.*
+* Use the latest version of the beautiful and handy **[FullCalendar](https://fullcalendar.io/)**
 
 See the whole [features list here](https://booking-activities.fr/en/documentation/features/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme).
 
@@ -78,6 +85,7 @@ See the whole [features list here](https://booking-activities.fr/en/documentatio
 = Extend these features with add-ons: =
 
 * **[Display Pack](https://booking-activities.fr/en/downloads/display-pack/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=display-pack&utm_content=readme)**: Customize your calendars or set alternative display (datepicker)
+* **[Notification Pack](https://booking-activities.fr/en/downloads/notification-pack/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=notification-pack&utm_content=readme)**: Send notifications and booking reminders by email, SMS and Push
 * **[Prices and Promotions](https://booking-activities.fr/en/downloads/prices-and-promotions/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=prices-and-promotions&utm_content=readme)**: Set prices and discounts on specific events
 * **[Order for Customers](https://booking-activities.fr/en/downloads/order-for-customers/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=order-for-customers&utm_content=readme)**: You can book / place an order in the name of your customers
 * **[Points of Sale](https://booking-activities.fr/en/downloads/points-of-sale/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=points-of-sale&utm_content=readme)**: Each POS manager manage his own products, calendars and bookings
@@ -256,6 +264,20 @@ Just click on the settings wheel above the bookings list, and check 'Display ina
 Now you can see inactive bookings (cancelled, expired, removed, refunded, refund requested).
 
 
+= Email notifications are not sent =
+If you enabled "Asynchronous email" option in Booking Activities settings ("Notifications" tab), emails will be sent the next time someone (anyone) load any page of your website.
+Then, you only need to refresh or visit any page of your website and then check your inbox.
+If you disable "Asynchronous email" option, then the loading will last until the email is actually sent.
+
+
+= Ask for support = 
+**We answer within 48h**. You can contact us in many ways:
+- By email at [contact@booking-activities.fr](mailto:contact@booking-activities.fr)
+- On [WordPress support forum](https://wordpress.org/support/plugin/booking-activities)
+- On [GitHub issue tracker](https://github.com/bookingactivities/booking-activities/issues/)
+
+If you don't receive a reply within 48h by email, a technical problem has probably occurred, please try again, or try on an other medium.
+
 
 == Screenshots ==
 
@@ -273,10 +295,66 @@ Now you can see inactive bookings (cancelled, expired, removed, refunded, refund
 12. Customers also have their bookings list thanks to a shortcode. They can cancel, reschedule or ask a refund by their own (if you allow them).
 13. Your customers can manage their bookings from their WooCommerce orders as well.
 14. Orders status are bound to their bookings status. If bookings are cancelled / booked / refunded, so do the order (and vice-versa).
-
+15. Email notifications are automatically sent to the customer or the administrator when they need to be informed of a change.
+16. Make your emails look just like you want thanks to the HTML editor and special tags. You can also choose to deactivate a notification.
 
 
 == Changelog ==
+
+= 1.2.3 - 2018/01/09 =
+* Fix - AJAX error when creating an activity with PHP 7.1+
+* Fix - Fatal error when trying to update activity which doesn't have events on calendar
+
+= 1.2.2 - 2017/12/27 =
+* Feature - Booking Activities' notifications can now be sent along WooCommerce's notifications
+* Optimization - Events are loaded significantly faster
+* Optimization - Events are loaded at intervals as the user navigates the calendar (configure it in Booking Activities settings)
+* Optimization - Calendar editor operations are processed significantly faster
+* Optimization - Booking forms (with or without WooCommerce) are verified faster
+* Optimization - JS and CSS files are now versioned to allow smart cache refresh
+* Optimization - JS and CSS files are now minified, your pages will load faster
+* Tweak - Use CTRL+G to create a group of events in calendar editor (2+ events must be selected)
+* Tweak - Pressing ENTER key now brings focus "OK" button on dialogs of calendar editor
+* Fix - Loading feedback was displayed before booking system title
+* Fix - Alert pop-up was sometimes displayed on frontend with a permission-related error message
+* Fix - Bookings could still be pending after a WC order failed
+* Fix - Bookings status were not up to date in WooCommerce's notifications
+* Fix - Events didn't appear when "repeat to" value was set to tomorrow
+* Fix - Custom messages were not translated on multilangual sites
+* Fix - Add to cart button label is switched according to WooCommerce variation type
+* Lib - Update FullCalendar to 3.8.0 and Moment JS to 2.20.0
+
+= 1.2.1 - 2017/11/17 =
+* Feature - Added a snap frequency option in editor to place your events at precise timeslot
+* Lib - Updated FullCalendar to 3.6.2 and Moment JS to 2.19.1
+* Tweak - Wordpress 4.9 support
+* Tweak - A button allowing users to make a new booking now appears after a successful booking form submission
+* Fix - Now you can edit events on touch devices (click replaces mouseover)
+* Fix - Fixed events that shouldn't appear / should appear on frontend calendars according to your timezone
+* Fix - Fixed deactivated calendar / activities / events appearing on frontend if the shortcode didn't specified calendar and activities ids
+* Fix - Prevent users to book duplicated bookings by pressing multiple times on the "Book" button
+* Fix - Fixed notification tag "{booking_title}" 
+* Fix - Fixed multilingual event title in notification always showing in site's language
+* Fix - Fixed bookacti_hourly_event WP cron job triggered multiple times
+* Fix - Fixed JS fatal error when trying to format duration for event list
+* Dev - Many refactoring in notifications in anticipation of Notification Pack add-on release. See below.
+* Dev - Functions and hooks related to notifications have undergone changes. Please check the source code if you use them.
+* Dev - bookacti_display_field now support radio and textarea and you can add these to editor setting dialogs
+* Dev - PHP filter Tweak - bookacti_messages have a new $raw parameter
+
+= 1.2.0 - 2017/10/12 =
+* Feature - Send email notifications to the administrator and the customer when a booking is made, when its status changes and when it is rescheduled
+* Feature - Configure and customize email notifications
+* Feature - Configure some messages displayed on frontend directly through Booking Activities settings
+* Tweak - Added a date field in bookings database, so you can know when a booking was made
+* Fix - Wrong locale was loaded on multilingual site (depending on site and users settings)
+* Fix - Dialogs looked glitchy on Chrome
+* Fix - Booking quantity was incorrect if multiple partial refunds were deleted at once in a WooCommerce order
+* Fix - Booking quantity wasn't correctly displayed on bookings list
+* Fix - Min delay before event is no longer limited to a minimum of 1 day. Minimum is now 0 (no delay)
+* Fix - Do not display booking actions on "Pay for orders" pages
+* Lib - Updated FullCalendar to 3.6.0 and Moment JS to 2.19.0
+* Dev - A lot of hooks has been changed, added or removed. Please go to the website for the [complete changelog](https://booking-activities.fr/en/documentation/changelog/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme).
 
 = 1.1.4 - 2017/09/14 =
 * Tweak - You can force event deletion even if it is booked
@@ -305,11 +383,12 @@ Now you can see inactive bookings (cancelled, expired, removed, refunded, refund
 * Fix - Improved readme.txt to provide a better understanding and preview of the plugin
 
 = 1.1.0 - 2017/07/16 =
-* Optimization - Calendars are now loaded faster and on page load (possibility to load after page load in Booking Activities settings)
 * Feature - Manage groups of events! You can group events and make your customer book a bundle of events instead of a single one.
 * Feature - Bind multiple calendars and activities to one product in WooCommerce!
+* Optimization - Calendars are now loaded faster and on page load (possibility to load after page load in Booking Activities settings)
 * Feature - Choose the default booking status after a customer complete the booking form or a WooCommerce order.
 * Feature - Calendars events are now related to your business timezone, and no longer to users' timezone. Customers around the world cannot see / book a past event because of time offset.
+* Feature - You can change how dates are formatted (in grouped events and picked events list only)
 * Tweak - You can change your calendars period regardless of the bookings already done
 * Fix - Apostrophe characters in template / activity / events names are now correctly displayed
 * Fix - Dates are now translated everywhere

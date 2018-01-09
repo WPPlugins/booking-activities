@@ -137,174 +137,26 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Change booking quantity when a partial refund in done, 
 	 * Change booking state when a total refund is done
 	 * 
-	 * @version 1.1.0
+	 * @since 1.2.0 (was named bookacti_update_booking_when_order_item_is_refunded before)
 	 * 
 	 * @param int $refund_id
 	 * @param array $args
 	 */
-	function bookacti_update_booking_when_order_item_is_refunded( $refund_id, $args ) {
+	function bookacti_update_order_bookings_on_refund( $refund_id, $args ) {
 		
 		$refunded_items	= $args[ 'line_items' ];
 		
 		// If a refund has been perform on one or several items
-		if( ! empty( $refunded_items ) ) {
-			
-			// Add refunds of the same bookings to calculate the new quantity
-			$init_qty = array();
-			$new_qty = array();
-			$booking_groups = array();
-			foreach( $refunded_items as $item_id => $refunded_item ) {
-				
-				$refunded_qty		= intval( $refunded_item[ 'qty' ] );
-				
-				if( $refunded_qty <= 0 ) {
-					continue;
-				}
-				
-				$booking_id			= wc_get_order_item_meta( $item_id, 'bookacti_booking_id', true );
-				$booking_group_id	= wc_get_order_item_meta( $item_id, 'bookacti_booking_group_id', true );
-				
-				// Single booking
-				if( ! empty( $booking_id ) ) {
-					
-					$booking = bookacti_get_booking_by_id( $booking_id );
-					$init_qty[ $booking_id ]= $booking->quantity;
-					$new_qty[ $booking_id ][ 'new_qty' ]		= $init_qty[ $booking_id ] - $refunded_qty;
-					$new_qty[ $booking->id ][ 'booking_type' ]	= 'single';
-				
-				// Booking group
-				} else if( ! empty( $booking_group_id ) ) {
-					
-					$bookings = bookacti_get_bookings_by_booking_group_id( $booking_group_id );
-					
-					foreach( $bookings as $booking ) {
-						$init_qty[ $booking->id ]= $booking->quantity;
-						$new_qty[ $booking->id ][ 'new_qty' ]		= $init_qty[ $booking->id ] - $refunded_qty;
-						$new_qty[ $booking->id ][ 'booking_type' ]	= 'group';
-					}
-					
-					$booking_groups[] = $booking_group_id;
-				}
-			}
-			
-			
-			// Set the new quantity or mark the booking as refunded
-			foreach( $new_qty as $booking_id => $refund ) {
-				if( $refund[ 'new_qty' ] > 0 ) {
-					
-					// Update quantity by substracting the refunded quantity
-					$response = bookacti_controller_update_booking_quantity( $booking_id, $refund[ 'new_qty' ], 'admin' );
-					
-					// If something went wrong, delete the refund and die
-					if( ! in_array( $response[ 'status' ], array( 'success', 'no_change' ), true ) ) {
-						bookacti_delete_refund_and_die( $refund_id );
-					}
-					
-				} else {
-					
-					// Update state to refunded
-					$updated1 = bookacti_update_booking_state( $booking_id, 'refunded' );
-					if( $updated1 ) {
-						do_action( 'bookacti_booking_state_changed', $booking_id, 'refunded', array( 'is_admin' => true, 'refund_action' => 'manual' ) );
-					}
-					
-					// Set the quantity back to the old value
-					$updated2 = bookacti_force_update_booking_quantity( $booking_id, $init_qty[ $booking_id ] );
-					
-					// If something went wrong, delete the refund and die
-					if( $updated1 === false || $updated2 === false ) {
-						bookacti_delete_refund_and_die( $refund_id );
-					} 
-				}
-				
-				if( $refund[ 'booking_type' ] === 'single' ) {
-					// Update refunds ids array bound to the booking
-					$refunds = bookacti_get_metadata( 'booking', $booking_id, 'refunds', true );
-					$refunds = is_array( $refunds ) ? $refunds : array();
-					$refunds[] = $refund_id;
-					bookacti_update_metadata( 'booking', $booking_id, array( 'refunds' => $refunds ) );
-				}
-			}
-			
-			
-			// Update booking group state
-			foreach( $booking_groups as $booking_group_id ) {
-				
-				$booking_group_old_qty = bookacti_get_booking_group_quantity( $booking_group_id );
-				$booking_group_new_qty = $booking_group_old_qty - $refunded_qty;
-
-				// If the group will be totally refunded
-				if( $booking_group_new_qty <= 0 ) {
-					
-					$updated_group = bookacti_update_booking_group_state( $booking_group_id, 'refunded' );
-
-					if( $updated_group ) {
-						do_action( 'bookacti_booking_group_state_changed', $booking_group_id, 'refunded', array( 'is_admin' => true, 'refund_action' => 'manual' ) );
-					}
-				}
-				
-				// Update refunds ids array bound to the booking group
-				$group_refunds = bookacti_get_metadata( 'booking_group', $booking_group_id, 'refunds', true );
-				$group_refunds = is_array( $group_refunds ) ? $group_refunds : array();
-				$group_refunds[] = $refund_id;
-				bookacti_update_metadata( 'booking_group', $booking_group_id, array( 'refunds' => $group_refunds ) );
-			}
-		
+		if( $refunded_items ) {
+			bookacti_update_order_bookings_on_items_refund( $refunded_items, $refund_id );
 		
 		// If the order state has changed to 'Refunded'
 		} else {
-			
-			// Double check that the refund is total
-			$order_id			= intval( $args[ 'order_id' ] );
-			$order				= wc_get_order( $order_id );
-			$is_total_refund	= floatval( $order->get_total() ) == floatval( $order->get_total_refunded() );
-			
-			if( $is_total_refund ) {				
-				$items = $order->get_items();
-				foreach( $items as $item_id => $item ) {
-					$booking_id			= wc_get_order_item_meta( $item_id, 'bookacti_booking_id', true );
-					$booking_group_id	= wc_get_order_item_meta( $item_id, 'bookacti_booking_group_id', true );
-					
-					// Single booking
-					if( ! empty ( $booking_id ) ) {
-						
-						// Update booking state to 'refunded'
-						bookacti_update_booking_state( $booking_id, 'refunded' );
-						
-						// Update refunds ids array bound to the booking
-						$refunds = bookacti_get_metadata( 'booking', $booking_id, 'refunds', true );
-						$refunds = is_array( $refunds ) ? $refunds : array();
-						$refunds[] = $refund_id;
-						bookacti_update_metadata( 'booking', $booking_id, array( 'refunds' => $refunds ) );
-						
-						// Add the refund method and yell the booking state change
-						wc_update_order_item_meta( $item_id, '_bookacti_refund_method', 'manual' );
-						
-						do_action( 'bookacti_booking_state_changed', $booking_id, 'refunded', array( 'is_admin' => true, 'refund_action' => 'manual' ) );
-					
-					// Booking group
-					} else if( ! empty ( $booking_group_id ) ) {
-						
-						// Update bookings states to 'refunded'
-						bookacti_update_booking_group_state( $booking_group_id, 'refunded', 'auto', true );
-						
-						// Update refunds ids array bound to the booking
-						$refunds = bookacti_get_metadata( 'booking_group', $booking_group_id, 'refunds', true );
-						$refunds = is_array( $refunds ) ? $refunds : array();
-						$refunds[] = $refund_id;
-						bookacti_update_metadata( 'booking_group', $booking_group_id, array( 'refunds' => $refunds ) );
-						
-						// Add the refund method and yell the booking state change
-						wc_update_order_item_meta( $item_id, '_bookacti_refund_method', 'manual' );
-						
-						do_action( 'bookacti_booking_group_state_changed', $booking_group_id, 'refunded', array( 'is_admin' => true, 'refund_action' => 'manual' ) );
-					
-					}
-				}
-			}
+			$order_id = intval( $args[ 'order_id' ] );
+			bookacti_update_order_bookings_on_order_refund( $order_id, $refund_id );
 		}
 	}
-	add_action( 'woocommerce_refund_created', 'bookacti_update_booking_when_order_item_is_refunded', 10, 2 );
+	add_action( 'woocommerce_refund_created', 'bookacti_update_order_bookings_on_refund', 10, 2 );
 	
 	
 	/**
@@ -327,7 +179,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Change booking quantity and status when a refund is deleted
 	 * 
 	 * @since 1.0.0
-	 * @version 1.1.0
+	 * @version 1.2.0
 	 * 
 	 * @param int $refund_id
 	 * @param int $order_id
@@ -336,9 +188,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		$order = wc_get_order( $order_id );
 		
-		if( empty( $order ) ) {
-			return false;
-		}
+		if( empty( $order ) ) { return false; }
+		
+		// Before anything, clear cache to make sure refunds are up to date 
+		// espacially in case of multiple consecutive refunds
+		$cache_key = WC_Cache_Helper::get_cache_prefix( 'orders' ) . 'refunds' . $order_id;
+		wp_cache_delete( $cache_key, 'orders' );
 		
 		$items = $order->get_items();
 		
@@ -446,7 +301,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						$updated2 = bookacti_update_booking_group_state( $booking_group_id, 'cancelled' );
 						if( $updated2 ) {
 							wc_delete_order_item_meta( $item_id, '_bookacti_refund_method' );
-							do_action( 'bookacti_booking_group_state_changed', $booking_group_id, 'cancelled', array( 'is_admin' => true ) );
+							do_action( 'bookacti_booking_group_state_changed', $booking_group_id, 'cancelled', array( 'is_admin' => true, 'send_notifications' => false ) );
 						}
 					}
 					
@@ -468,11 +323,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						$updated2 = bookacti_update_booking_state( $booking_id, 'cancelled' );
 						if( $updated2 ) {
 							wc_delete_order_item_meta( $item_id, '_bookacti_refund_method' );
-							do_action( 'bookacti_booking_state_changed', $booking_id, 'cancelled', array( 'is_admin' => true ) );
+							do_action( 'bookacti_booking_state_changed', $booking_id, 'cancelled', array( 'is_admin' => true, 'send_notifications' => false ) );
 						}
 					}
 				}
-
+				
 				if( $updated1 === false || $updated2 === false ) {
 					$message = __( 'Error occurs while trying to update booking quantity.', BOOKACTI_PLUGIN_NAME );
 					wp_die( esc_html( $message ) );
@@ -666,10 +521,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<?php 
 						$templates_options = '';
 						foreach( $templates as $template ) {
-							$template_title = apply_filters( 'bookacti_translate_text', $template->title );
+							$template_title = apply_filters( 'bookacti_translate_text', $template[ 'title' ] );
 							$templates_options .= '<option '
-													.  'value="' . esc_attr( $template->id ) . '" '
-													. selected( in_array( $template->id, $current_templates ), true, true ) . ' >'
+													.  'value="' . esc_attr( $template[ 'id' ] ) . '" '
+													. selected( in_array( $template[ 'id' ], $current_templates ), true, true ) . ' >'
 														. esc_html( $template_title )
 												.  '</option>';
 						}
@@ -956,10 +811,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		//Retrieve templates and assiociated data
 		$templates = bookacti_fetch_templates();
-		$templates_array = array();
-		foreach( $templates as $template ) {
-			$templates_array[ $template->id ] = $template->title;
-		}
 		$activities = bookacti_fetch_activities_with_templates_association();
 		$categories	= bookacti_get_group_categories_by_template();
 
@@ -990,10 +841,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$current_groups_single_events	= get_post_meta( $variation->ID, 'bookacti_variable_groups_single_events', true );
 		$current_booking_method			= get_post_meta( $variation->ID, 'bookacti_variable_booking_method', true );
 		
-		$is_default_template			= empty( $templates_array ) || $current_templates === 'parent'			|| is_null( $current_templates );
-		$is_default_activity			= empty( $activities )		|| $current_activities === 'parent'			|| is_null( $current_activities );
-		$is_default_group_categories	= empty( $categories )		|| $current_group_categories === 'parent'	|| is_null( $current_group_categories );
-		$is_default_booking_method		= empty( $templates_array ) || $current_booking_method === 'parent'		|| is_null( $current_booking_method );
+		$is_default_template			= empty( $templates )	|| $current_templates === 'parent'			|| is_null( $current_templates );
+		$is_default_activity			= empty( $activities )	|| $current_activities === 'parent'			|| is_null( $current_activities );
+		$is_default_group_categories	= empty( $categories )	|| $current_group_categories === 'parent'	|| is_null( $current_group_categories );
+		$is_default_booking_method		= empty( $templates )	|| $current_booking_method === 'parent'		|| is_null( $current_booking_method );
 	?>
 		
 		<div class='show_if_variation_activity <?php echo $is_active; ?>'>
@@ -1035,7 +886,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
 						data-parent='<?php echo esc_attr( $parent_template_id ); ?>' 
 						<?php 
-							if( count( $templates_array ) > 1 ) { echo 'style="margin-right:10px;"'; } 
+							if( count( $templates ) > 1 ) { echo 'style="margin-right:10px;"'; } 
 							if( is_array( $current_templates ) && count( $current_templates ) > 1 ) { echo 'multiple'; } 
 						?> >
 					<?php 
@@ -1048,18 +899,18 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						</option>
 					<?php
 					} else if( $is_default_template ) {
-						// Return first template id of $templates_array
-						$current_templates = array( current( array_keys( $templates_array ) ) );
+						// Return first template id of $templates
+						$current_templates = array( current( array_keys( $templates ) ) );
 					}
 					
-					foreach( $templates_array as $key => $value ) {
-						$selected = is_array( $current_templates ) ? selected( in_array( $key, $current_templates ), true, false ) : '';
+					foreach( $templates as $template ) {
+						$selected = is_array( $current_templates ) ? selected( in_array( $template[ 'id' ], $current_templates ), true, false ) : '';
 					
 						echo  '<option '
-								. ' value="' . esc_attr( $key ) . '" '
+								. ' value="' . esc_attr( $template[ 'id' ] ) . '" '
 								. $selected
 							. '>'
-								. esc_html( $value )
+								. esc_html( $template[ 'title' ] )
 							. '</option>';
 					}
 					?>

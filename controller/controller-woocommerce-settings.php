@@ -139,49 +139,132 @@ function bookacti_delete_cart_settings() {
 }
 
 
-// Add bookings list settings
-add_action( 'bookacti_booking_list_tab_filter_after', 'bookacti_add_booking_list_in_cart_filter', 10, 1 );
+/**
+ * Add bookings list settings
+ * 
+ * @version 1.2.0
+ * @param array $params
+ */
 function bookacti_add_booking_list_in_cart_filter( $params ) {
 	$user_id = $params[ 'user_id' ];
+	$show_temporary_bookings_array	= bookacti_get_setting_value( 'bookacti_bookings_settings', 'show_temporary_bookings' );
+	$show_temporary_bookings		= 0;
+	if( is_array( $show_temporary_bookings_array ) && isset( $show_temporary_bookings_array[ $user_id ] ) && ! is_null( $show_temporary_bookings_array[ $user_id ] ) ) {
+		$show_temporary_bookings	= $show_temporary_bookings_array[ $user_id ];
+	}
+		
+	$args = array(
+		'type'	=> 'checkbox',
+		'name'	=> 'bookings-show-temporary-bookings',
+		'id'	=> 'bookacti-bookings-show-temporary-bookings',
+		'value'	=> $show_temporary_bookings,
+		'tip'	=> __( 'Show temporary bookings in the booking list (in cart bookings).', BOOKACTI_PLUGIN_NAME )
+	);
+	
 	?>
 	<div>
 		<label for='bookacti-bookings-show-temporary-bookings' ><?php esc_html_e( 'Show temporary bookings', BOOKACTI_PLUGIN_NAME ); ?></label>
-		<?php
-		$show_temporary_bookings_array	= bookacti_get_setting_value( 'bookacti_bookings_settings', 'show_temporary_bookings' );
-		$show_temporary_bookings		= 0;
-		if( is_array( $show_temporary_bookings_array ) && isset( $show_temporary_bookings_array[ $user_id ] ) && ! is_null( $show_temporary_bookings_array[ $user_id ] ) ) {
-			$show_temporary_bookings	= $show_temporary_bookings_array[ $user_id ];
-		}
-
-		$name	= 'bookings-show-temporary-bookings';
-		$id		= 'bookacti-bookings-show-temporary-bookings';
-		bookacti_onoffswitch( $name, $show_temporary_bookings, $id );
-
-		$tip = __( "Show temporary bookings in the booking list (in cart bookings).", BOOKACTI_PLUGIN_NAME );
-		bookacti_help_tip( $tip );
-		?>
+		<?php bookacti_display_field( $args ); ?>
 	</div>
 <?php
 }
+add_action( 'bookacti_booking_list_tab_filter_after', 'bookacti_add_booking_list_in_cart_filter', 10, 1 );
 
 
-// Add a mention to booking method tip
-add_filter( 'bookacti_booking_methods_tip', 'bookacti_add_wc_mention_to_booking_method_tip', 1, 10 );
+/**
+ * Add a mention to booking method tip
+ * 
+ * @param string $tip
+ * @return string
+ */
 function bookacti_add_wc_mention_to_booking_method_tip( $tip ) {
 	$tip .= '<br/>';
 	$tip .= esc_html__( 'This parameter can be overriden by products settings in woocommerce.', BOOKACTI_PLUGIN_NAME );
 	return $tip;
 }
+add_filter( 'bookacti_booking_methods_tip', 'bookacti_add_wc_mention_to_booking_method_tip', 1, 10 );
 
 
 /**
  * Add a mention to when events load setting tip
  * 
  * @since 1.1.0
+ * @param string $tip
+ * @return string
  */
-add_filter( 'bookacti_when_events_load_tip', 'bookacti_add_wc_mention_to_when_events_load_tip', 1, 10 );
 function bookacti_add_wc_mention_to_when_events_load_tip( $tip ) {
 	$tip .= '<br/>';
 	$tip .= esc_html__( 'WC Variable products calendars will always load after page load.', BOOKACTI_PLUGIN_NAME );
 	return $tip;
 }
+add_filter( 'bookacti_when_events_load_tip', 'bookacti_add_wc_mention_to_when_events_load_tip', 1, 10 );
+
+
+/**
+ * Add notification global settings
+ * 
+ * @since 1.2.2
+ * @param array $notification_settings
+ * @param string $notification_id
+ */
+function bookacti_display_wc_notification_global_settings( $notification_settings, $notification_id ) {
+	
+	$active_with_wc_settings = array( 
+		'admin_new_booking'				=> array( 
+			'label'			=>  __( 'Send when an order is made', BOOKACTI_PLUGIN_NAME ), 
+			'description'	=>  __( 'Wether to send this automatic notification when a new WooCommerce order is made, for each booking (group) of the order.', BOOKACTI_PLUGIN_NAME ) ), 
+		'customer_pending_booking'		=> array( 
+			'label'			=>  __( 'Send when an order is processing', BOOKACTI_PLUGIN_NAME ), 
+			'description'	=>  __( 'Wether to send this automatic notification when a WooCommerce order is "Processing", for each booking (group) affected in the order. It will not be sent for "Pending" orders (when an order is pending payment), because the booking is still considered as temporary. It may be sent along the WooCommerce confirmation email.', BOOKACTI_PLUGIN_NAME ) ), 
+		'customer_booked_booking'		=> array( 
+			'label'			=>  __( 'Send when an order is completed', BOOKACTI_PLUGIN_NAME ), 
+			'description'	=>  __( 'Wether to send this automatic notification when a WooCommerce order is "Completed", for each booking (group) affected in the order. It may be sent along the WooCommerce confirmation email.', BOOKACTI_PLUGIN_NAME ) ), 
+		'customer_cancelled_booking'	=> array( 
+			'label'			=>  __( 'Send when an order is cancelled', BOOKACTI_PLUGIN_NAME ), 
+			'description'	=>  __( 'Wether to send this automatic notification when a WooCommerce order is "Cancelled", for each booking (group) affected in the order. It will not be sent for "Failed" orders (when a pending payment fails), because the booking is still considered as temporary.', BOOKACTI_PLUGIN_NAME ) ),
+		'customer_refunded_booking'		=> array( 
+			'label'			=>  __( 'Send when an order is refunded', BOOKACTI_PLUGIN_NAME ), 
+			'description'	=>  __( 'Wether to send this automatic notification when a WooCommerce order is "Refunded", for each booking (group) affected in the order. It may be sent along the WooCommerce refund email.', BOOKACTI_PLUGIN_NAME ) )
+	);
+	
+	if( in_array( $notification_id, array_keys( $active_with_wc_settings ) ) ) {
+	?>
+		<tr>
+			<th scope='row' ><?php echo $active_with_wc_settings[ $notification_id ][ 'label' ]; ?></th>
+			<td>
+				<?php 
+				$args = array(
+					'type'	=> 'checkbox',
+					'name'	=> 'bookacti_notification[active_with_wc]',
+					'id'	=> 'bookacti_notification_' . $notification_id . 'active_with_wc',
+					'value'	=> $notification_settings[ 'active_with_wc' ] ? $notification_settings[ 'active_with_wc' ] : 0,
+					'tip'	=> $active_with_wc_settings[ $notification_id ][ 'description' ]
+				);
+				bookacti_display_field( $args );
+				?>
+			</td>
+		</tr>
+	<?php
+	}
+}
+add_action( 'bookacti_notification_settings_page_global', 'bookacti_display_wc_notification_global_settings', 10, 2 );
+
+
+/**
+ * Add customizable messages
+ * 
+ * @since 1.2.0
+ * @param array $messages
+ * @return array
+ */
+function bookacti_wc_default_messages( $messages ) {
+	
+	$messages[ 'temporary_booking_success' ] = array(
+		/* translators: '{time}' is a variable standing for an amount of days, hours and minutes. Ex: {time}' can be '1 day, 6 hours, 30 minutes'. */
+		'value'			=> __( 'Your activity is temporarily booked for {time}. Please proceed to checkout.', BOOKACTI_PLUGIN_NAME ),
+		'description'	=> __( 'When a temporary booking is added to cart. Use {time} tag to display the remaining time before expiration.', BOOKACTI_PLUGIN_NAME )
+	);
+	
+	return $messages;
+}
+add_filter( 'bookacti_default_messages', 'bookacti_wc_default_messages', 10, 1 );

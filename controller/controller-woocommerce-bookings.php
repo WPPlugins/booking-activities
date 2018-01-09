@@ -9,7 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Register an hourly reccuring event (used to clean expired bookings)
 	 */
 	function bookacti_register_houly_clean_expired_bookings() {
-		wp_schedule_event( time(), 'hourly', 'bookacti_hourly_event' );
+		if( ! wp_next_scheduled ( 'bookacti_hourly_event' ) ) {
+			wp_schedule_event( time(), 'hourly', 'bookacti_hourly_event' );
+		}
 	}
 	add_action( 'woocommerce_installed', 'bookacti_register_houly_clean_expired_bookings' );
 	add_action( 'bookacti_activate', 'bookacti_register_houly_clean_expired_bookings' );
@@ -121,35 +123,40 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Turn a temporary booking to permanent if order gets complete
 	 * 
+	 * @version 1.2.2
 	 * @param int $order_id
+	 * @param WC_Order $order
 	 */
-	function bookacti_turn_temporary_booking_to_permanent( $order_id ) {
+	function bookacti_turn_temporary_booking_to_permanent( $order_id, $order ) {
 		
 		//Change state of all bookings of the order from 'pending' to 'booked'
-		bookacti_turn_order_bookings_to( $order_id, 'booked', true );
+		bookacti_turn_order_bookings_to( $order, 'booked', true );
 		
 		//It is possible that pending bookings remain bound to the order if the user change his mind after he placed the order, but before he paid it.
 		//He then changed his cart, placed a new order, paid it, and only part of the old order is booked (or even nothing), the rest is still 'pending'
 		//Then we just turn 'pending' booking bound to this order to 'cancelled'
 		bookacti_cancel_order_pending_bookings( $order_id );
 	}
-	add_action( 'woocommerce_order_status_completed', 'bookacti_turn_temporary_booking_to_permanent', 10, 1 );
+	add_action( 'woocommerce_order_status_completed', 'bookacti_turn_temporary_booking_to_permanent', 5, 2 );
 	
 	
 	/**
 	 * Cancel the temporary booking if it failed
 	 * 
+	 * @version 1.2.2
 	 * @param int $order_id
+	 * @param WC_Order $order
 	 */
-	function bookacti_cancelled_order( $order_id ) {
+	function bookacti_cancelled_order( $order_id, $order ) {
 		
 		//Change state of all bookings of the order to 'cancelled' and free the bookings
-		bookacti_turn_order_bookings_to( $order_id, 'cancelled', false );
+		bookacti_turn_order_bookings_to( $order, 'cancelled', false );
 		
 		// It is possible that 'pending' bookings remain if the user has changed his cart before payment, we must cancel them
 		bookacti_cancel_order_pending_bookings( $order_id );
 	}
-	add_action( 'woocommerce_order_status_cancelled', 'bookacti_cancelled_order', 10, 1 );
+	add_action( 'woocommerce_order_status_cancelled', 'bookacti_cancelled_order', 5, 2 );
+	add_action( 'woocommerce_order_status_failed', 'bookacti_cancelled_order', 5, 2 );
 	
 	
 	/**
@@ -193,7 +200,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				// If there are only activities, mark the order as 'completed' and 
 				// a function hooked to woocommerce_order_status_completed will mark the activities as 'booked'
 				if( $are_activities ) {
-					return 'completed';
+					$order_status = 'completed';
 					
 				// If there are at least one activity in the middle of other products, 
 				// we won't mark the order as 'completed', but we still need to mark the activities as 'booked'
@@ -227,18 +234,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Add actions html elements to booking rows
 	 * 
+	 * @version 1.2.0
 	 * @param int $item_id
 	 * @param WC_Order_item $item
 	 * @param WC_Order $order
 	 * @param boolean $plain_text
 	 */
 	function bookacti_add_actions_to_bookings( $item_id, $item, $order, $plain_text = true ) {
-		if( $plain_text ) {
-			if( isset( $item['bookacti_booking_id'] ) ) {
-				echo bookacti_get_booking_actions_html( $item['bookacti_booking_id'], 'front', false, true );
-			} else if( isset( $item['bookacti_booking_group_id'] ) ) {
-				echo bookacti_get_booking_group_actions_html( $item['bookacti_booking_group_id'], 'front', false, true );
-			}
+		if( ! $plain_text || ( isset( $_GET[ 'pay_for_order' ] ) && $_GET[ 'pay_for_order' ] ) ) { return; }
+		
+		if( isset( $item['bookacti_booking_id'] ) ) {
+			echo bookacti_get_booking_actions_html( $item['bookacti_booking_id'], 'front', false, true );
+		} else if( isset( $item['bookacti_booking_group_id'] ) ) {
+			echo bookacti_get_booking_group_actions_html( $item['bookacti_booking_group_id'], 'front', false, true );
 		}
 	}
 	add_action( 'woocommerce_order_item_meta_end', 'bookacti_add_actions_to_bookings', 10, 4 );
@@ -447,136 +455,99 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 
 	/**
-	 * Turn meta state to new status (to be called with bookacti_booking_state_changed)
+	 * Turn order item booking status meta to new status according to given booking id
 	 *
-	 * @since	1.0.0
-	 * @version	1.1.0
+	 * @since 1.2.0 (was bookacti_woocommerce_turn_booking_meta_state_to_new_state before)
 	 * 
 	 * @param int $booking_id
 	 * @param string $new_state
 	 * @param array $args
-	 * @return void
 	 */
-	function bookacti_woocommerce_turn_booking_meta_state_to_new_state( $booking_id, $new_state, $args = array() ) {
+	function bookacti_update_order_item_booking_status_by_booking_id( $booking_id, $new_state, $args = array() ) {
 		
-		if( empty( $booking_id ) ) {
-			return;
-		}
+		if( ! $booking_id ) { return; }
 		
 		$order_id = bookacti_get_booking_order_id( $booking_id );
 		
-		if( empty( $order_id ) ) {
-			return;	
-		}
+		if( ! $order_id ) { return; }
 		
 		$order = wc_get_order( $order_id );
 		
-		if( empty( $order ) ) {
-			return;	
-		}
+		if( ! $order ) { return; }
 		
 		$item = bookacti_get_order_item_by_booking_id( $booking_id );
 		
-		if( empty( $item ) || ! isset( $item[ 'bookacti_booking_id' ] ) ) {
-			return;
-		}
-		
-		// Get old state
-		$old_state = wc_get_order_item_meta( $item[ 'id' ], 'bookacti_state', true );
-
-		// Turn meta state to new state
-		wc_update_order_item_meta( $item[ 'id' ], 'bookacti_state', $new_state );
-
-		// Add refund metadata
-		if( in_array( $new_state, array( 'refunded', 'refund_requested' ), true ) ) {
-			$refund_action = $args[ 'refund_action' ] ? $args[ 'refund_action' ] : 'manual';
-			wc_update_order_item_meta( $item[ 'id' ], '_bookacti_refund_method', $refund_action );
-		}
-
-		// Log booking state change
-		if( $old_state !== $new_state ) {
-			$status_labels = bookacti_get_booking_state_labels();
-			$is_customer_action = get_current_user_id() == bookacti_get_booking_owner( $booking_id );		
-			/* translators: %1$s is booking id, %2$s is old state, %3$s is new state */
-			$order->add_order_note( 
-				sprintf( __( 'Booking #%1$s state has been updated from %2$s to %3$s.', BOOKACTI_PLUGIN_NAME ), 
-						$booking_id, 
-						$status_labels[ $old_state ][ 'label' ], 
-						$status_labels[ $new_state ][ 'label' ] ), 
-				0, 
-				$is_customer_action );
-		}
-		
-		// Turn the order state if it is composed of inactive / pending / booked bookings only
-		bookacti_change_order_state_based_on_its_bookings_state( $order_id );
+		bookacti_update_order_item_booking_status( $item, $new_state, $order, $args );
 	}
-	add_action( 'bookacti_booking_state_changed', 'bookacti_woocommerce_turn_booking_meta_state_to_new_state', 10 , 3 );
+	add_action( 'bookacti_booking_state_changed', 'bookacti_update_order_item_booking_status_by_booking_id', 10 , 3 );
 	
 	
 	/**
-	 * Turn meta state to new status (to be called with bookacti_booking_group_state_changed)
+	 * Turn order item booking status meta to new status according to given booking group id
 	 *
-	 * @since	1.1.0
+	 * @since 1.2.0 (was named bookacti_woocommerce_turn_booking_group_meta_state_to_new_state before)
 	 * 
 	 * @param int $booking_group_id
 	 * @param string $new_state
 	 * @param array $args
 	 * @return void
 	 */
-	function bookacti_woocommerce_turn_booking_group_meta_state_to_new_state( $booking_group_id, $new_state, $args = array() ) {
+	function bookacti_update_order_item_booking_group_status_by_booking_group_id( $booking_group_id, $new_state, $args = array() ) {
 		
-		if( empty( $booking_group_id ) ) {
-			return;
-		}
+		if( ! $booking_group_id ) { return; }
 		
 		$order_id = bookacti_get_booking_group_order_id( $booking_group_id );
 		
-		if( empty( $order_id ) ) {
-			return;	
-		}
+		if( ! $order_id ) {	return;	}
 		
 		$order = wc_get_order( $order_id );
 		
-		if( empty( $order ) ) {
-			return;	
-		}
+		if( ! $order ) { return; }
 		
 		$item = bookacti_get_order_item_by_booking_group_id( $booking_group_id );
 		
-		if( empty( $item ) || ! isset( $item[ 'bookacti_booking_group_id' ] ) ) {
-			return;
-		}
+		if( ! $item || ! isset( $item[ 'bookacti_booking_group_id' ] ) ) { return; }
 		
-		// Get old state
-		$old_state =  wc_get_order_item_meta( $item[ 'id' ], 'bookacti_state', true );
-		
-		// Turn meta state to new state
-		wc_update_order_item_meta( $item[ 'id' ], 'bookacti_state', $new_state );
-
-		// Add refund metadata
-		if( in_array( $new_state, array( 'refunded', 'refund_requested' ), true ) ) {
-			$refund_action = $args[ 'refund_action' ] ? $args[ 'refund_action' ] : 'manual';
-			wc_update_order_item_meta( $item[ 'id' ], '_bookacti_refund_method', $refund_action );
-		}
-
-		// Log booking group state change
-		if( $old_state !== $new_state ) {
-			$status_labels = bookacti_get_booking_state_labels();
-			$is_customer_action = get_current_user_id() == bookacti_get_booking_group_owner( $booking_group_id );		
-			/* translators: %1$s is booking group id, %2$s is old state, %3$s is new state */
-			$order->add_order_note( 
-				sprintf( __( 'Booking group #%1$s state has been updated from %2$s to %3$s.', BOOKACTI_PLUGIN_NAME ), 
-						$booking_group_id, 
-						$status_labels[ $old_state ][ 'label' ], 
-						$status_labels[ $new_state ][ 'label' ] ), 
-				0, 
-				$is_customer_action );
-		}
-		
-		// Turn the order state if it is composed of inactive / pending / booked bookings only
-		bookacti_change_order_state_based_on_its_bookings_state( $order_id );
+		bookacti_update_order_item_booking_status( $item, $new_state, $order, $args );
 	}
-	add_action( 'bookacti_booking_group_state_changed', 'bookacti_woocommerce_turn_booking_group_meta_state_to_new_state', 10 , 3 );
+	add_action( 'bookacti_booking_group_state_changed', 'bookacti_update_order_item_booking_group_status_by_booking_group_id', 10 , 3 );
+	
+	
+	/**
+	 * Turn order items booking status meta to new status
+	 *
+	 * @since 1.2.0
+	 * @version 1.2.2
+	 * 
+	 * @param WC_Order $order
+	 * @param string $new_state
+	 * @param array $args
+	 */
+	function bookacti_update_order_items_booking_status_by_order_id( $order, $new_state, $args ) {
+		
+		if( is_numeric( $order ) ) {
+			$order = wc_get_order( $order );
+		}
+		
+		if( ! $order ) { return; }
+		
+		$order_items = $order->get_items();
+		
+		if( ! $order_items ) { return; }
+		
+		foreach( $order_items as $order_item_id => $order_item ) {
+			$item				= $order_item;
+			$item[ 'id' ]		= $order_item_id;
+			$item[ 'order_id' ]	= $order->get_id();
+			
+			// Do not allow to update order status based on new bookings status 
+			// because this function is actually triggered after order status changed
+			$args[ 'update_order_status' ] = 0;
+			
+			bookacti_update_order_item_booking_status( $item, $new_state, $order, $args );
+		}
+	}
+	add_action( 'bookacti_order_bookings_state_changed', 'bookacti_update_order_items_booking_status_by_order_id', 20, 3 );
 	
 	
 	/**
@@ -816,18 +787,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Update dates after reschedule
 	 * 
+	 * @version 1.2.0
 	 * @param int $booking_id
-	 * @param string $event_start
-	 * @param string $event_end
+	 * @param object $old_booking
+	 * @param array $args
 	 * @return void
 	 */
-	function bookacti_woocommerce_update_booking_dates( $booking_id, $event_start, $event_end ) {
+	function bookacti_woocommerce_update_booking_dates( $booking_id, $old_booking, $args ) {
 		
 		$item = bookacti_get_order_item_by_booking_id( $booking_id );
 			
-		if( empty( $item ) ) {
-			return;
-		}
+		if( ! $item ) { return; }
 		
 		$booked_events = wc_get_order_item_meta( $item[ 'id' ], 'bookacti_booked_events' );
 		
@@ -842,14 +812,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				}
 			}
 			
-			if( ! isset( $key ) ) {
-				return;
-			}
+			if( ! isset( $key ) ) { return;	}
 			
 			// Update only start and end of the desired booking
-			
-			$booked_events[ $key ]->event_start	= $event_start;
-			$booked_events[ $key ]->event_end	= $event_end;
+			$booking = bookacti_get_booking_by_id( $booking_id );
+			$booked_events[ $key ]->event_start	= $booking->event_start;
+			$booked_events[ $key ]->event_end	= $booking->event_end;
 			
 			wc_update_order_item_meta( $item[ 'id' ], 'bookacti_booked_events', json_encode( $booked_events ) );
 			

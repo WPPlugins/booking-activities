@@ -31,8 +31,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 // BOOKINGS FILTERS
-	// Change selected template
-	add_action( 'wp_ajax_bookactiSelectTemplateFilter', 'bookacti_controller_select_template_filter' );
+
+	/**
+	 * AJAX Controller - Change selected template
+	 * 
+	 * @version 1.2.2
+	 */
     function bookacti_controller_select_template_filter() {
 		
 		// Check nonce
@@ -64,30 +68,24 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$activities_html = bookacti_get_activities_html_for_booking_page( $template_ids );
 			
 			// Get calendar settings
-			$settings			= bookacti_get_mixed_template_settings( $template_ids );
+			$template_data		= bookacti_get_mixed_template_data( $template_ids, true );
 			$activity_ids		= bookacti_get_activity_ids_by_template( $template_ids, false );
 			$group_categories	= bookacti_get_group_category_ids_by_template( $template_ids );
 			
-			// Gets calendar content: events, activities and groups
-			$args = array(
-				'calendars' => $template_ids,
-				'activities' => array(),
-				'categories' => array(),
-				'groups_only' => false,
-				'past_events' => true,
-				'context' => 'booking_page'
-			);
-			
-			$events				= bookacti_fetch_events( $args );
+			$events_interval	= bookacti_get_new_interval_of_events( $template_data, array(), false, true );
+			$events				= bookacti_fetch_booked_events( $template_ids, array(), array(), true, $events_interval );
 			$activities_data	= bookacti_get_activities_by_template( $template_ids, true );
 			$groups_events		= bookacti_get_groups_events( $template_ids, $group_categories, array(), true );
 			$groups_data		= bookacti_get_groups_of_events_by_template( $template_ids );
 			$categories_data	= bookacti_get_group_categories_by_template( $template_ids );
+			$bookings			= bookacti_get_number_of_bookings_by_events( $template_ids );
 			
 			wp_send_json( array( 
 				'status'				=> 'success', 
 				'activities_html'		=> $activities_html, 
-				'events'				=> $events, 
+				'events'				=> $events[ 'events' ] ? $events[ 'events' ] : array(), 
+				'events_data'			=> $events[ 'data' ] ? $events[ 'data' ] : array(), 
+				'events_interval'		=> $events_interval,
 				'activities_data'		=> $activities_data, 
 				'groups_events'			=> $groups_events,
 				'groups_data'			=> $groups_data,
@@ -95,12 +93,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				'activity_ids'			=> $activity_ids,
 				'group_categories'		=> $group_categories,
 				'group_categories_data'	=> $categories_data,
-				'settings'				=> $settings
+				'template_data'			=> $template_data,
+				'bookings'				=> $bookings
 			) );
 		} else {
 			wp_send_json( array( 'status' => 'failed', 'error' => 'not_allowed' ) );
 		}
 	}
+	add_action( 'wp_ajax_bookactiSelectTemplateFilter', 'bookacti_controller_select_template_filter' );
 
 
 
@@ -259,7 +259,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * AJAX Controller - Refund a booking
 		 * 
-		 * @version 1.1.0
+		 * @version 1.2.0
 		 */
 		function bookacti_controller_refund_booking() {
 
@@ -294,7 +294,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 					// Hook status changes
 					if( $updated ) {
-						do_action( 'bookacti_booking_state_changed', $booking_id, $new_state, array( 'refund_action' => $refund_action ) );
+						do_action( 'bookacti_booking_state_changed', $booking_id, $new_state, array( 'is_admin' => $is_admin, 'refund_action' => $refund_action ) );
 					}
 
 					// Get new booking actions
@@ -318,11 +318,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		/**
 		 * AJAX Controller - Change booking state
+		 * 
+		 * @version 1.2.0
 		 */
 		function bookacti_controller_change_booking_state() {
 
 			$booking_id			= intval( $_POST[ 'booking_id' ] );
 			$sanitized_state	= sanitize_title_with_dashes( $_POST[ 'new_state' ] );
+			$send_notifications	= $_POST[ 'send_notifications' ] ? 1 : 0;
 			$new_state			= array_key_exists( $sanitized_state, bookacti_get_booking_state_labels() ) ? $sanitized_state : false;
 
 			// Check nonce, capabilities and other params
@@ -346,10 +349,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					$updated= bookacti_update_booking_state( $booking_id, $new_state );
 
 					if( $updated ) {
-
+						
 						$is_bookings_page	= intval( $_POST[ 'is_bookings_page' ] ) === 1 ? true : false;
-						do_action( 'bookacti_booking_state_changed', $booking_id, $new_state, array( 'is_admin' => $is_bookings_page, 'active' => $active ) );
-
+						do_action( 'bookacti_booking_state_changed', $booking_id, $new_state, array( 'is_admin' => $is_bookings_page, 'active' => $active, 'send_notifications' => $send_notifications ) );
+						
 						$actions_html	= bookacti_get_booking_actions_html( $booking_id, 'admin' );
 						$formatted_state= bookacti_format_booking_state( $new_state );
 
@@ -372,6 +375,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		/**
 		 * AJAX Controller - Get booking system data by booking ID
+		 * 
+		 * @version 1.2.2
 		 */
 		function bookacti_controller_get_booking_data() {
 
@@ -384,8 +389,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$booking_data = bookacti_get_booking_data( $booking_id );
 
 				if( is_array( $booking_data ) && ! empty( $booking_data ) ) {
-					$booking_data[ 'status' ] = 'success';
-					wp_send_json( $booking_data );
+					wp_send_json( array( 'status' => 'success', 'booking_data' => $booking_data ) );
 				} else {
 					wp_send_json( array( 'status' => 'failed', 'error' => 'empty_data' ) );
 				}
@@ -401,7 +405,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * AJAX Controller - Reschedule a booking
 		 * 
-		 * @version 1.1.0
+		 * @version 1.2.0
 		 */
 		function bookacti_controller_reschedule_booking() {
 
@@ -421,15 +425,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$booking	= bookacti_get_booking_by_id( $booking_id );
 				$validated	= bookacti_validate_booking_form( 'single', $event_id, $event_start, $event_end, $booking->quantity );
 
-				if( $validated['status'] === 'success' ) {
+				if( $validated[ 'status' ] === 'success' ) {
 
 					$rescheduled = bookacti_reschedule_booking( $booking_id, $event_id, $event_start, $event_end );
 
 					if( $rescheduled ) {
-
-						do_action( 'bookacti_booking_rescheduled', $booking_id, $event_start, $event_end );
 						
 						$is_bookings_page	= intval( $_POST[ 'is_bookings_page' ] );
+						$send_notifications	= $is_bookings_page ? intval( $_POST[ 'send_notifications' ] ) : 1;
+						
+						do_action( 'bookacti_booking_rescheduled', $booking_id, $booking, array( 'is_admin' => $is_bookings_page, 'send_notifications' => $send_notifications ) );
+						
 						$admin_or_front		= $is_bookings_page ? 'both' : 'front';
 						$actions_html		= bookacti_get_booking_actions_html( $booking_id, $admin_or_front );
 
@@ -459,9 +465,28 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	// BOOKING GROUPS
 		
 		/**
+		 * Trigger bookacti_booking_state_changed for each bookings of the group when bookacti_booking_group_state_changed is called
+		 * 
+		 * @since 1.2.0
+		 * @param int $booking_group_id
+		 * @param string $status
+		 * @param array $args
+		 */
+		function bookacti_trigger_booking_state_change_for_each_booking_of_a_group( $booking_group_id, $status , $args ) {
+			$bookings = bookacti_get_bookings_by_booking_group_id( $booking_group_id );
+			$args[ 'booking_group_state_changed' ] = true;
+			foreach( $bookings as $booking ) {
+				do_action( 'bookacti_booking_state_changed', $booking->id, $status, $args );
+			}
+		}
+		add_action( 'bookacti_booking_group_state_changed', 'bookacti_trigger_booking_state_change_for_each_booking_of_a_group', 10, 3 );
+		
+		
+		/**
 		 * AJAX Controller - Cancel a booking group
 		 * 
 		 * @since 1.1.0
+		 * @version 1.2.0
 		 */
 		function bookacti_controller_cancel_booking_group() {
 
@@ -483,10 +508,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					$is_bookings_page	= false;
 					if( isset( $_POST[ 'is_bookings_page' ] ) ) { 
 						$is_bookings_page = intval( $_POST[ 'is_bookings_page' ] ) === 1 ? true : false; 
-					}
-					
-					foreach( $booking_ids as $booking_id ) {
-						do_action( 'bookacti_booking_state_changed', $booking_id, 'cancelled', array( 'is_admin' => $is_bookings_page ) );
 					}
 					
 					do_action( 'bookacti_booking_group_state_changed', $booking_group_id, 'cancelled', array( 'is_admin' => $is_bookings_page ) );
@@ -548,6 +569,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		 * AJAX Controller - Refund a booking group
 		 * 
 		 * @since 1.1.0
+		 * @version 1.2.0
 		 */
 		function bookacti_controller_refund_booking_group() {
 
@@ -584,10 +606,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 					// Hook status changes
 					if( $updated ) {
-						foreach( $booking_ids as $booking_id ) {
-							do_action( 'bookacti_booking_state_changed', $booking_id, $new_state, array( 'refund_action' => $refund_action, 'is_admin' => $is_admin ) );
-						}
-						do_action( 'bookacti_booking_group_state_changed', $booking_group_id, $new_state, array( 'refund_action' => $refund_action, 'is_admin' => $is_admin ) );
+						do_action( 'bookacti_booking_group_state_changed', $booking_group_id, $new_state, array( 'is_admin' => $is_admin, 'refund_action' => $refund_action ) );
 					}
 					
 					// Get new booking actions
@@ -613,11 +632,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		 * AJAX Controller - Change booking group state
 		 * 
 		 * @since 1.1.0
+		 * @version 1.2.0
 		 */
 		function bookacti_controller_change_booking_group_state() {
 
 			$booking_group_id	= intval( $_POST[ 'booking_id' ] );
 			$sanitized_state	= sanitize_title_with_dashes( $_POST[ 'new_state' ] );
+			$send_notifications	= $_POST[ 'send_notifications' ] ? 1 : 0;
 			$new_state			= array_key_exists( $sanitized_state, bookacti_get_booking_state_labels() ) ? $sanitized_state : false;
 
 			// Check nonce, capabilities and other params
@@ -648,11 +669,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 						$is_bookings_page = intval( $_POST[ 'is_bookings_page' ] ) === 1 ? true : false;
 						
-						foreach( $booking_ids as $booking_id ) {
-							do_action( 'bookacti_booking_state_changed', $booking_id, $new_state, array( 'is_admin' => $is_bookings_page, 'active' => $active ) );
-						}
-						
-						do_action( 'bookacti_booking_group_state_changed', $booking_group_id, $new_state, array( 'is_admin' => $is_bookings_page, 'active' => $active ) );
+						do_action( 'bookacti_booking_group_state_changed', $booking_group_id, $new_state, array( 'is_admin' => $is_bookings_page, 'active' => $active, 'send_notifications' => $send_notifications ) );
 						
 						$actions_html	= bookacti_get_booking_group_actions_html( $booking_group_id, 'admin' );
 						$formatted_state= bookacti_format_booking_state( $new_state );
