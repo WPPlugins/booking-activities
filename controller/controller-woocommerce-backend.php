@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Change booking quantity when admin changes order item quantity
 	 * 
-	 * @version 1.1.0
+	 * @version 1.3.0
 	 * 
 	 * @param boolean $check
 	 * @param int $item_id
@@ -40,11 +40,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			if( ! in_array( $response[ 'status' ], array( 'success', 'no_change' ), true ) ) {
 				if( $response[ 'error' ] === 'qty_sup_to_avail' ) {
-					$message =
-					sprintf( __( 'You want to add %1$s bookings to your cart but only %2$s are available on this time slot. '
-							. 'Please choose another event or decrease the quantity. '
-							, BOOKACTI_PLUGIN_NAME ), 
-							$meta_value, $response[ 'availability' ] );
+					$message =  /* translators: %1$s is a variable number of bookings. This sentence is followed by two others : 'but only %1$s is available on this time slot.' and 'Please choose another event or decrease the quantity.' */
+								sprintf( _n( 'You want to make %1$s booking', 'You want to make %1$s bookings', $meta_value, BOOKACTI_PLUGIN_NAME ), $meta_value )
+								/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking' */
+						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], BOOKACTI_PLUGIN_NAME ), $response[ 'availability' ] );
+							
 				} else if( $response[ 'error' ] === 'no_availability' ) {
 					$message = __( 'This event is no longer available. Please choose another event.', BOOKACTI_PLUGIN_NAME );
 
@@ -418,6 +418,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		return bookacti_is_shop_manager() ? true : $allowed;
 	}
 	add_filter( 'bookacti_bypass_template_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
+	add_filter( 'bookacti_bypass_activity_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
 	
 	
 	
@@ -801,7 +802,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Add custom fields for activity variation product type
 	 * 
 	 * @since 1.0.0
-	 * @version 1.1.0
+	 * @version 1.3.3
 	 * 
 	 * @param int $loop
 	 * @param array $variation_data
@@ -884,7 +885,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						id='bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' 
 						class='bookacti_variable_template' 
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
-						data-parent='<?php echo esc_attr( $parent_template_id ); ?>' 
+						data-parent='<?php echo is_array( $parent_template_id ) ? esc_attr( implode( ',', $parent_template_id ) ) : esc_attr( $parent_template_id ); ?>' 
 						<?php 
 							if( count( $templates ) > 1 ) { echo 'style="margin-right:10px;"'; } 
 							if( is_array( $current_templates ) && count( $current_templates ) > 1 ) { echo 'multiple'; } 
@@ -936,7 +937,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						id='bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' 
 						class='bookacti_variable_activity' 
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
-						data-parent='<?php echo esc_attr( $parent_activity_id ); ?>' 
+						data-parent='<?php echo is_array( $parent_activity_id ) ? esc_attr( implode( ',', $parent_activity_id ) ) : esc_attr( $parent_activity_id ); ?>' 
 						<?php 
 							if( count( $activities ) > 1 ) { echo 'style="margin-right:10px;"'; } 
 							if( is_array( $current_activities ) && count( $current_activities ) > 1 ) { echo 'multiple'; } 
@@ -983,7 +984,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						id='bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' 
 						class='bookacti_variable_group_categories' 
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
-						data-parent='<?php echo is_array( $parent_group_categories ) ? esc_attr( implode( ',', $parent_group_categories ) ) : ! empty( $parent_group_categories ) ? esc_attr( $parent_group_categories ) : 'none'; ?>'
+						data-parent='<?php if( is_array( $parent_group_categories ) ) { echo esc_attr( implode( ',', $parent_group_categories ) ); } else if( $parent_group_categories ) { echo esc_attr( $parent_group_categories ); } else { echo 'none'; } ?>' 
 						<?php 
 							if( count( $categories ) > 1 ) { echo 'style="margin-right:10px;"'; } 
 							if( is_array( $current_group_categories ) && count( $current_group_categories ) > 1 ) { echo 'multiple'; } 

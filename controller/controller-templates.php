@@ -740,7 +740,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * AJAX Controller - Update template
 	 * 
-	 * @version	1.0.6
+	 * @version	1.3.2
 	 */
 	function bookacti_controller_update_template() {
 		
@@ -761,12 +761,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// Update template only if its data are consistent
 			if( $is_template_valid['status'] === 'valid' ) {
 
-				$template_settings	= bookacti_format_template_settings( $_POST['templateOptions'] );
-				$template_managers	= bookacti_format_template_managers( $_POST['template-managers'] );
-				
 				$updated_template	= bookacti_update_template( $template_id, $template_title, $template_start, $template_end );
-				$updated_managers	= bookacti_update_managers( 'template', $template_id, $template_managers );
-				$updated_metadata	= bookacti_update_metadata( 'template', $template_id, $template_settings );
+				
+				$updated_metadata = 0;
+				if( isset( $_POST['templateOptions'] ) ) {
+					$template_settings	= bookacti_format_template_settings( $_POST['templateOptions'] );
+					$updated_metadata	= bookacti_update_metadata( 'template', $template_id, $template_settings );
+				}
+				
+				$updated_managers = 0;
+				if( isset( $_POST['template-managers'] ) ) {
+					$template_managers	= bookacti_format_template_managers( $_POST['template-managers'] );
+					$updated_managers	= bookacti_update_managers( 'template', $template_id, $template_managers );
+				}
 				
 				if( $updated_template > 0 || intval( $updated_managers ) > 0 || intval( $updated_metadata ) > 0 ) {
 					$templates_data = bookacti_fetch_templates( $template_id, true );
@@ -829,7 +836,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		if( $is_nonce_valid && $is_allowed ) {
 
-			$updated			= bookacti_update_user_default_template( $template_id );
+			$updated			= update_user_meta( get_current_user_id(), 'bookacti_default_template', $template_id );
 			$activities_list	= bookacti_get_template_activities_list( $template_id );
 			$groups_list		= bookacti_get_template_groups_of_events_list( $template_id );
 			
@@ -877,7 +884,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * AJAX Controller - Create a new activity
 	 * 
-	 * @version 1.2.2
+	 * @version 1.3.0
 	 */
 	function bookacti_controller_insert_activity() {
 
@@ -907,8 +914,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$bound = bookacti_bind_activities_to_template( $activity_id, $template_id );
 			
 			if( $activity_id && $bound ) {
-				$activity_data = bookacti_get_activity( $activity_id );
-				wp_send_json( array( 'status' => 'success', 'activity_id' => $activity_id, 'activity_data' => $activity_data ) );
+				$activity_data	= bookacti_get_activity( $activity_id );
+				$activity_list	= bookacti_get_template_activities_list( $template_id );
+				wp_send_json( array( 'status' => 'success', 'activity_id' => $activity_id, 'activity_data' => $activity_data, 'activity_list' => $activity_list ) );
 			} else {
 				wp_send_json( array( 'status' => 'failed' ) );
 			}
@@ -923,11 +931,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
     /**
 	 * AJAX Controller - Update an activity
 	 * 
-	 * @version 1.2.2
+	 * @version 1.3.0
 	 */
 	function bookacti_controller_update_activity() {
 
-		$activity_id = intval( $_POST['activity-id'] );
+		$activity_id	= intval( $_POST['activity-id'] );
+		$template_id	= intval( $_POST['template-id'] );
 
 		// Check nonce and capabilities
 		$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_activity', 'nonce_insert_or_update_activity', false );
@@ -955,8 +964,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$updated_events		= bookacti_update_events_title( $activity_id, $activity_old_title, $activity_title );
 
 			if( $updated_activity > 0 || $updated_events > 0 || intval( $updated_managers ) > 0 || intval( $updated_metadata ) > 0 ){
-				$activity_data = bookacti_get_activity( $activity_id );
-				wp_send_json( array( 'status' => 'success', 'activity_data' => $activity_data ) );
+				$activity_data	= bookacti_get_activity( $activity_id );
+				$activity_list	= bookacti_get_template_activities_list( $template_id );
+				wp_send_json( array( 'status' => 'success', 'activity_data' => $activity_data, 'activity_list' => $activity_list ) );
 			} else if ( $updated_activity === false && $updated_events >= 0 ){ 
 				wp_send_json( array( 'status' => 'failed_update_activity' ) ); 
 			} else if ( $updated_events === false && $updated_activity >= 0 ){ 
@@ -974,7 +984,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * AJAX Controller - Create an association between existing activities (on various templates) and current template
 	 * 
-	 * @version 1.2.2
+	 * @version 1.3.0
 	 */
 	function bookacti_controller_import_activities() {
 
@@ -1004,10 +1014,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			}
 
 			if( $inserted ) {
-
-				$activities_data = bookacti_get_activities_by_template( $template_id, false );
-
-				wp_send_json( array( 'status' => 'success', 'activity_ids' => $activity_ids, 'activities_data' => $activities_data ) );
+				$activities_data	= bookacti_get_activities_by_template( $template_id, false );
+				$activity_list		= bookacti_get_template_activities_list( $template_id );
+				wp_send_json( array( 'status' => 'success', 'activities_data' => $activities_data, 'activity_list' => $activity_list ) );
 			} else if( $was_empty ) {
 				wp_send_json( array( 'status' => 'no_activity' ) );
 			} else if( ! $was_empty && empty( $activity_ids ) ) {

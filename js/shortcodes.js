@@ -70,9 +70,8 @@ $j( document ).ready( function() {
 							
 							// Reload events
 							var booking_system_id	= booking_system.attr( 'id' );
-							var booking_method		= bookacti.booking_system[ booking_system_id ][ 'method' ];
 							
-							bookacti_booking_method_refetch_events( booking_system, booking_method );
+							bookacti_refresh_booking_numbers( booking_system );
 						}
 						
 					} else {
@@ -144,57 +143,6 @@ $j( document ).ready( function() {
 			}
 			
 			event_summary_data.quantity = quantity;
-		}
-	});
-	
-	
-	// Update booking row after frontend rechedule
-	$j( 'body' ).on( 'bookacti_booking_rescheduled', function( e, booking_id, start, end, response ){
-		if( $j( '.bookacti-user-bookings-list' ).length ) {
-			
-			var row	= $j( '.bookacti-booking-action[data-booking-id="' + booking_id + '"]' ).parents( 'tr' );
-			var event_list = row.find( 'ul.bookacti-booking-events-list' );
-			if( event_list.length ) {
-				
-				// Delete old duration
-				event_list.find( '.bookacti-booking-event-start, .bookacti-booking-event-date-separator, .bookacti-booking-event-end' ).remove();
-				
-				// Get new duration
-				var event_duration_formatted = bookacti_format_event_duration( start, end );
-				
-				// Display new duration
-				event_list.find( 'li' ).append( event_duration_formatted );
-			}
-			
-			// Backward compatibility - For bookings made before Booking Activities 1.1.0
-			var date_container = row.find( '.bookacti-booking-dates' );
-			if( date_container.length ) {
-				var event_start	= moment( start );
-				var event_end	= moment( end );
-
-				//Make 'from' and 'to' intelligible values
-				date_container.find( '.bookacti-date-picked-to' ).removeClass( 'to_hour to_date' );
-				var from_val = event_start.locale( bookacti_localized.current_lang_code ).format( 'LLLL' );
-				var sep_val	= '';
-				var to_val = '';
-				if( event_start.format( 'YYYY-MM-DD' ) === event_end.format( 'YYYY-MM-DD' ) ) { 
-					sep_val		= ' ' + bookacti_localized.to_hour + ' ';
-					to_val		= event_end.locale( bookacti_localized.current_lang_code ).format( 'LT' );
-					date_container.find( '.bookacti-date-picked-to' ).addClass( 'to_hour' );
-				} else {
-					sep_val		= ' ' + bookacti_localized.to_date + ' ';
-					to_val		= event_end.locale( bookacti_localized.current_lang_code ).format( 'LLLL' );
-					date_container.find( '.bookacti-date-picked-to' ).addClass( 'to_date' );
-				}
-
-				//Fill a intelligible field to feedback the user about his choice
-				date_container.find( '.bookacti-booking-start' ).html( from_val );
-				date_container.find( '.bookacti-booking-date-separator' ).html( sep_val );
-				date_container.find( '.bookacti-booking-end' ).html( to_val );
-
-				// Change actions
-				row.find( '.bookacti-booking-actions' ).html( response.actions_html );
-			}
 		}
 	});
 	
