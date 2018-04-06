@@ -41,7 +41,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Change 'user_id' of bookings from customer id to user id when he logs in
 	 * 
 	 * @since 1.0.0
-	 * 
+	 * @version 1.4.0
 	 * @global WooCommerce $woocommerce
 	 * @param string $user_login
 	 * @param WP_User $user
@@ -51,7 +51,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		global $woocommerce;
 		$customer_id = $woocommerce->session->get_customer_id();
 		
-		// Make sure the customer was not logged in (it could be a user switching from two accounts)
+		// Make sure the customer was not logged in (it could be a user switching between two accounts)
 		if( ! bookacti_user_id_exists( $customer_id ) ) {
 			// update customer id to user id
 			bookacti_update_bookings_user_id( $user->ID, $customer_id );
@@ -63,6 +63,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$cart_expiration_date = bookacti_get_cart_expiration_date_per_user( $user->ID );
 			update_user_meta( $user->ID, 'bookacti_expiration_cart', $cart_expiration_date );
 		}
+		
+		// Check if user's cart is still valid or change it if necessary (according to min and max bookings restrictions)
+		bookacti_update_cart_item_quantity_according_to_booking_restrictions( $user->ID );
 	}
 	add_action( 'wp_login', 'bookacti_change_customer_id_to_user_id', 20, 2 );
 	
@@ -313,6 +316,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * To be used since WC 3.0 instead of bookacti_add_values_to_order_item_meta, on woocommerce_checkout_create_order_line_item hook
 	 * 
 	 * @since 1.1.0
+	 * @version 1.4.3
 	 * 
 	 * @param WC_Order_Item_Product $item
 	 * @param string $cart_item_key
@@ -320,11 +324,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @param WC_Order $order
 	 */
 	function bookacti_save_order_item_metadata( $item, $cart_item_key, $values, $order ) {
+		
+		// Do not process non-booking metadata
+		if( ! array_key_exists( '_bookacti_options', $values ) ) { return; }
+		
 		// Single event data
 		if( isset( $values['_bookacti_options']['bookacti_booking_id'] ) ) {
 
 			$state = bookacti_get_booking_state( $values['_bookacti_options']['bookacti_booking_id'] );
 			$item->add_meta_data( 'bookacti_booking_id', intval( $values['_bookacti_options']['bookacti_booking_id'] ), true );
+		
 		// Group of events data
 		} else if( isset( $values['_bookacti_options']['bookacti_booking_group_id'] ) ) {
 
@@ -698,7 +707,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				
 				global $woocommerce;
 				$cart_contents = $woocommerce->cart->get_cart();
-
 				if( ! empty( $cart_contents ) ) {
 
 					$cart_keys = array_keys( $cart_contents );
@@ -1319,10 +1327,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * in case that "in_cart" state is not active
 	 * 
 	 * @since  1.3.0
+	 * @version 1.4.0
 	 * @param  array $posted_data An array of posted data.
 	 * @param  WP_Error $errors
 	 */
-	function bookacti_availability_check_before_checkout( $posted_data, &$errors = null ) {
+	function bookacti_availability_check_before_checkout( $posted_data, $errors = null ) {
 		// Do not make this check if "in_cart" bookings are active, because they already hold their own booking quantity 
 		if( in_array( 'in_cart', bookacti_get_active_booking_states(), true ) ) { return; }
 		

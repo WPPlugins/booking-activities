@@ -6,14 +6,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
  * AJAX Controller - Fetch events in order to display them
  * 
- * @version	1.3.0
+ * @version	1.4.3
  */
 function bookacti_controller_fetch_events() {
 	// Check nonce
 	$is_nonce_valid	= check_ajax_referer( 'bookacti_fetch_events', 'nonce', false );
 	$is_admin		= intval( $_POST[ 'is_admin' ] );
-	
-	$attributes		= bookacti_format_booking_system_attributes( json_decode( stripslashes( $_POST[ 'attributes' ] ), true ) );
+	$raw_attributes	= json_decode( stripslashes( $_POST[ 'attributes' ] ), true );
+	$attributes		= bookacti_format_booking_system_attributes( $raw_attributes );
 	
 	// On admin side only, check capabilities
 	$is_allowed = true;
@@ -33,10 +33,15 @@ function bookacti_controller_fetch_events() {
 	
 	if( $is_nonce_valid && $is_allowed ) {
 		
-		$events_interval = bookacti_sanitize_events_interval( $_POST[ 'interval' ] );
+		$events_interval	= bookacti_sanitize_events_interval( $_POST[ 'interval' ] );
+		$events				= array( 'events' => array(), 'data' => array() );
 		
 		if( $attributes[ 'groups_only' ] ) {
-			$events	= bookacti_fetch_grouped_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], array(), $attributes[ 'group_categories' ], $attributes[ 'past_events' ], $events_interval );
+			$groups_data	= isset( $raw_attributes[ 'groups_data' ] ) ? (array) $raw_attributes[ 'groups_data' ] : array();
+			$groups_ids		= $groups_data ? array_keys( $groups_data ) : array();
+			if( $groups_ids ) {
+				$events	= bookacti_fetch_grouped_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], $groups_ids, $attributes[ 'group_categories' ], $attributes[ 'past_events' ], $events_interval );
+			}
 		} else if( $attributes[ 'bookings_only' ] ) {
 			$events = bookacti_fetch_booked_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], $attributes[ 'status' ], $attributes[ 'user_id' ], $attributes[ 'past_events' ], $events_interval );
 		} else {
@@ -61,7 +66,7 @@ add_action( 'wp_ajax_nopriv_bookactiFetchEvents', 'bookacti_controller_fetch_eve
  * Reload booking system with new attributes via AJAX
  * 
  * @since 1.1.0
- * @version 1.3.2
+ * @version 1.4.3
  */
 function bookacti_controller_reload_booking_system() {
 	
@@ -96,27 +101,31 @@ function bookacti_controller_reload_booking_system() {
 		$html_elements = bookacti_get_booking_method_html( $attributes[ 'method' ], $attributes );
 		
 		// Gets calendar content: events, activities and groups
-		$user_ids = array();
+		$user_ids			= array();
+		$groups_ids			= array();
+		$groups_data		= array();
+		$categories_data	= array();
+		$groups_events		= array();
+		$events				= array( 'events' => array(), 'data' => array() );
+		
+		if( $attributes[ 'group_categories' ] !== false ) {
+			$groups_data		= bookacti_get_groups_of_events( $attributes[ 'calendars' ], $attributes[ 'group_categories' ], $attributes[ 'past_events' ] );
+			$categories_data	= bookacti_get_group_categories( $attributes[ 'calendars' ], $attributes[ 'group_categories' ] );
+			
+			foreach( $groups_data as $group_id => $group_data ) { $groups_ids[] = $group_id; }
+			
+			$groups_events		= ! $groups_ids ? array() : bookacti_get_groups_events( $attributes[ 'calendars' ], $attributes[ 'group_categories' ], $groups_ids );
+		}
+		
 		if( $attributes[ 'groups_only' ] ) {
-			$events		= bookacti_fetch_grouped_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], array(), $attributes[ 'group_categories' ], $attributes[ 'past_events' ], $events_interval );
+			if( $groups_ids ) { 
+				$events	= bookacti_fetch_grouped_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], $groups_ids, $attributes[ 'group_categories' ], $attributes[ 'past_events' ], $events_interval ); 
+			}
 		} else if( $attributes[ 'bookings_only' ] ) {
 			$events		= bookacti_fetch_booked_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], $attributes[ 'status' ], $attributes[ 'user_id' ], $attributes[ 'past_events' ], $events_interval );
 			$user_ids	= $attributes[ 'user_id' ];
 		} else {
 			$events		= bookacti_fetch_events( $attributes[ 'calendars' ], $attributes[ 'activities' ], $attributes[ 'past_events' ], $events_interval );	
-		}
-		
-		$groups_events	= array();
-		if( $attributes[ 'group_categories' ] !== false ) { 
-			$groups_events		= bookacti_get_groups_events( $attributes[ 'calendars' ], $attributes[ 'group_categories' ] );
-		}
-		
-		if( empty( $attributes[ 'group_categories' ] ) ) {
-			$groups_data		= bookacti_get_groups_of_events_by_template( $attributes[ 'calendars' ] );
-			$categories_data	= bookacti_get_group_categories_by_template( $attributes[ 'calendars' ] );
-		} else {
-			$groups_data		= bookacti_get_groups_of_events_by_category( $attributes[ 'group_categories' ] );
-			$categories_data	= bookacti_get_group_categories( $attributes[ 'group_categories' ] );
 		}
 		
 		$activities_data	= bookacti_get_activities_by_template( $attributes[ 'calendars' ], true );

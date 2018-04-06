@@ -3,15 +3,16 @@
 function bookacti_init_booking_system_dialogs() {
 	//Common param
 	$j( '.bookacti-booking-system-dialog' ).dialog({ 
-		modal:      true,
-		autoOpen:   false,
-		minHeight:  300,
-		minWidth:   400,
-		resize:		'auto',
-		show:       true,
-		hide:       true,
-		closeText:  '&#10006;',
-		close: function() {}
+		"modal":		true,
+		"autoOpen":		false,
+		"minHeight":	300,
+		"minWidth":		400,
+		"resize":		'auto',
+		"show":			true,
+		"hide":			true,
+		"dialogClass":	'bookacti-dialog',
+		"closeText":	'&#10006;',
+		"close":		function() {}
 	});
 
 	// Make dialogs close when the user click outside
@@ -61,19 +62,6 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 	if( bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ] ) {
 		var group_id = 'single';
 		
-		var container = $j( '<div />', {});
-		var option_container = $j( '<div />', {
-			'class': 'bookacti-group-of-events-option',
-			'data-group-id': group_id,
-			'data-show-events': 0
-		});
-		var radio = $j( '<input />', {
-			'id': 'bookacti-group-of-events-' + group_id,
-			'type': 'radio',
-			'name': 'group_of_events',
-			'value': group_id
-		});
-		
 		// Show availability or bookings
 		var avail_html = '';
 		if( context === 'booking_page' ) {
@@ -86,22 +74,76 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 			avail_html = availability + ' ' + avail;
 		}
 		
+		// Check event availability
+		var is_available = true;
+		
+		if( typeof bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ] !== 'undefined' ) {
+			// Check the min quantity required
+			is_available = false;
+			var min_qty_ok = false;
+			var activity_id		= parseInt( bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ] );
+			var activity_data	= bookacti.booking_system[ booking_system_id ][ 'activities_data' ][ activity_id ][ 'settings' ];
+			var min_quantity	= typeof activity_data[ 'min_bookings_per_user' ] === 'undefined' ? 0 : ( activity_data[ 'min_bookings_per_user' ] ? parseInt( activity_data[ 'min_bookings_per_user' ] ) : 0 );
+			if( min_quantity <= availability ) { min_qty_ok = true; }
+			
+			// Check the max quantity allowed AND
+			// Check the max number of different users allowed
+			var max_qty_ok = max_users_ok = true;
+			if( typeof bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ] !== 'undefined' ) {
+				var event_start		= event.start instanceof moment ? event.start.format( 'YYYY-MM-DD HH:mm:ss' ) : event.start;
+				var event_end		= event.end instanceof moment ? event.end.format( 'YYYY-MM-DD HH:mm:ss' ) : event.end;
+				var max_quantity	= typeof activity_data[ 'max_bookings_per_user' ] === 'undefined' ? 0 : ( activity_data[ 'max_bookings_per_user' ] ? parseInt( activity_data[ 'max_bookings_per_user' ] ) : 0 );
+				var max_users		= typeof activity_data[ 'max_users_per_event' ] === 'undefined' ? 0 : ( activity_data[ 'max_users_per_event' ] ? parseInt( activity_data[ 'max_users_per_event' ] ) : 0 );
+
+				if( max_quantity || max_users ) {
+					$j.each( bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ], function( i, occurence ){
+						if( event_start === occurence[ 'event_start' ] && event_end === occurence[ 'event_end' ] ) {
+							var qty_booked = parseInt( occurence[ 'current_user_bookings' ] );
+							if( max_users && qty_booked === 0 && occurence[ 'distinct_users' ] >= max_users ) {
+								max_users_ok = false;
+							}
+							if( max_quantity && qty_booked >= max_quantity ) {
+								max_qty_ok = false;
+							}
+							return false; // Break the loop
+						}
+					});
+				}
+			}
+			
+			if( min_qty_ok && max_qty_ok && max_users_ok ) { is_available = true; }
+		}
+		
+		var container = $j( '<div />', {});
+		var option_container = $j( '<div />', {
+			'class': 'bookacti-group-of-events-option',
+			'data-group-id': group_id,
+			'data-show-events': 0
+		});
+		var radio = $j( '<input />', {
+			'id': 'bookacti-group-of-events-' + group_id,
+			'type': 'radio',
+			'name': 'group_of_events',
+			'value': group_id,
+			'disabled': context !== 'booking_page' && ! is_available,
+		});
+		
 		var label = $j( '<label />', {
 			'html': bookacti_localized.single_event + ' <span class="bookacti-group-availability" >(' + avail_html + ')</span>',
 			'for': 'bookacti-group-of-events-' + group_id
 		});
 
 		var event_list = $j( '<ul />', {
-			'class': 'bookacti-group-of-events-list',
+			'class': 'bookacti-group-of-events-list bookacti-custom-scrollbar',
 			'data-group-id': group_id
 		});
 		
-		var event_duration	=  bookacti_format_event_duration( event.start, event.end );
+		var event_duration = bookacti_format_event_duration( event.start, event.end );
 
 		var list_element = $j( '<li />', {
-			'html': '<span class="bookacti-booking-event-title" >'  + event.title + '</span>' 
+			'html': '<span class="bookacti-booking-event-duration" >'  + event_duration + '</span>' 
 				+ '<span class="bookacti-booking-event-title-separator" > - </span>' 
-				+ event_duration
+				+ '<span class="bookacti-booking-event-title" >'  + event.title + '</span>' 
 		});
 		
 		option_container.append( radio );
@@ -119,9 +161,39 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 		group_id = parseInt( group_id );
 		if( typeof bookacti.booking_system[ booking_system_id ][ 'groups_events' ][ group_id ] !== 'undefined' ) {
 			
-			var availability	= bookacti_get_group_availability( booking_system, bookacti.booking_system[ booking_system_id ][ 'groups_events' ][ group_id ] );
+			var availability = bookacti.booking_system[ booking_system_id ][ 'groups_data' ][ group_id ][ 'availability' ];
 			
-			var container = $j( '<div />', {});
+			// Check group of events availability
+			var is_available = true;
+			
+			if( typeof bookacti.booking_system[ booking_system_id ][ 'groups_data' ][ group_id ] !== 'undefined' ) {
+				// Check the min quantity
+				is_available		= false;
+				var min_qty_ok		= false;
+				var group			= bookacti.booking_system[ booking_system_id ][ 'groups_data' ][ group_id ];
+				var category_id		= parseInt( group[ 'category_id' ] );
+				var category_data	= bookacti.booking_system[ booking_system_id ][ 'group_categories_data' ][ category_id ][ 'settings' ];
+				var min_quantity	= typeof category_data[ 'min_bookings_per_user' ] === 'undefined' ? 0 : ( category_data[ 'min_bookings_per_user' ] ? parseInt( category_data[ 'min_bookings_per_user' ] ) : 0 );
+				if( min_quantity <= availability && availability > 0 ) { min_qty_ok = true; }
+				
+				var max_users		= typeof category_data[ 'max_users_per_event' ] === 'undefined' ? 0 : ( category_data[ 'max_users_per_event' ] ? parseInt( category_data[ 'max_users_per_event' ] ) : 0 );
+				var max_quantity	= typeof category_data[ 'max_bookings_per_user' ] === 'undefined' ? 0 : ( category_data[ 'max_bookings_per_user' ] ? parseInt( category_data[ 'max_bookings_per_user' ] ) : 0 );
+				
+				var max_qty_ok = max_users_ok = true;
+				if( max_quantity || max_users ) {
+					var qty_booked = parseInt( group[ 'current_user_bookings' ] );
+					if( max_users && qty_booked === 0 && group[ 'distinct_users' ] >= max_users ) {
+						max_users_ok = false;
+					}
+					if( max_quantity && qty_booked >= max_quantity ) {
+						max_qty_ok = false;
+					}
+				}
+				
+				if( min_qty_ok && max_qty_ok && max_users_ok ) { is_available = true; }
+			}
+			
+			var container = $j( '<div />', {} );
 			var option_container = $j( '<div />', {
 				'class': 'bookacti-group-of-events-option',
 				'data-group-id': group_id,
@@ -131,7 +203,7 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 				'id': 'bookacti-group-of-events-' + group_id,
 				'type': 'radio',
 				'name': 'group_of_events',
-				'disabled': context !== 'booking_page' && availability <= 0,
+				'disabled': context !== 'booking_page' && ! is_available,
 				'value': group_id
 			});
 			
@@ -164,7 +236,7 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 			
 			// Build the group events list
 			var event_list = $j( '<ul />', {
-				'class': 'bookacti-group-of-events-list',
+				'class': 'bookacti-group-of-events-list bookacti-custom-scrollbar',
 				'data-group-id': group_id
 			});
 			
@@ -182,7 +254,9 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 				}
 				
 				var list_element = $j( '<li />', {
-					'html': event.title + ' - ' + event_duration
+					'html':	'<span class="bookacti-booking-event-duration" >'  + event_duration + '</span>' 
+							+ '<span class="bookacti-booking-event-title-separator" > - </span>'  
+							+ '<span class="bookacti-booking-event-title" >'  + event.title + '</span>'
 				});
 				
 				event_list.append( list_element );
@@ -229,13 +303,15 @@ function bookacti_dialog_choose_group_of_events( booking_system, group_ids, even
 				
 				var group_id = $j( '#bookacti-groups-of-events-list input[type="radio"]:checked' ).val();
 				
-				// Pick events and fill form inputs
-				bookacti_unpick_all_events( booking_system );
-				bookacti_pick_events_of_group( booking_system, group_id, event );
+				if( typeof group_id !== 'undefined' ) {
+					// Pick events and fill form inputs
+					bookacti_unpick_all_events( booking_system );
+					bookacti_pick_events_of_group( booking_system, group_id, event );
+
+					booking_system.trigger( 'bookacti_group_of_events_chosen', [ group_id, event ] );
+				}
 				
-				booking_system.trigger( 'bookacti_group_of_events_chosen', [ group_id, event ] );
-				
-				//Close the modal dialog
+				// Close the modal dialog
 				$j( this ).dialog( 'close' );
             }
         }]

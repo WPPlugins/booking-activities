@@ -5,7 +5,7 @@ Tags: booking activities, booking sport, booking form, event reservation, reserv
 Requires at least: 3.6
 Tested up to: 4.9
 Requires PHP: 5.3
-Stable tag: 1.3.3
+Stable tag: 1.4.4
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -60,9 +60,17 @@ Try this reservation tool live on the [demo website](http://demo.booking-activit
 
 **Manage reservations**
 
-* Find all your bookings at a glance on a calendar and in a list. Use dynamic filters, sorting, and custom columns.
+* Find all your bookings at a glance on a calendar and in a list. Use dynamic filters, sorting, and custom columns
 * Booking actions: validate, cancel, reschedule, ★ refund...
 * ★ Your customers can **cancel** or **reschedule** their bookings and **ask a refund** by themselves
+* Permission management system: your managers manage only their own calendars and reservations
+
+**Availability options**
+
+* Set the **booking period**: customers can't book too early or too late
+* Make your **events private** or bookable by multiple users
+* ★ Set the min and max bookings allowed per user per event
+* Offer some activities to certain user roles only
 
 **Notifications**
 
@@ -262,7 +270,7 @@ Then, just click on "Apply Filters". Now you can see all kind of active bookings
 
 
 = Cancelled bookings disapeared from the list, I need to see them! =
-Got to the "Bookings" page. Under the "States" filter, select all the available status (click on a status and press CTRL+A to select all rows).
+Go to the "Bookings" page. Under the "States" filter, select all the available status (click on a status and press CTRL+A to select all rows).
 Click on "Apply Filters" and then you will be able to see inactive bookings (cancelled, expired, removed, refunded, refund requested).
 
 
@@ -302,6 +310,58 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 
 == Changelog ==
+
+= 1.4.4 - 2018/04/06 =
+* Tweak - Changed events list CSS in "Pick a group of events" dialog
+* Tweak - Added a scrollbar in groups of events list in calendar editor
+* Fix - Cannot move, resize or delete an event even if all its bookings are cancelled
+* Fix - Show error message when no event is selected
+* Fix - Calendars cannot close later than 2037-12-31 because of year 2038 bug
+
+= 1.4.3 - 2018/03/09 =
+* Fix - Groups of events were not properly retrieved for WooCommerce variations
+* Fix - PHP notice when updating an order containing non-booking items
+* Fix - PHP notice when updating a WooCommerce product with only 1 calendar, 1 activity or 1 group category
+* Fix - Every classes and CSS instructions are prefixed by "bookacti"
+* Fix - Do not select the single event if choose group of events dialog is validated with no group chosen
+* Fix - Groups of events were sometimes mistakenly disabled in choose group of events dialog
+* Lib - Update FullCalendar to 3.9.0 and Moment JS to 2.21.0
+
+= 1.4.2 - 2018/03/01 =
+* Fix - Groups of events were only retrieved for the first interval if "Groups only" box was checked
+* Fix - Booking calendar didn't appeared on WooCommerce variation switch if the calendar was hidden before
+
+= 1.4.1 - 2018/02/25 =
+* Fix - Error while trying to update an event in calendar editor
+* Fix - Error while trying to delete a group of events
+* Fix - Error while trying to delete a booked event
+
+= 1.4.0 - 2018/02/24 =
+* Feature - Set the advance booking period: customers can book events from X to Y days from today (global option and calendar option)
+* Feature - Set the minimum booking quantity required per user (activity option and group category option)
+* Feature - Set the maximum booking quantity allowed per user (activity option and group category option)
+* Feature - Set the maximum number of different users allowed to book the same (group of) event(s) (for private events) (activity option and group category option)
+* Feature - Set which user roles are allowed to book wich (group of) event(s) (activity option and group category option)
+* Feature - Set the booking changes deadline per activity: customers can change their events X days before they start (global option already exists)
+* Feature - Set whether to allow to book started groups of events (global option and group category option)
+* Tweak - Groups of events can be unselected in calendar editor
+* Optimization - Only the required groups of events data are retrieved on frontend
+* Optimization - Do not process the whole render function while dragging or resizing events
+* Optimization - Instant JS alert while dragging or resizing a booked event instead of waiting for PHP check
+* Optimization - Get event / group of events availability with a single query
+* Fix - Wrong error message when quantity <= 0 in booking form
+* Fix - PHP notice when updating single events and activity or calendar with no managers
+* Fix - Don't display booking actions in emails
+* Fix - PHP warnings and notices when a WooCommerce order was made and notifications sent
+* Fix - JS error on WC variation loaded with another default booking method than "Calendar"
+* Fix - Incorrect booking groups user ids if users made their bookings before logging in
+* Fix - PHP notices after updating custom parameters in calendar editor
+* Fix - JS errors when an event of a group was past
+* Fix - Australia and Arctic timezones added
+* Fix - Multilingual event titles were not displayed in event dialog in calendar editor
+* Fix - No alert displayed while trying to move or resize a booked event
+* Fix - JS error while trying to compute group availability if events of the group were not retrieved yet
+* Fix - PHP notices on activation: Multiple primary keys
 
 = 1.3.3 - 2018/02/11 =
 * Fix - Repeated events were not displayed on today's date at a future time
