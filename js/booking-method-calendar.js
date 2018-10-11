@@ -10,16 +10,16 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 	calendar.fullCalendar({
 
 		// Header : Functionnality to Display above the calendar
-		header:  {
+		header: {
 			left: 'prev,next today',
 			center: 'title',
 			right: 'month,agendaWeek,agendaDay'
 		},
 
 		// OPTIONS
-		locale:					bookacti_localized.current_lang_code,
+		locale:					bookacti_localized.fullcalendar_locale,
 		
-		defaultView:            'agendaWeek',
+		defaultView:            calendar.width() < bookacti_localized.default_view_threshold ? 'agendaDay' : 'agendaWeek',
 		weekNumbersWithinDays:	1,
 		allDaySlot:             false,
 		allDayDefault:          false,
@@ -314,29 +314,35 @@ function bookacti_get_first_and_last_events_on_calendar( calendar ) {
 }
 
 
-// Add class for formatting
+/**
+ * Add CSS classes to events accoding to their size
+ * @version 1.5.9
+ * @param {dom_element} element
+ */
 function bookacti_add_class_according_to_event_size( element ) {
 	
 	var custom_size = bookacti.event_sizes;
 	
 	$j( element ).trigger( 'bookacti_event_sizes', [ element, custom_size ] );
 	
-	if( $j( element ).innerHeight() < custom_size.tiny_height )	{ element.addClass( 'bookacti-tiny-event' ); }
-	if( $j( element ).innerHeight() < custom_size.small_height ){ element.addClass( 'bookacti-small-event' ); }
-	if( $j( element ).innerWidth() < custom_size.narrow_width )	{ element.addClass( 'bookacti-narrow-event' ); }
-	if( $j( element ).innerWidth() > custom_size.wide_width )	{ element.addClass( 'bookacti-wide-event' ); element.removeClass( 'fc-short' ); }
+	if( $j( element ).innerHeight() < custom_size.tiny_height )	{ element.addClass( 'bookacti-tiny-event' ).removeClass( 'bookacti-small-event' ); }
+	if( $j( element ).innerHeight() < custom_size.small_height ){ element.addClass( 'bookacti-small-event' ).removeClass( 'bookacti-tiny-event' ); }
+	if( $j( element ).innerWidth() < custom_size.narrow_width )	{ element.addClass( 'bookacti-narrow-event' ).removeClass( 'bookacti-wide-event' ); }
+	if( $j( element ).innerWidth() > custom_size.wide_width )	{ element.addClass( 'bookacti-wide-event' ).removeClass( 'bookacti-narrow-event' ); element.removeClass( 'fc-short' ); }
 }
 
 
 // Dynamically update calendar settings
 function bookacti_update_calendar_settings( booking_system ) {
 	
+	var calendar			= booking_system.find( '.fc' ).addBack( '.fc' ).first();
+	if( ! calendar.data( 'fullCalendar' ) ) { return false; }
+	
 	var settings_to_update	= {};
 	var booking_system_id	= booking_system.attr( 'id' );
 	var template_data		= bookacti.booking_system[ booking_system_id ][ 'template_data' ];
 	var settings			= $j.extend( true, {}, template_data.settings ); // Clone template data settings to prevent third party to affect the original data
-	var calendar			= booking_system.find( '.fc' ).addBack( '.fc' ).first();
-
+	
 	var availability_period	= bookacti_get_availability_period( booking_system );
 	
 	if( template_data.start && template_data.end ) {
@@ -349,8 +355,6 @@ function bookacti_update_calendar_settings( booking_system ) {
 	if( settings.minTime )		{ settings_to_update.minTime		= settings.minTime; }
 	if( settings.maxTime )		{ settings_to_update.maxTime		= settings.maxTime === '00:00' ? '24:00' : settings.maxTime; }
 	if( settings.snapDuration ) { settings_to_update.snapDuration	= settings.snapDuration; }
-	
-	if( ! calendar.data( 'fullCalendar' ) ) { return false; }
 	
 	calendar.trigger( 'bookacti_before_update_calendar_settings', [ settings_to_update, settings ] );
 	

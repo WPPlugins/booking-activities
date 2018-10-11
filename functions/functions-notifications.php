@@ -318,9 +318,8 @@ function bookacti_get_notifications_tags( $notification_id = '' ) {
 
 /**
  * Get notifications tags and values corresponding to given booking
- * 
  * @since 1.2.0
- * @version 1.2.1
+ * @version 1.5.4
  * @param int $booking_id
  * @param string $booking_type 'group' or 'single'
  * @param string $notification_id
@@ -338,39 +337,41 @@ function bookacti_get_notifications_tags_values( $booking_id, $booking_type, $no
 	
 	$booking = $booking_type === 'group' ? bookacti_get_booking_group_by_id( $booking_id ) : bookacti_get_booking_by_id( $booking_id );
 	
-	if( $booking_type === 'group' ) {
-		$bookings			= bookacti_get_bookings_by_booking_group_id( $booking_id );
-		$group_of_events	= bookacti_get_group_of_events( $booking->event_group_id );
-		
-		$booking_data[ '{booking_quantity}' ]	= bookacti_get_booking_group_quantity( $booking_id );
-		$booking_data[ '{booking_total_qty}' ]	= 0;
-		foreach( $bookings as $grouped_booking ) { $booking_data[ '{booking_total_qty}' ] += intval( $grouped_booking->quantity ); }
-		$booking_data[ '{booking_title}' ]		= $group_of_events ? $group_of_events->title : '';
-		$booking_data[ '{booking_admin_url}' ]	= esc_url( admin_url( 'admin.php?page=bookacti_bookings' ) . '&event_group_id=' . $group_of_events->id );
-		
-	} else {
-		$bookings	= array( $booking );
-		$event		= bookacti_get_event_by_id( $booking->event_id );
-		
-		$booking_data[ '{booking_quantity}' ]	= $booking->quantity;
-		$booking_data[ '{booking_total_qty}' ]	= $booking_data[ '{booking_quantity}' ];
-		$booking_data[ '{booking_title}' ]		= $event ? $event->title : '';
-		$booking_data[ '{booking_start}' ]		= $booking->event_start;
-		$booking_data[ '{booking_end}' ]		= $booking->event_end;
-		$booking_data[ '{booking_admin_url}' ]	= esc_url( admin_url( 'admin.php?page=bookacti_bookings' ) . '&event_id=' . $booking->event_id . '&event_start=' . $booking->event_start . '&event_end=' . $booking->event_end );
-	}
+	if( $booking ) {
+		if( $booking_type === 'group' ) {
+			$bookings			= bookacti_get_bookings_by_booking_group_id( $booking_id );
+			$group_of_events	= bookacti_get_group_of_events( $booking->event_group_id );
 
-	$booking_data[ '{booking_id}' ]				= $booking_id;
-	$booking_data[ '{booking_title}' ]			= $booking_data[ '{booking_title}' ] ? apply_filters( 'bookacti_translate_text', $booking_data[ '{booking_title}' ], $locale ) : '';
-	$booking_data[ '{booking_status}' ]			= bookacti_format_booking_state( $booking->state );
-	$booking_data[ '{booking_list}' ]			= bookacti_get_formatted_booking_events_list( $bookings, 'show', $locale );
-	
-	if( $booking->user_id ) { 
-		$user = get_user_by( 'id', $booking->user_id );
-		if( $user ) { 
-			$booking_data[ '{user_firstname}' ]	= $user->first_name;
-			$booking_data[ '{user_lastname}' ]	= $user->last_name;
-			$booking_data[ '{user_email}' ]		= $user->user_email;
+			$booking_data[ '{booking_quantity}' ]	= bookacti_get_booking_group_quantity( $booking_id );
+			$booking_data[ '{booking_total_qty}' ]	= 0;
+			foreach( $bookings as $grouped_booking ) { $booking_data[ '{booking_total_qty}' ] += intval( $grouped_booking->quantity ); }
+			$booking_data[ '{booking_title}' ]		= $group_of_events ? $group_of_events->title : '';
+			$booking_data[ '{booking_admin_url}' ]	= esc_url( admin_url( 'admin.php?page=bookacti_bookings' ) . '&event_group_id=' . $group_of_events->id );
+
+		} else {
+			$bookings	= array( $booking );
+			$event		= bookacti_get_event_by_id( $booking->event_id );
+
+			$booking_data[ '{booking_quantity}' ]	= $booking->quantity;
+			$booking_data[ '{booking_total_qty}' ]	= $booking_data[ '{booking_quantity}' ];
+			$booking_data[ '{booking_title}' ]		= $event ? $event->title : '';
+			$booking_data[ '{booking_start}' ]		= $booking->event_start;
+			$booking_data[ '{booking_end}' ]		= $booking->event_end;
+			$booking_data[ '{booking_admin_url}' ]	= esc_url( admin_url( 'admin.php?page=bookacti_bookings' ) . '&event_id=' . $booking->event_id . '&event_start=' . $booking->event_start . '&event_end=' . $booking->event_end );
+		}
+
+		$booking_data[ '{booking_id}' ]				= $booking_id;
+		$booking_data[ '{booking_title}' ]			= $booking_data[ '{booking_title}' ] ? apply_filters( 'bookacti_translate_text', $booking_data[ '{booking_title}' ], $locale ) : '';
+		$booking_data[ '{booking_status}' ]			= bookacti_format_booking_state( $booking->state );
+		$booking_data[ '{booking_list}' ]			= bookacti_get_formatted_booking_events_list( $bookings, 'show', $locale );
+
+		if( $booking->user_id ) { 
+			$user = get_user_by( 'id', $booking->user_id );
+			if( $user ) { 
+				$booking_data[ '{user_firstname}' ]	= $user->first_name;
+				$booking_data[ '{user_lastname}' ]	= $user->last_name;
+				$booking_data[ '{user_email}' ]		= $user->user_email;
+			}
 		}
 	}
 	
@@ -390,6 +391,7 @@ function bookacti_get_notifications_tags_values( $booking_id, $booking_type, $no
  * Send a notification according to its settings
  * 
  * @since 1.2.1 (was bookacti_send_email in 1.2.0)
+ * @version 1.5.8
  * @param string $notification_id Must exists in "bookacti_notifications_default_settings"
  * @param int $booking_id
  * @param string $booking_type "single" or "group"
@@ -410,7 +412,7 @@ function bookacti_send_notification( $notification_id, $booking_id, $booking_typ
 	$notification = bookacti_get_notification_settings( $notification_id );
 	
 	// Replace or add notification settings
-	if( $args && $args[ 'notification' ] ) {
+	if( ! empty( $args ) && ! empty( $args[ 'notification' ] ) ) {
 		$notification = array_merge( $notification, $args[ 'notification' ] );
 	}
 	
@@ -441,9 +443,15 @@ function bookacti_send_notification( $notification_id, $booking_id, $booking_typ
 	$tags = bookacti_get_notifications_tags_values( $booking_id, $booking_type, $notification_id, $locale );
 	
 	// Replace or add tags values
-	if( $args && $args[ 'tags' ] ) {
+	if( ! empty( $args ) && ! empty( $args[ 'tags' ] ) ) {
 		$tags = array_merge( $tags, $args[ 'tags' ] );
 	}
+	
+	$notification	= apply_filters( 'bookacti_notification_data', $notification, $tags, $locale, $booking_id, $booking_type, $args );
+	$tags			= apply_filters( 'bookacti_notification_tags', $tags, $notification, $locale, $booking_id, $booking_type, $args );
+	$allow_sending	= apply_filters( 'bookacti_notification_sending_allowed', true, $notification, $tags, $locale, $booking_id, $booking_type, $args );
+	
+	if( ! $allow_sending ) { bookacti_restore_locale(); return array(); } 
 	
 	// Send email notification
 	$sent = array( 'email' => 0 );
@@ -505,4 +513,44 @@ function bookacti_send_email_notification( $notification, $tags = array(), $loca
 	do_action( 'bookacti_email_notification_sent', $sent, $email_data, $notification, $tags, $locale );
 	
 	return $sent;
+}
+
+
+// Allow this function to be replaced
+if( ! function_exists( 'bookacti_send_new_user_notification' ) ) {
+
+/**
+ * Email login credentials to a newly-registered user in an asynchronous way
+ * @since 1.5.0
+ * @global string  $wp_version
+ * @param  int     $user_id   User ID.
+ * @param  string  $notify    Optional. Type of notification that should happen. Accepts 'admin' or an empty
+ *                            string (admin only), 'user', or 'both' (admin and user). Default 'both'.
+ * @param  boolean $async     Whether to send the notification asynchronously. 
+ */
+function bookacti_send_new_user_notification( $user_id, $notify = 'both', $async = true ) {
+	// Send notifications asynchronously
+	$allow_async = apply_filters( 'bookacti_allow_async_notifications', bookacti_get_setting_value( 'bookacti_notifications_settings', 'notifications_async' ) );
+	if( $allow_async && $async ) {
+		wp_schedule_single_event( time(), 'bookacti_send_async_new_user_notification', array( $user_id, $notify, false ) );
+		return;
+	}	
+	
+	// Send new user email in a backward compatible way
+	global $wp_version;
+	if( $notify === 'user' && version_compare( $wp_version, '4.6.0', '<' ) ) { $notify = 'both'; }
+	
+	if( version_compare( $wp_version, '4.3.1', '>=' ) ) {
+		wp_new_user_notification( $user_id, null, $notify );
+	} else if( version_compare( $wp_version, '4.3.0', '==' ) ) {
+		wp_new_user_notification( $user_id, $notify );
+	} else {
+		$user = get_user_by( 'id', $user_id );
+		wp_new_user_notification( $user_id, $user->user_pass );
+	}
+}
+
+// Hook the asynchronous call and send the new user notification
+add_action( 'bookacti_send_async_new_user_notification', 'bookacti_send_new_user_notification', 10, 3 );
+
 }

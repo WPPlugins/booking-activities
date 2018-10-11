@@ -98,6 +98,14 @@ function bookacti_init_settings() {
 		'bookacti_general_settings', 
 		'bookacti_settings_section_general' 
 	);
+
+	add_settings_field(  
+		'default_calendar_view_threshold', 
+		__( 'Responsive calendar view threshold', BOOKACTI_PLUGIN_NAME ), 
+		'bookacti_settings_field_default_calendar_view_threshold_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general' 
+	);
 	
 	
 	
@@ -214,14 +222,18 @@ add_action( 'admin_init', 'bookacti_init_settings' );
  * Add screen options
  * 
  * @since 1.3.0
+ * @version 1.5.0
  */
 function bookacti_add_screen_options() {
 	add_action( 'load-booking-activities_page_bookacti_bookings', 'bookacti_display_bookings_screen_options' );
+	add_action( 'load-booking-activities_page_bookacti_forms', 'bookacti_display_forms_screen_options' );
 }
 add_action( 'admin_menu', 'bookacti_add_screen_options', 20 );
 
+
 /**
  * Add booking page columns screen options
+ * @since 1.3.0
  */
 function bookacti_add_booking_page_screen_option() {
 	new Bookings_List_Table();
@@ -230,17 +242,28 @@ add_action( 'admin_head-booking-activities_page_bookacti_bookings', 'bookacti_ad
 
 
 /**
- * Save screen options
- * 
- * @since 1.3.0
+ * Add form page columns screen options
+ * @since 1.5.0
  */
-function bookacti_save_bookings_screen_options( $status, $option, $value ) {
-	if( 'bookacti_bookings_per_page' == $option ) {
+function bookacti_add_form_page_screen_option() {
+	if( empty( $_REQUEST[ 'action' ] ) || ! in_array( $_REQUEST[ 'action' ], array( 'edit', 'new' ), true ) ) {
+		new Forms_List_Table();
+	}
+}
+add_action( 'admin_head-booking-activities_page_bookacti_forms', 'bookacti_add_form_page_screen_option' );
+
+
+/**
+ * Save screen options
+ * @since 1.5.0 (was bookacti_save_bookings_screen_options)
+ */
+function bookacti_save_screen_options( $status, $option, $value ) {
+	if( 'bookacti_bookings_per_page' == $option || 'bookacti_forms_per_page' == $option ) {
 		return $value;
 	}
 	return $status;
 }
-add_filter( 'set-screen-option', 'bookacti_save_bookings_screen_options', 10, 3 );
+add_filter( 'set-screen-option', 'bookacti_save_screen_options', 10, 3 );
 
 
 
@@ -271,7 +294,7 @@ function bookacti_fill_notification_settings_page( $notification_id ) {
 
 		<?php do_action( 'bookacti_notification_settings_page_before', $notification_settings, $notification_id ); ?>
 
-		<h3><?php _ex( 'Global notifications settings', BOOKACTI_PLUGIN_NAME ); ?></h3>
+		<h3><?php _e( 'Global notifications settings', BOOKACTI_PLUGIN_NAME ); ?></h3>
 		<table class='form-table' id='bookacti-notification-global-settings' >
 			<tbody>
 				<tr>
@@ -354,9 +377,7 @@ function bookacti_fill_notification_settings_page( $notification_id ) {
 							// Notification Pack promo
 							$is_plugin_active = bookacti_is_plugin_active( 'ba-notification-pack/ba-notification-pack.php' );
 							if( ! $is_plugin_active ) {
-								$addon_link  = '<a href="https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=settings-notification-list" target="_blank" >';
-								$addon_link .= esc_html__( 'Notification Pack', BOOKACTI_PLUGIN_NAME );
-								$addon_link .= '</a>';
+								$addon_link  = '<a href="https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=settings-notification-list" target="_blank" >Notification Pack</a>';
 								/* translators: %1$s is the placeholder for Notification Pack add-on link */
 								$tip = sprintf( esc_html__( 'You can set a specific message on events, activities, groups of events and group categories and use it in your notifications thanks to %1$s add-on.', BOOKACTI_PLUGIN_NAME ), $addon_link );
 								?>
@@ -496,9 +517,8 @@ add_action( 'bookacti_updated', 'bookacti_format_old_notifications_settings', 10
 
 /**
  * Display messages fields
- * 
  * @since 1.2.0
- * @version 1.3.0
+ * @version 1.5.7
  */
 function bookacti_display_messages_fields() {
 	$messages = bookacti_get_messages( true );
@@ -507,9 +527,9 @@ function bookacti_display_messages_fields() {
 		<div class='bookacti-message-setting' >
 			<em><?php echo $message[ 'description' ] ?></em><br/>
 			<?php if( isset( $message[ 'input_type' ] ) && $message[ 'input_type' ] === 'textarea' ) { ?>
-			<textarea id='bookacti_messages_settings_<?php echo $message_id; ?>' name='bookacti_messages_settings[<?php echo $message_id; ?>]' ><?php echo $message[ 'value' ]; ?></textarea>
+				<textarea id='bookacti_messages_settings_<?php echo $message_id; ?>' name='bookacti_messages_settings[<?php echo $message_id; ?>]' ><?php echo esc_textarea( $message[ 'value' ] ); ?></textarea>
 			<?php } else { ?>
-				<input type='text' id='bookacti_messages_settings_<?php echo $message_id; ?>' name='bookacti_messages_settings[<?php echo $message_id; ?>]' value='<?php echo $message[ 'value' ]; ?>' />
+				<input type='text' id='bookacti_messages_settings_<?php echo $message_id; ?>' name='bookacti_messages_settings[<?php echo $message_id; ?>]' value='<?php esc_attr_e( $message[ 'value' ] ); ?>' />
 			<?php } ?>
 		</div>
 <?php
@@ -531,7 +551,7 @@ function bookacti_action_links_in_plugins_table( $links ) {
    $links = array( 'settings' => '<a href="' . admin_url( 'admin.php?page=bookacti_settings' ) . '" title="' . esc_attr( __( 'Manage Booking Activities Settings', BOOKACTI_PLUGIN_NAME ) ) . '">' . __( 'Settings', BOOKACTI_PLUGIN_NAME ) . '</a>' ) + $links;
    return $links;
 }
-add_filter( 'plugin_action_links_' . BOOKACTI_PLUGIN_BASENAME, 'bookacti_action_links_in_plugins_table', 10, 1 );
+add_filter( 'plugin_action_links_' . BOOKACTI_PLUGIN_NAME . '/' . BOOKACTI_PLUGIN_NAME . '.php', 'bookacti_action_links_in_plugins_table', 10, 1 );
 
 
 /** 
@@ -542,7 +562,7 @@ add_filter( 'plugin_action_links_' . BOOKACTI_PLUGIN_BASENAME, 'bookacti_action_
  * @return string
  */
 function bookacti_meta_links_in_plugins_table( $links, $file ) {
-   if ( $file == BOOKACTI_PLUGIN_BASENAME ) {
+   if ( $file == BOOKACTI_PLUGIN_NAME . '/' . BOOKACTI_PLUGIN_NAME . '.php' ) {
 		$links[ 'docs' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_user_docs_url',	'https://booking-activities.fr/en/documentation/user-documentation/?utm_source=plugin&utm_medium=plugin&utm_content=plugin-list' ) ) . '" title="' . esc_attr( __( 'View Booking Activities Documentation', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Docs', BOOKACTI_PLUGIN_NAME ) . '</a>';
 		$links[ 'report' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_report_url',		'https://github.com/bookingactivities/booking-activities/issues/' ) ) . '" title="' . esc_attr( __( 'Report a bug or request a feature', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Report & Request', BOOKACTI_PLUGIN_NAME ) . '</a>';
 		$links[ 'contact' ]	= '<a href="' . esc_url( apply_filters( 'bookacti_contact_url',		'https://booking-activities.fr/en/#contact?utm_source=plugin&utm_medium=plugin&utm_content=plugin-list' ) ) . '" title="' . esc_attr( __( 'Contact us directly', BOOKACTI_PLUGIN_NAME ) ) . '" target="_blank" >' . esc_html__( 'Contact us', BOOKACTI_PLUGIN_NAME ) . '</a>';
@@ -556,53 +576,8 @@ add_filter( 'plugin_row_meta', 'bookacti_meta_links_in_plugins_table', 10, 2 );
 // ADMIN PROMO NOTICES
 
 /** 
- * Display FIRST20 promo notice
- * 
- * @return void
- */
-function bookacti_first20_notice() {
-	$dismissed = get_option( 'bookacti-first20-notice-dismissed' );
-	if( $dismissed || ! current_user_can( 'bookacti_manage_booking_activities' ) ) {
-		return;
-	}
-	
-	$switch_message = false;
-	$viewed = get_option( 'bookacti-first20-notice-viewed' );
-	if( ! empty( $_GET ) && isset( $_GET[ 'page' ] ) ) {
-		if( sanitize_title_with_dashes( $_GET[ 'page' ] ) === 'booking-activities' ) {
-			$switch_message = true;
-			if( ! $viewed ) {
-				update_option( 'bookacti-first20-notice-viewed', 1 );
-				$viewed = 1;
-			}
-			if( isset( $_GET[ 'dismiss_first20_notice' ] ) && wp_verify_nonce( $_GET[ 'nonce' ], 'bookacti_dismiss_first20_notice' ) && current_user_can( 'bookacti_manage_booking_activities' ) ) {
-				update_option( 'bookacti-first20-notice-dismissed', 1 );
-				return;
-			}
-		} else if( $viewed ) {
-			return;
-		}
-	} else if( $viewed ) {
-		return;
-	}
-	?>
-		<div class='notice notice-success bookacti-first20-notice is-dismissible' >
-			<p><?php esc_html_e( 'Welcome to Booking Activities! To thank you for using our booking plugin, we give you a 20% discount on every add-ons with the code "FIRST20" on your first purchase on booking-activities.fr.', BOOKACTI_PLUGIN_NAME ); ?></p>
-			<p>
-			<?php if( ! $switch_message ) { ?>
-				<a class='button' href='<?php echo esc_url( admin_url( 'admin.php?page=booking-activities' ) ); ?>' ><?php esc_html_e( 'See add-ons and hide this message', BOOKACTI_PLUGIN_NAME ); ?></a>
-			<?php } else { ?>
-				<a class='button' href='<?php echo esc_url(  wp_nonce_url( admin_url( 'admin.php?page=booking-activities&dismiss_first20_notice=1' ), 'bookacti_dismiss_first20_notice', 'nonce' ) ); ?>' ><?php esc_html_e( 'I have already benefited from this offer, hide this message', BOOKACTI_PLUGIN_NAME ); ?></a>
-			<?php } ?>
-			</p>
-		</div>
-	<?php
-}
-add_action( 'admin_notices', 'bookacti_first20_notice' );
-
-
-/** 
  * Ask to rate the plugin 5 stars
+ * @version 1.5.7
  */
 function bookacti_5stars_rating_notice() {
 	$dismissed = get_option( 'bookacti-5stars-rating-notice-dismissed' );
@@ -613,12 +588,12 @@ function bookacti_5stars_rating_notice() {
 				$install_datetime	= DateTime::createFromFormat( 'Y-m-d H:i:s', $install_date );
 				$current_datetime	= new DateTime();
 				$nb_days			= floor( $install_datetime->diff( $current_datetime )->days );
-				if( $nb_days >= 31 ) {
+				if( $nb_days >= 92 ) {
 					?>
 					<div class='notice notice-info bookacti-5stars-rating-notice is-dismissible' >
 						<p>
 							<?php 
-							_e( '<strong>Booking Activities</strong> has been helping you for one month now.', BOOKACTI_PLUGIN_NAME );
+							_e( '<strong>Booking Activities</strong> has been helping you for three months now.', BOOKACTI_PLUGIN_NAME );
 							/* translators: %s: five stars */
 							echo '<br/>' 
 								. sprintf( esc_html__( 'Would you help it back leaving us a %s rating? We need you now to make it last!', BOOKACTI_PLUGIN_NAME ), 
@@ -636,7 +611,7 @@ function bookacti_5stars_rating_notice() {
 		}
 	}
 }
-add_action( 'admin_notices', 'bookacti_5stars_rating_notice' );
+add_action( 'all_admin_notices', 'bookacti_5stars_rating_notice' );
 
 
 /**

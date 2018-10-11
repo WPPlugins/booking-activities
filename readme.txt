@@ -5,11 +5,11 @@ Tags: booking activities, booking sport, booking form, event reservation, reserv
 Requires at least: 3.6
 Tested up to: 4.9
 Requires PHP: 5.3
-Stable tag: 1.4.4
+Stable tag: 1.5.9
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
-Reservation system specialized in activities: sports, leisure, courses, events, tourism, cultural, and yours! Works great with WooCommerce.
+Reservation system specialized in activities: sports, leisure, courses, events, tourism, and more! Works great with WooCommerce.
 
 
 == Description ==
@@ -19,7 +19,7 @@ It is very easy to use:
 
 1. **Drag and drop** your activities onto your schedule.
 2. Copy / Paste a **shortcode** to display a booking form. Or **integrate it with WooCommerce** products.
-3. **Pick** an event onto this calendar and book it. 
+3. **Pick** an event on this calendar and book it. 
 
 Try this reservation tool live on the [demo website](http://demo.booking-activities.fr/en/)!
 
@@ -40,14 +40,15 @@ Try this reservation tool live on the [demo website](http://demo.booking-activit
 * Create **repeated events** (with desired frequency and exceptions dates)
 * Unlimited calendars, activities, events and bookings.
 
-**Display**
+**Booking forms**
 
+* **Fully customizable** forms in a WYSIWYG editor
 * **Shortcodes** to display reservation forms or simple calendars
-* ★ Display your customer's bookings calendar and their bookings list with a shortcode
 * ★ Display events from multiple schedules and activities at once
 * ★ **One-click booking**: just pick the desired event on the calendar and click on "Book"! 
-* *If you do not use WooCommerce, customers must be logged in to make a reservation*
+* ★ **Seamless login / registration**: embedded in the form and processed with the reservation
 * 100% responsive: looks great on mobiles, tablets and computers.
+* ★ *Set any custom fields and any booking metadata thanks to [Advanced Forms](https://booking-activities.fr/en/downloads/advanced-forms/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=advanced-forms&utm_content=readme) add-on*
 
 **Online payments with WooCommerce**
 
@@ -62,6 +63,7 @@ Try this reservation tool live on the [demo website](http://demo.booking-activit
 
 * Find all your bookings at a glance on a calendar and in a list. Use dynamic filters, sorting, and custom columns
 * Booking actions: validate, cancel, reschedule, ★ refund...
+* ★ Display your customer's bookings calendar and their booking list with a shortcode
 * ★ Your customers can **cancel** or **reschedule** their bookings and **ask a refund** by themselves
 * Permission management system: your managers manage only their own calendars and reservations
 
@@ -96,9 +98,10 @@ See the whole [features list here](https://booking-activities.fr/en/documentatio
 
 = Extend these features with add-ons: =
 
+* **[Advanced Forms](https://booking-activities.fr/en/downloads/advanced-forms/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=advanced-forms&utm_content=readme)**: Add any custom fields to your booking forms
 * **[Display Pack](https://booking-activities.fr/en/downloads/display-pack/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=display-pack&utm_content=readme)**: Customize your calendars or set alternative display (datepicker)
+* **[Prices and Credits](https://booking-activities.fr/en/downloads/prices-and-credits/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=prices-and-credits&utm_content=readme)**: Set event-specific prices and pay with credits
 * **[Notification Pack](https://booking-activities.fr/en/downloads/notification-pack/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=notification-pack&utm_content=readme)**: Send notifications and booking reminders by email, SMS and Push
-* **[Prices and Promotions](https://booking-activities.fr/en/downloads/prices-and-promotions/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=prices-and-promotions&utm_content=readme)**: Set prices and discounts on specific events
 * **[Order for Customers](https://booking-activities.fr/en/downloads/order-for-customers/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=order-for-customers&utm_content=readme)**: You can book / place an order in the name of your customers
 * **[Points of Sale](https://booking-activities.fr/en/downloads/points-of-sale/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_campaign=points-of-sale&utm_content=readme)**: Each POS manager manage his own products, calendars and bookings
 
@@ -119,7 +122,7 @@ This booking system has been specially designed to fulfill the needs of **most a
 * For **tourism, sport and leisure** (nautical, aerial, land, mountain, foot or wheels, outdoor or indoor...)
 * For **courses, trainings, exhibitions** (education, music, drawing, seminar...)
 * For **cultural activities** (museum, theatre / cinema, booking events...)
-* *For you too, but you are not in this list? Please, [tell us](https://booking-activities.fr/en/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme#contact)* :)
+* *For you too, but you are not in this list? [Tell us](https://booking-activities.fr/en/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme#contact)* :)
 
 
 = We are listening =
@@ -141,6 +144,7 @@ Then feel free to tell us if you miss a feature, if you find a bug or anything t
 
 * **WordPress**: 3.6 or later
 * **PHP**: 5.3 or later
+* **MySQL**: 5.6 or later
 * **WooCommerce**: 2.6 or later (deprecated, update to 3.x asap) 
 * *Booking Activities can be used without WooCommerce*
 
@@ -181,25 +185,27 @@ Or read the full [features description](https://booking-activities.fr/en/documen
 = Display a reservation form = 
 *Make sure to have at least one calendar, one activity and one event at a future date* 
 
-1. Go to Booking Activities / Calendar Editor page
-2. Select the desired calendar and show / hide activities you want
-3. Copy the shortcode at the bottom of the page (it looks like `[bookingactivities_form calendars='' activities='']`)
-4. Past this shortcode in any post or page you like
-5. Go on this post / page frontend, the booking system appears! 
+1. Go to Booking Activities / Booking forms page
+2. Select the desired form or create a new one
+3. Click on the setting gear on the "Calendar" field to set the calendar(s) to display (and many other settings)
+4. Copy the shortcode given in the "How to integrate this form" area (it looks like `[bookingactivities_form form=""]`)
+5. Past this shortcode in any post or page you like
+6. Go on this post / page frontend, the booking form appears! 
 
 *The user must be logged in to book an event.*
 
-/!\ Booking forms displayed via shortcode are not bound to WooCommerce at all. If you want to bind a WC product to a calendar, check "Use it with WooCommerce" in this FAQ.
+/!\ Reservation forms displayed via shortcode are not bound to WooCommerce at all. If you want to bind a WC product to a calendar, check "Use it with WooCommerce" in this FAQ.
 
 
 = Display the calendar only = 
 *Make sure to have at least one calendar, one activity and one event at a future date* 
 
-1. Go to Booking Activities / Calendar Editor page
-2. Select the desired calendar and show / hide activities you want
-3. Copy the shortcode at the bottom of the page (it looks like `[bookingactivities_calendar calendars='' activities='']`)
-4. Past this shortcode in any post or page you like
-5. Go on this post / page frontend, the calendar appears!
+1. Go to Booking Activities / Booking forms page
+2. Select the desired form or create a new one
+3. Keep the "Calendar" field and remove all the others (like "Login/Register", "Quantity" and "Submit" fields)
+4. Copy the shortcode given in the "How to integrate this form" area (it looks like `[bookingactivities_form form=""]`)
+5. Past this shortcode in any post or page you like
+6. Go on this post / page frontend, the calendar appears alone! 
 
 
 = Display user's bookings list = 
@@ -212,12 +218,12 @@ Or read the full [features description](https://booking-activities.fr/en/documen
 
 
 = Use it with WooCommerce = 
-*Make sure to have at least one calendar, one activity and one event at a future date for each activity* 
+*Make sure to have at least one booking form with one event available at a future date* 
 *You also need to activate WooCommerce and create one product* 
 
 1. Go to Products / *Your Product*
 2. In 'Product data' area, check 'Activity', a new 'Activity' tab appears
-3. In 'Activity' tab, set a calendar and an activity to be bound to the product
+3. In 'Activity' tab, bind the desired booking form to the product
 4. Go on this product page on the frontend, a booking form appears!
 
 *For Variable Products, you need to check the 'Activity' checkbox and set a calendar and an activity for each variation.* 
@@ -233,7 +239,7 @@ Yes, you can accept payments for bookings through WooCommerce. Booking Activitie
 
 
 = Should I accept payments for bookings? =
-Quite a reccuring question from activities providers. Here is a pros and cons analysis:
+Here is a pros and cons analysis:
 
 **PROS:**
 
@@ -248,7 +254,7 @@ Quite a reccuring question from activities providers. Here is a pros and cons an
 * Takes more time for customers, and more diffult process, higher cart abandonment rate
 * You will have to do much more development, administrative and legal procedures, and you will have more expenses (bank commission, maintenance ...)
 
-We still recommend to accept online payments since it's a great way to automate your business management and make it grow.
+We recommend to accept online payments since it's a great way to automate your business management and make it grow.
 
 
 = Events are not "Booked" after booking form submission, they are "Pending", why? =
@@ -263,7 +269,7 @@ Usually, users are still on your website when their bookings expire, if so, they
 Else, they will be cancelled later, with the others in that case.
 
 
-= My events appears to be booked, but no bookings appear in the list =
+= My events appear to be booked, but no bookings appear in the list =
 Temporary bookings (such as In cart events) take active slots but may not appear in the bookings list.
 Go to the "Bookings" page, under the "States" filter select "Booked", "Pending" and "In cart" (use CTRL+Click to select multiple row).
 Then, just click on "Apply Filters". Now you can see all kind of active bookings.
@@ -295,10 +301,10 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 2. WYSIWYG calendar editor. Simply drag and drop events. Click on events for additionnal settings (availability, repetition...).
 3. Create daily, weekly or monthly repeated events. You can add exception dates to the repetition.
 4. Grouping your events is simple: just select multiple events and click on 'Add a group'. Or select an existing group and start editing it right away.
-5. Use shortcodes to display a calendar alone or with booking form. You can display events from multiple calendars and activities at once.
-6. When a customer clicks on a grouped event, the whole group is selected. If the event is part of several groups, the customer has to choose one from a dialog.
-7. Easily bind a planning to a WooCommerce product. You can choose to display events from multiple activities, and multiple calendars.
-8. Booking Activities event calendars can be integrated to both simple and variable products.
+5. Create and customize your booking form. You can combine events and settings of multiple schedules. You can make each form unique.
+6. Use a shortcode to display a booking form (or a calendar alone). Your customer can log in or register seamlessly as they book.
+7. When a customer clicks on a grouped event, the whole group is selected. If the event is part of several groups, the customer has to choose one from a dialog.
+8. Easily bind a reservation form to a WooCommerce product. You can set a different event calendar to each variation.
 9. A reservation form appears automatically on desired WooCommerce product pages.
 10. WooCommerce cart expiration system: when time is up, bookings are cancelled and cart emptied. You can also disable it.
 11. Your bookings are displayed on a calendar and in a list that you can filter, sort and customize. Manage your bookings: change state (cancel, validate), reschedule, refund...
@@ -310,6 +316,122 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 
 == Changelog ==
+
+= 1.5.9 - 2018/10/11 =
+* Tweak - Availability period is now checked on server side and is compatible with the "Display past events" option
+* Tweak - Reschedule calendar has now the same booking constraints as the calendar of the form used for the reservation (for customers only)
+* Tweak - Allow administrators to reschedule a booking to any event of the same activity, on any calendars
+* Tweak - Check if booked events have the same activity as rescheduled bookings on server side too
+* Tweak - Display a feedback in "cancel" and "change status" booking dialogs when an error occurs
+* Fix - Groups of events looked bookable even when they were not (past, or out of the availability period)
+* Fix - Past groups of events couldn't be booked even if it's group category allowed it
+* Fix - Events list didn't appeared in group of events dialog
+* Fix - Do not allow to reschedule a booking if its event has been removed from database (not only from calendar editor)
+* Fix - Fields were inserted below the form editor
+* Fix - Contradictory events size-related CSS classes
+* Fix - Cannot change inactive booking status to active if the event wasn't in its calendar availability period
+* Fix - When "Booked only" option is ON, group of events dialog now display quantity booked instead of available quantity (same as booking page)
+* Fix - Event "out of calendar range" error while trying to reschedule
+* Fix - Non-logged in users had the user ID "0" instead of their WC customer ID in booking groups list
+
+= 1.5.8 - 2018/09/28 =
+* Fix - Hidden fields were shown after hitting "Make a new booking" button
+* Fix - "Generate Password" option prevented the form to be sent (password field not focusable)
+* Fix - PHP error when updating a recurring event if the new range doesn't include all booked occurences
+* Fix - WC orders bookings status were not change with WooCommerce < 3.0.0
+* Fix - Remove corrupted cart items bookings when they are removed from cart
+* Fix - Update auto refund process to WC 3.0+ way (kept backward compatibility)
+* Fix - Booking groups status stayed 'in_cart' if they were added to cart after a single booking
+* Dev - Add hooks to give control over WC cart item restored (when bound to a booking)
+* Dev - Add hooks to change notification data before they are sent or prevent them to be sent
+
+= 1.5.7 - 2018/08/27 =
+* Fix - Remove mbstring (PHP extension) dependency (use regex to check UTF8 if mbstring is not available)
+* Fix - Wrong URL in WC Guest Checkout notice
+* Fix - Prevent unwanted drags when clicking a field action in form editor
+* Fix - Error message related to min quantity can say "increase quantity to 0"
+* Fix - Wrong hook: 'bookacti_default_booking_filters' replaced with 'bookacti_default_form_filters'
+* Fix - Apostrophes didn't appear in customizable messages
+* Dev - Add hooks to give control over WC cart item merging
+
+= 1.5.6 - 2018/07/11 =
+* Tweak - Changed "refunded" and "refund_requested" booking state icon
+* Tweak - Add messages in Booking Activities settings tooltips
+* Fix - Administrators cannot change booking states to "refunded" if the booking was not actually paid in WooCommerce
+* Fix - Cancelling / Completing orders in WooCommerce changed all their bookings states to "cancel" / "booked". Now only "in_cart", "pending" and "booked" bookings are changed
+* Fix - Completing a WooCommerce order turned "no payment required" bookings to "paid"
+* Fix - PHP error while changing booking state
+* Dev - Add hooks to change the booking status change notifications recipient
+
+= 1.5.5 - 2018/07/02 =
+* Fix - Non-activity products couldn't be added to cart
+
+= 1.5.4 - 2018/06/30 =
+* Tweak - Add the refund coupon code in customers' booking list
+* Fix - Inconsistency between cart items and bookings when the same event is booked twice from different products / variations
+* Fix - Couldn't save some Login / Registration field options
+* Fix - On/off checkboxes may not be saved on position off after closing the dialog once
+* Fix - Bookings numbers were not refreshed after form submission
+* Fix - Tooltip not working after rescheduling a booking in the backend
+* Fix - Booking list pagination didn't keep filters while jumping to a specific page
+* Fix - Booking filter values of "calendars" and "activities" didn't appear as selected when they are
+* Fix - Order item meta may not be updated while updating booking status, refunding and rescheduling
+* Fix - Make sure booking or booking order item exists before anything to avoid PHP errors
+* Fix - PHP warning: Unknown is_new_order offset while sending a notification after a booking status changed
+* Dev - Add the form_id to booking data to know from which form the booking was made
+* Dev - Add filters for the booking list: in__booking_id and in__booking_group_id
+
+= 1.5.3 - 2018/05/30 =
+* Tweak - User selectbox list has now a fixed size
+* Fix - "The field "Password" is required." error appears even with "Generate password" option on
+* Fix - "You can't book for someone else" error appears when "Automatic login" option is off
+* Fix - WooCommerce integration screenshot may not appear in "How to integrate this form" box
+* Fix - Non-closing div in the form editor
+* Fix - Double "X" may appear on "Close dialog" button
+* Fix - Display an asterisc on all required fields
+* Fix - Fields metadata may not be formatted
+* Fix - Tooltip not showing on frontend
+* Fix - Field titles not translated on multilingue site in form editor
+* Dev - Add some useful hooks
+* Dev - bookacti_display_field() now handle 'hidden' and 'file' fields
+
+= 1.5.2 - 2018/05/17 =
+* Feature - Add a "Terms" field (required checkbox)
+* Tweak - Removed "Activity" master checkbox on variable product. Checking it on each variations is enough.
+* Fix - JS error on WC Variable Products if they have no default variation and if calendar is loaded after page load
+* Fix - Calendar not displayed when switching WC non-activity variation to activity variation
+* Fix - Wrong button label when switching WC activity variation to non-activity variation: "Book" instead of "Add to cart"
+* Fix - Calendars locale-related settings didn't take the country into account (first day of week, time format...)
+* Fix - Deprecated .live function in newer jQuery versions replaced by .on
+* Fix - Remove unnecessary nonces that may cause troubles
+* Fix - Fields were added at the top of the form instead of at the bottom
+
+= 1.5.1 - 2018/05/09 =
+* Feature - Add a setting to disable automatic login after booking
+* Feature - Add a setting to allow customers to book without authentication
+* Fix - Calendar field settings dialog may not open if the form was created from the "Add new" button
+* Fix - Missing JS check on form without login/register field
+
+= 1.5.0 - 2018/05/05 =
+* Feature - Customizable booking forms !
+* Feature - Log in / Register seamlessly as you book 
+* Feature - You can now delete your bookings and your booking groups from the booking list
+* Feature - You can display past events on frontend, they can be bookable or not
+* Feature - Responsive default calendar view: display day view for small calendars instead of week view (set the threshold in settings)
+* Tweak - Add a "Product" column in booking list (if the reservation was made with WooCommerce)
+* Tweak - Add a dismissible admin notice to inform that WooCommerce "guest checkout" option isn't supported
+* Tweak - Use core dashicons instead of additional images in backend
+* Tweak - When to load the events? setting now also apply to product variation if a default variation is set
+* Fix - Booking groups sometimes not appearing in booking list
+* Fix - Show / Hide columns according to page options in booking list after a row is refreshed
+* Fix - Booking list pagination didn't allow to jump to a specific page
+* Fix - Couldn't drag and drop activities in calendar editor with touch devices
+* Fix - PHP warning during AJAX request which needs to create an instance of the Booking List
+* Fix - PHP warning when deleting a non-booking order item in the admin panel
+* Fix - PHP warning sometimes occurs before sending a notification
+* Fix - If the snap frequency was 00:00, it wasn't possible to drop an event on the calendar editor
+* Fix - Woocommerce 2.6 backward compatibility various checkout issues
+* **Breaking change** - Refund actions in Booking Activities settings must be set again
 
 = 1.4.4 - 2018/04/06 =
 * Tweak - Changed events list CSS in "Pick a group of events" dialog

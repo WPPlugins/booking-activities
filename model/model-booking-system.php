@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Fetch events by templates and / or activities
 	 *
-	 * @version 1.3.0
+	 * @version 1.5.3
 	 * 
 	 * @param array $templates
 	 * @param array $activities
@@ -164,10 +164,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$query  .= ' ORDER BY E.start ASC ';
 		
 		
-		// Safely apply variables to the query
-		if( $variables ) {
-			$query = $wpdb->prepare( $query, $variables );
-		}
+		// Apply variables to the query
+		$query = apply_filters( 'bookacti_get_events_query', $wpdb->prepare( $query, $variables ), $templates, $activities, $past_events, $interval );
 		
 		// Get events complying with parameters
 		$events = $wpdb->get_results( $query, OBJECT );
@@ -175,13 +173,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Transform raw events from database to array of individual events
 		$events_array = bookacti_get_events_array_from_db_events( $events, $past_events, $interval );
 		
-		return $events_array;
+		return apply_filters( 'bookacti_get_events', $events_array, $templates, $activities, $past_events, $interval, $query );
     }
 	
 	
 	/**
 	 * Fetch events by groups and / or categories of groups
-	 * 
+	 * @version 1.5.3
 	 * @global wpdb $wpdb
 	 * @param array $templates
 	 * @param array $activities
@@ -314,24 +312,23 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		$query  .= ' ORDER BY GE.event_start ASC ';
 		
-		// Safely apply variables to the query
-		$prep_query = $wpdb->prepare( $query, $variables );
+		// Apply variables to the query
+		$query = apply_filters( 'bookacti_get_grouped_events_query', $wpdb->prepare( $query, $variables ), $templates, $activities, $groups, $categories, $past_events, $interval );
 		
 		// Get events complying with parameters
-		$events = $wpdb->get_results( $prep_query, OBJECT );
+		$events = $wpdb->get_results( $query, OBJECT );
 
 		// Transform raw events from database to array of individual events
 		$events_array = bookacti_get_events_array_from_db_events( $events, $past_events, $interval );
 		
-		return $events_array;
+		return apply_filters( 'bookacti_get_grouped_events', $events_array, $templates, $activities, $groups, $categories, $past_events, $interval, $query );
 	}
 	
 	
 	/**
 	 * Fetch booked events only
-	 * 
 	 * @since 1.2.2
-	 * @version 1.3.0
+	 * @version 1.5.3
 	 * @global wpdb $wpdb
 	 * @param array $templates
 	 * @param array $activities
@@ -428,6 +425,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( $variables ) {
 			$query = $wpdb->prepare( $query, $variables );
 		}
+		$query = apply_filters( 'bookacti_get_booked_events_query', $query, $templates, $activities, $booking_status, $user_id, $past_events, $interval );
 		
 		// Get events complying with parameters
 		$events = $wpdb->get_results( $query, OBJECT );
@@ -435,7 +433,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Transform raw events from database to array of individual events
 		$events_array = bookacti_get_events_array_from_db_events( $events, $past_events, $interval );
 
-		return $events_array;
+		return apply_filters( 'bookacti_get_booked_events', $events_array, $templates, $activities, $booking_status, $user_id, $past_events, $interval, $query );
 	}
 	
 	
@@ -532,7 +530,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
 	
-	// GET EVENT AND ACTIVITY SETTINGS
+	/**
+	 * Deprecated - Get event and its activity metadata (used for backward compatibility)
+	 * @param int $event_id
+	 * @return array
+	 */
 	function bookacti_get_settings_by_event( $event_id ) {
 		
 		$event = bookacti_get_event_by_id( $event_id );
@@ -544,82 +546,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
 	
-	/**
-	 * Determine if an event or one of its occurrence is included in calendar range
-	 *
-	 * @since  1.0.6
-	 * @version 1.4.0
-	 * @param  int		$event_id		ID of the event to check
-	 * @param  string	$event_start	Start datetime of the event to check (format 2017-12-31T23:59:59)
-	 * @param  string	$event_end		End datetime of the event to check (format 2017-12-31T23:59:59)
-	 * @return bool
-	 */
-	function bookacti_is_event_in_its_template_range( $event_id, $event_start, $event_end ) {
-		// Sanitize params
-		$event_id		= intval( $event_id );
-		$event_start	= bookacti_sanitize_datetime( $event_start );
-		$event_end		= bookacti_sanitize_datetime( $event_end );
-
-		if( ! $event_id || ! $event_start || ! $event_end ) { return false; }
-		
-		global $wpdb;
-		
-		// Get template range in order to be compared with the event dates
-		$query		= 'SELECT T.id, T.start_date as start, T.end_date as end FROM ' . BOOKACTI_TABLE_TEMPLATES . ' as T, ' . BOOKACTI_TABLE_EVENTS . ' as E '
-					. ' WHERE E.template_id = T.id '
-					. ' AND E.id = %d ';
-		$query		= $wpdb->prepare( $query, $event_id );
-		$template	= $wpdb->get_row( $query, OBJECT );
-		
-		if( ! $template ) { return false; }
-		
-		$timezone		= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
-		$current_time	= new DateTime( 'now', $timezone );
-		
-		$event_start_datetime		= new DateTime( $event_start, $timezone );
-		$event_end_datetime			= new DateTime( $event_end, $timezone );
-		
-		$availability_period_start	= $template->start;
-		$availability_period_end	= $template->end;
-		
-		// Restrict template interval if an availability period is set
-		if( ! apply_filters( 'bookacti_bypass_availability_period_check', false ) ) {
-			
-			// Take default availability period if not set
-			$template_settings = bookacti_get_metadata( 'template', $template->id );
-			if( ! isset( $template_settings[ 'availability_period_start' ] ) || $template_settings[ 'availability_period_start' ] === '' || intval( $template_settings[ 'availability_period_start' ] ) < 0 )	{ $template_settings[ 'availability_period_start' ] = intval( bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_start' ) ); }
-			if( ! isset( $template_settings[ 'availability_period_end' ] ) || $template_settings[ 'availability_period_end' ] === '' || intval( $template_settings[ 'availability_period_end' ] ) < 0 )			{ $template_settings[ 'availability_period_end' ] = intval( bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_end' ) ); }
-			
-			if( $template_settings[ 'availability_period_start' ] > 0 ) {
-				$availability_start_time = clone $current_time;
-				$availability_start_time->add( new DateInterval( 'P' . $template_settings[ 'availability_period_start' ] . 'D' ) );
-				$availability_start_date = $availability_start_time->format( 'Y-m-d' );
-				if( strtotime( $availability_start_date ) > strtotime( $template->start ) ) {
-					$availability_period_start = $availability_start_date;
-				}
-			}
-			if( $template_settings[ 'availability_period_end' ] > 0 ) {
-				$availability_end_time = clone $current_time;
-				$availability_end_time->add( new DateInterval( 'P' . $template_settings[ 'availability_period_end' ] . 'D' ) );
-				$availability_end_date = $availability_end_time->format( 'Y-m-d' );
-				if( strtotime( $availability_end_date ) < strtotime( $template->end ) ) {
-					$availability_period_end = $availability_end_date;
-				}
-			}
-		}
-		
-		$template_start_datetime	= new DateTime( $availability_period_start . ' 00:00:00', $timezone );
-		$template_end_datetime		= new DateTime( $availability_period_end . ' 23:59:59', $timezone );
-		
-		if( $event_start_datetime >= $template_start_datetime 
-		&&  $event_end_datetime   <= $template_end_datetime ) {
-			return true;
-		}
-		
-		return false;
-	}
-
-
 	
 	
 // EXCEPTIONS
@@ -741,7 +667,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Get group of events data
 	 * 
 	 * @since 1.1.0
-	 * 
+	 * @version 1.5.0
 	 * @global wpdb $wpdb
 	 * @param int $group_id
 	 * @param OBJECT|ARRAY_A $return_type
@@ -753,7 +679,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		global $wpdb;
 		
-        $query	= 'SELECT * FROM ' . BOOKACTI_TABLE_EVENT_GROUPS . ' WHERE id = %d ';
+        $query	= 'SELECT G.*, GE.start, GE.end FROM ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as G ';
+		$query .= ' LEFT JOIN ( 
+						SELECT group_id, MIN( event_start ) as start, MAX( event_end ) as end
+						FROM ' . BOOKACTI_TABLE_GROUPS_EVENTS . ' 
+						WHERE active = 1 
+						GROUP BY group_id
+					) as GE ON GE.group_id = G.id ';
+		$query .= ' WHERE G.id = %d ';
         $prep	= $wpdb->prepare( $query, $group_id );
         $group	= $wpdb->get_row( $prep, $return_type );
 		
@@ -783,18 +716,18 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Get groups of events data by template ids
-	 * 
-	 * @since 1.4.0 (was bookacti_get_groups_of_events_by_template and bookacti_get_groups_of_events_by_category
-	 * 
+	 * @since 1.4.0 (was bookacti_get_groups_of_events_by_template and bookacti_get_groups_of_events_by_category)
+	 * @version 1.5.9
 	 * @global wpdb $wpdb
 	 * @param array|int $template_ids
 	 * @param array|int $category_ids
-	 * @param boolean $fetch_past_groups
+	 * @param boolean $bypass_avail_period
+	 * @param boolean|"bookable_only" $fetch_started_groups
 	 * @param boolean $fetch_inactive_groups
 	 * @param array $templates_data
 	 * @return array
 	 */
-	function bookacti_get_groups_of_events( $template_ids = array(), $category_ids = array(), $fetch_past_groups = false, $fetch_inactive_groups = false, $templates_data = array() ) {
+	function bookacti_get_groups_of_events( $template_ids = array(), $category_ids = array(), $bypass_avail_period = false, $fetch_started_groups = 'bookable_only', $fetch_inactive_groups = false, $templates_data = array() ) {
 		
 		// If empty, take them all
 		if( ! $template_ids ) { $template_ids = array(); }
@@ -805,19 +738,18 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( ! is_array( $template_ids ) )	{ $template_ids = array(); }
 		if( is_numeric( $category_ids ) )	{ $category_ids = array( intval( $category_ids ) ); }
 		if( ! is_array( $category_ids ) )	{ $category_ids = array(); }
-		if( ! $templates_data )				{ $templates_data = bookacti_get_mixed_template_data( $template_ids, $fetch_past_groups ); }
+		if( ! $templates_data )				{ $templates_data = bookacti_get_mixed_template_data( $template_ids, $bypass_avail_period ); }
 		
 		$started_groups_bookable	= bookacti_get_setting_value( 'bookacti_general_settings', 'started_groups_bookable' );
 		$timezone					= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
 		$current_datetime_object	= new DateTime( 'now', $timezone );
-		$user_timestamp				= $current_datetime_object->format( 'U' );
 		$user_timestamp_offset		= $current_datetime_object->format( 'P' );
 		
 		global $wpdb;
 		
 		$variables = array();
 		
-		$query	= 'SELECT G.* '
+		$query	= 'SELECT G.*, GE.start, GE.end '
 				. ' FROM ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as G ' 
 				. ' JOIN ' . BOOKACTI_TABLE_GROUP_CATEGORIES . ' as C '
 				. ' JOIN ' . BOOKACTI_TABLE_TEMPLATES . ' as T ';
@@ -834,7 +766,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		// Join the groups events table to filter groups already started
 		$query .= ' LEFT JOIN ( 
-						SELECT group_id, MIN( event_start ) as first_event, MAX( event_end ) as last_event
+						SELECT group_id, MIN( event_start ) as start, MAX( event_end ) as end
 						FROM ' . BOOKACTI_TABLE_GROUPS_EVENTS . ' 
 						WHERE active = 1 
 						GROUP BY group_id
@@ -842,8 +774,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		$query .= ' WHERE C.id = G.category_id '
 				. ' AND C.template_id = T.id '
-				. ' AND GE.first_event IS NOT NULL '
-				. ' AND GE.last_event IS NOT NULL ';
+				. ' AND GE.start IS NOT NULL '
+				. ' AND GE.end IS NOT NULL ';
 		
 		if( $template_ids ) {
 			$query .= ' AND C.template_id IN ( %d ';
@@ -870,53 +802,49 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 		
 		// Make sure groups are in their template range
-		$query .= ' AND UNIX_TIMESTAMP( CONVERT_TZ( GE.first_event, %s, @@global.time_zone ) ) >= UNIX_TIMESTAMP( CONVERT_TZ( T.start_date, %s, @@global.time_zone ) ) ';
-		$query .= ' AND UNIX_TIMESTAMP( CONVERT_TZ( GE.last_event, %s, @@global.time_zone ) ) <= UNIX_TIMESTAMP( CONVERT_TZ( T.end_date + INTERVAL 24 HOUR, %s, @@global.time_zone ) ) ';
+		$query .= ' AND CAST( GE.start AS DATE ) >= T.start_date ';
+		$query .= ' AND CAST( GE.end AS DATE ) <= T.end_date ';
 		
-		$variables[] = $user_timestamp_offset;
-		$variables[] = $user_timestamp_offset;
-		$variables[] = $user_timestamp_offset;
-		$variables[] = $user_timestamp_offset;
-		
-		// Do not get a group of events if its events are not fully included in the availability period
-		// Also check if started groups of events are to be retrieved or not
-		$availability_period_start	= $templates_data[ 'start' ];
-		$availability_period_end	= $templates_data[ 'end' ];
-
-		if( ! apply_filters( 'bookacti_bypass_availability_period_check', false ) ) {
-			if( $templates_data[ 'settings' ][ 'availability_period_start' ] > 0 ) {
-				$availability_start_time = clone $current_datetime_object;
-				$availability_start_time->add( new DateInterval( 'P' . $templates_data[ 'settings' ][ 'availability_period_start' ] . 'D' ) );
-				$availability_start_date = $availability_start_time->format( 'Y-m-d' );
-				if( strtotime( $availability_start_date ) > strtotime( $templates_data[ 'start' ] ) ) {
-					$availability_period_start = $availability_start_date;
+		// Make sure that the groups begin after availability period start and end before availability period end
+		// except if we want past groups or started groups (it also applies to future events out of the availability period)
+		if( ! $bypass_avail_period ) {
+			
+			$availability_period = bookacti_get_availability_period( $templates_data, $bypass_avail_period );
+			$start_after	= ' ( CAST( GE.start AS DATE ) >= %s ) ';
+			$end_before		= ' ( CAST( GE.end AS DATE ) <= %s ) ';
+			
+			// By default, get only groups of events fully included in the availability period
+			$availability_period_query	= $start_after . ' AND ' . $end_before;
+			
+			$variables[] = $availability_period[ 'start' ];
+			$variables[] = $availability_period[ 'end' ];
+			
+			// If $fetch_started_groups, get groups that have at least one event in the availability period
+			if( $fetch_started_groups ) {
+				$start_before	= ' ( CAST( GE.start AS DATE ) <= %s ) ';
+				$end_after		= ' ( CAST( GE.end AS DATE ) >= %s ) ';
+				
+				$is_partly_in_avail_period	=   ' ( ' . $start_before . ' AND ' . $end_after . ' ) '
+											. 'OR ( ' . $start_after . ' AND ' . $start_before . ' ) '
+											. 'OR ( ' . $end_after . ' AND ' . $end_before . ' ) ';
+				
+				// We may only want started groups that are bookable
+				if( $fetch_started_groups === 'bookable_only' ) {
+					$availability_period_query = ' ( ' . $availability_period_query . ' ) OR ( ( ' . $is_partly_in_avail_period . ' ) AND M.started_groups_bookable = 1 ) ';
+				} else {
+					$availability_period_query = ' ( ' . $availability_period_query . ' ) OR ' . $is_partly_in_avail_period;
 				}
+				
+				$variables[] = $availability_period[ 'start' ];
+				$variables[] = $availability_period[ 'end' ];
+				$variables[] = $availability_period[ 'start' ];
+				$variables[] = $availability_period[ 'end' ];
+				$variables[] = $availability_period[ 'start' ];
+				$variables[] = $availability_period[ 'end' ];
 			}
-			if( $templates_data[ 'settings' ][ 'availability_period_end' ] > 0 ) {
-				$availability_end_time = clone $current_datetime_object;
-				$availability_end_time->add( new DateInterval( 'P' . $templates_data[ 'settings' ][ 'availability_period_end' ] . 'D' ) );
-				$availability_end_date = $availability_end_time->format( 'Y-m-d' );
-				if( strtotime( $availability_end_date ) < strtotime( $templates_data[ 'end' ] ) ) {
-					$availability_period_end = $availability_end_date;
-				}
-			}
+			
+			$query .= ' AND ( ' . $availability_period_query . ' ) ';
 		}
-		
-		$past_query = ' UNIX_TIMESTAMP( CONVERT_TZ( GE.first_event, %s, @@global.time_zone ) ) >= UNIX_TIMESTAMP( CONVERT_TZ( %s, %s, @@global.time_zone ) ) ';
-		if( ! $fetch_past_groups ) {
-			$past_query = ' ( M.started_groups_bookable = 1 ' . ' OR  ' . $past_query . ' ) ';
-		}
-		
-		$query .= ' AND ' . $past_query 
-				. ' AND UNIX_TIMESTAMP( CONVERT_TZ( GE.last_event, %s, @@global.time_zone ) ) <= UNIX_TIMESTAMP( CONVERT_TZ( %s + INTERVAL 24 HOUR, %s, @@global.time_zone ) ) ';
-
-		$variables[] = $user_timestamp_offset;
-		$variables[] = $availability_period_start;
-		$variables[] = $user_timestamp_offset;
-		
-		$variables[] = $user_timestamp_offset;
-		$variables[] = $availability_period_end;
-		$variables[] = $user_timestamp_offset;
 		
 		if( ! $fetch_inactive_groups ) {
 			$query .= ' AND G.active = 1 ';
@@ -954,7 +882,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
         return $groups_data;
 	}
-
+	
+	
 	/**
 	 * Get group of events availability (= the lowest availability among its events)
 	 * 
@@ -1122,90 +1051,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		return $groups_events;
 	}
-	
-	
-	/**
-	 * Determine if a group of events is totally included in calendar range
-	 *
-	 * @since 1.1.0
-	 * @version 1.4.0
-	 * @param int $group_id
-	 * @return bool
-	 */
-	function bookacti_is_group_of_events_in_its_template_range( $group_id ) {
 		
-		// Sanitize params
-		$group_id = intval( $group_id );
-
-		if( ! $group_id ) { return false; }
-		
-		global $wpdb;
-		
-		// Get template range in order to be compared with the event dates
-		$range_query	= 'SELECT T.id, T.start_date as start, T.end_date as end '
-						. ' FROM ' . BOOKACTI_TABLE_TEMPLATES . ' as T, ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as G, ' . BOOKACTI_TABLE_GROUP_CATEGORIES . ' as C '
-						. ' WHERE C.template_id = T.id '
-						. ' AND G.category_id = C.id '
-						. ' AND G.id = %d ';
-		$range_prepare	= $wpdb->prepare( $range_query, $group_id );
-		$template		= $wpdb->get_row( $range_prepare, OBJECT );
-		
-		if( ! $template ){ return false; }
-		
-		$availability_period_start	= $template->start;
-		$availability_period_end	= $template->end;
-		
-		$timezone = new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
-		
-		// Restrict template interval if an availability period is set
-		if( ! apply_filters( 'bookacti_bypass_availability_period_check', false ) ) {
-		
-			$current_time = new DateTime( 'now', $timezone );
-			
-			// Take default availability period if not set
-			$template_settings = bookacti_get_metadata( 'template', $template->id );
-			if( ! isset( $template_settings[ 'availability_period_start' ] ) || $template_settings[ 'availability_period_start' ] === '' || intval( $template_settings[ 'availability_period_start' ] ) < 0 )	{ $template_settings[ 'availability_period_start' ] = intval( bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_start' ) ); }
-			if( ! isset( $template_settings[ 'availability_period_end' ] ) || $template_settings[ 'availability_period_end' ] === '' || intval( $template_settings[ 'availability_period_end' ] ) < 0 )			{ $template_settings[ 'availability_period_end' ] = intval( bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_end' ) ); }
-			
-			if( $template_settings[ 'availability_period_start' ] > 0 ) {
-				$availability_start_time = clone $current_time;
-				$availability_start_time->add( new DateInterval( 'P' . $template_settings[ 'availability_period_start' ] . 'D' ) );
-				$availability_start_date = $availability_start_time->format( 'Y-m-d' );
-				if( strtotime( $availability_start_date ) > strtotime( $template->start ) ) {
-					$availability_period_start = $availability_start_date;
-				}
-			}
-			if( $template_settings[ 'availability_period_end' ] > 0 ) {
-				$availability_end_time = clone $current_time;
-				$availability_end_time->add( new DateInterval( 'P' . $template_settings[ 'availability_period_end' ] . 'D' ) );
-				$availability_end_date = $availability_end_time->format( 'Y-m-d' );
-				if( strtotime( $availability_end_date ) < strtotime( $template->end ) ) {
-					$availability_period_end = $availability_end_date;
-				}
-			}
-		}
-		
-		// Get the first and the last event of the group and keep respectively their start and end datetime
-		$events_range_query		= 'SELECT MIN( event_start ) as start, MAX( event_end ) as end '
-								. ' FROM ' . BOOKACTI_TABLE_GROUPS_EVENTS
-								. ' WHERE group_id = %d ';
-		$events_range_prepare	= $wpdb->prepare( $events_range_query, $group_id );
-		$events_range			= $wpdb->get_row( $events_range_prepare, OBJECT );
-		
-		$event_start_datetime		= new DateTime( $events_range->start, $timezone );
-		$event_end_datetime			= new DateTime( $events_range->end, $timezone );
-		$template_start_datetime	= new DateTime( $availability_period_start . ' 00:00:00', $timezone );
-		$template_end_datetime		= new DateTime( $availability_period_end . ' 00:00:00', $timezone );
-		$template_end_datetime->add( new DateInterval( 'P1D' ) );
-		
-		if( $event_start_datetime >= $template_start_datetime 
-		&&  $event_end_datetime   <= $template_end_datetime ) {
-			return true;
-		}
-		
-		return false;
-	}
-	
 	
 	/**
 	 * Get groups of an event
@@ -1245,7 +1091,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Retrieve group categories data by id
 	 * 
 	 * @since 1.1.0
-	 * @version 1.4.0
+	 * @version 1.5.7
 	 * 
 	 * @global wpdb $wpdb
 	 * @param array|int $template_ids
@@ -1299,6 +1145,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( ! $fetch_inactive ) {
 			$query .= ' AND active = 1 ';
 		}
+		
+		$query .= ' ORDER BY C.template_id ';
 		
 		if( $variables ) {
 			$query = $wpdb->prepare( $query, $variables );
@@ -1693,7 +1541,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @param string $object_type
 	 * @param int $object_id
 	 * @param array $metadata_array
-	 * @return boolean|int
+	 * @return int|false
 	 */
 	function bookacti_update_metadata( $object_type, $object_id, $metadata_array ) {
 		
@@ -1846,41 +1694,35 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Delete metadata
-	 * 
+	 * @version 1.5.0
 	 * @global wpdb $wpdb
 	 * @param string $object_type
 	 * @param int $object_id
-	 * @param array $metadata_key_array
+	 * @param array $metadata_key_array Array of metadata keys to delete. Leave it empty to delete all metadata of the desired object.
 	 * @return int|boolean
 	 */
-	function bookacti_delete_metadata( $object_type, $object_id, $metadata_key_array ) {
-		
+	function bookacti_delete_metadata( $object_type, $object_id, $metadata_key_array = array() ) {
 		global $wpdb;
 		
-		if ( ! $object_type || ! is_numeric( $object_id ) || ! is_array( $metadata_key_array ) || empty( $metadata_key_array ) ) {
-			return false;
-		}
+		if( ! $object_type || ! is_numeric( $object_id ) || ! is_array( $metadata_key_array ) ) { return false; }
 		
 		$object_id = absint( $object_id );
-		if ( ! $object_id ) {
-			return false;
-		}
+		if( ! $object_id ) { return false; }
 	
-		$delete_metadata_query = 'DELETE FROM ' . BOOKACTI_TABLE_META . ' WHERE object_type = %s AND object_id = %d AND meta_key IN( ';
-		$delete_variables_array = array( $object_type, $object_id );
-		$j = 0;
-		foreach( $metadata_key_array as $metadata_key ) {
-			$delete_metadata_query .= '%s';
-			
-			if( ++$j === count( $metadata_key_array ) ) {
-				$delete_metadata_query .= ' );';
-			} else {
-				$delete_metadata_query .= ', ';
+		$query = 'DELETE FROM ' . BOOKACTI_TABLE_META . ' WHERE object_type = %s AND object_id = %d ';
+		
+		$variables = array( $object_type, $object_id );
+		
+		if( $metadata_key_array ) {
+			$query .= ' AND meta_key IN( %s';
+			for( $i=1,$len=count($metadata_key_array); $i < $len; ++$i ) {
+				$query .= ', %s';
 			}
-			$delete_variables_array[] = $metadata_key;
+			$query .= ' ) ';
+			$variables = array_merge( $variables, array_values( $metadata_key_array ) );
 		}
-		$delete_query_prep = $wpdb->prepare( $delete_metadata_query, $delete_variables_array );
-		$deleted = $wpdb->query( $delete_query_prep );
+		$query = $wpdb->prepare( $query, $variables );
+		$deleted = $wpdb->query( $query );
 		
 		return $deleted;
 	}

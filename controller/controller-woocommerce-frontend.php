@@ -75,20 +75,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Add 'activity' class to activity product in the products loop
-	 * 
-	 * @since 1.0.0
-	 * 
 	 * @param string $classes
 	 * @param string $class
 	 * @param int $post_id
 	 * @return string
 	 */
 	function bookacti_add_activity_post_class( $classes, $class, $post_id ) {
-		
 		$is_activity = bookacti_product_is_activity( $post_id );
-		
 		if( $is_activity ) { $classes[] = 'bookacti-activity'; }
-		
 		return $classes;
 	}
 	add_filter( 'post_class', 'bookacti_add_activity_post_class', 10, 3 );
@@ -96,9 +90,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Disable AJAX add to cart support for activities
-	 * 
-	 * @since 1.0.0
-	 * 
 	 * @param boolean $enabled
 	 * @param string $feature
 	 * @param WC_Product $product
@@ -106,7 +97,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 */
 	function bookacti_disable_ajax_add_to_cart_support_for_activities( $enabled, $feature, $product ){
 		if( $feature === 'ajax_add_to_cart' && $enabled ){
-			
 			if( bookacti_product_is_activity( $product ) ){
 				$enabled = false;
 			}
@@ -118,15 +108,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Change 'Add to cart' button URL to the single product page URL for activities
-	 * 
-	 * @since 1.0.0
-	 * 
 	 * @param string $url
 	 * @param WC_Product $product
 	 * @return string
 	 */
 	function bookacti_change_add_to_cart_url_for_activities( $url, $product ){
-		
 		if( bookacti_product_is_activity( $product ) ){
 			$url = get_permalink( $product->get_id() );
 		}
@@ -137,10 +123,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Change 'Add to cart' text for activities by user defined string
-	 * 
-	 * @since 1.0.0
 	 * @version 1.2.0
-	 * 
 	 * @param string $text
 	 * @param WC_Product $product
 	 * @return string
@@ -159,27 +142,39 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // ADD TO CART (SINGLE PRODUCT PAGE)
 	
 	/**
-	 * Add fields to single product page (front-end)
-	 * 
-	 * @version 1.1.0
-	 * 
+	 * Add booking forms to single product page (front-end)
+	 * @version 1.5.2
 	 * @global WC_Product $product
 	 */
 	function bookacti_add_booking_system_in_single_product_page() {
-
 		global $product;
 		
 		$is_activity = bookacti_product_is_activity( $product );
+		if( ! $is_activity ) { return; }
 		
-		if( $is_activity ) {
-			
+		// Check if the product or one of its available variation is bound to a booking form
+		$form_id = 0;
+		if( $product->is_type( 'simple' ) ) {
+			$form_id = get_post_meta( $product->get_id(), '_bookacti_form', true );
+		}
+		else if( $product->is_type( 'variable' ) ) {
+			$variations = $product->get_available_variations();
+			foreach( $variations as $variation ) {
+				if( empty( $variation[ 'bookacti_is_activity' ] ) || empty( $variation[ 'bookacti_form_id' ] ) ) { continue; }
+				$form_id = $variation[ 'bookacti_form_id' ];
+				break;
+			}
+		}
+		
+		/** BACKWARD COMPATIBILITY < 1.5 **/
+		if( ! $form_id ) {
 			$booking_method			= get_post_meta( $product->get_id(), '_bookacti_booking_method', true );
 			$template_id			= get_post_meta( $product->get_id(), '_bookacti_template', true );
 			$activity_id			= get_post_meta( $product->get_id(), '_bookacti_activity', true );
 			$group_categories		= get_post_meta( $product->get_id(), '_bookacti_group_categories', true );
 			$groups_only			= get_post_meta( $product->get_id(), '_bookacti_groups_only', true );
 			$groups_single_events	= get_post_meta( $product->get_id(), '_bookacti_groups_single_events', true );
-			
+
 			// Convert 'site' booking methods to actual booking method
 			// And make sure the resulting booking method exists
 			$available_booking_methods = bookacti_get_available_booking_methods();
@@ -195,7 +190,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					$booking_method = 'calendar';
 				}
 			}
-			
+
 			$atts = array( 
 				'calendars'				=> is_numeric( $template_id ) ? array( $template_id ) : $template_id,
 				'activities'			=> is_numeric( $activity_id ) ? array( $activity_id ) : $activity_id,
@@ -204,75 +199,182 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				'groups_single_events'	=> $groups_single_events === 'yes' ? 1 : 0,
 				'method'				=> $booking_method,
 				'auto_load'				=> $product->is_type( 'variable' ) ? 0 : 1,
-				'id'					=> 'booking-system-product-' . $product->get_id(),
-				'classes'				=> 'bookacti-frontend-booking-system bookacti-woocommerce-product-booking-system'
+				'id'					=> 'bookacti-booking-system-product-' . $product->get_id(),
+				'class'					=> 'bookacti-frontend-booking-system bookacti-woocommerce-product-booking-system'
 			);
 			bookacti_get_booking_system( $atts, true );
+			return;
+		} 
+		/** END BACKWARD COMPATIBILITY < 1.5 **/
+		
+		
+		$form_instance_id = '';
+		// Show form on single product page or on variable product with a default value
+		if( $product->is_type( 'simple' ) ) {
+			$form_instance_id = 'product-' . $product->get_id();
 		}
+		else if( $product->is_type( 'variable' ) ) {
+			$default_attributes = bookacti_get_product_default_attributes( $product );
+			// If no default variation are selected, display an empty form fields container
+			if( ! $default_attributes ) { 
+				?><div class='bookacti-form-fields'></div><?php
+				return;
+			}
+
+			$default_variation_id = bookacti_get_product_variation_matching_attributes( $product, $default_attributes );
+			if( ! $default_variation_id ) { return; }
+
+			$form_id = get_post_meta( $default_variation_id, 'bookacti_variable_form', true );
+			if( ! $form_id ) { return; }
+
+			$form_instance_id = 'product-variation-' . $default_variation_id;
+		} else if( $product->is_type( 'variation' ) ) {
+			$form_id = get_post_meta( $product->get_id(), 'bookacti_variable_form', true );
+			if( ! $form_id ) { return; }
+
+			$form_instance_id = 'product-variation-' . $default_variation_id;
+		}
+		if( ! $form_instance_id ) { return; }
+		
+		?>
+		<div class='bookacti-form-fields' 
+			 data-product-id='<?php echo $product->get_id(); ?>'
+			 data-variation-id='<?php if( ! empty( $default_variation_id ) ) { echo $default_variation_id; } ?>'
+			 data-form-id='<?php echo $form_id; ?>'>
+			<?php 
+				$form_html = bookacti_display_form( $form_id, $form_instance_id, 'wc_product_init', false ); 
+				echo $form_html;
+				if( ! empty( $default_variation_id ) ) {
+				?>
+					<script>
+						if( typeof bookacti.form_fields === 'undefined' ) { bookacti.form_fields = []; }
+						bookacti.form_fields[ '<?php echo $form_id; ?>' ] = <?php echo json_encode( $form_html ); ?>;
+					</script>
+				<?php
+				}
+			?>			
+		</div>
+		<?php
 	}
-	add_action( 'woocommerce_before_add_to_cart_button', 'bookacti_add_booking_system_in_single_product_page', 10, 0 );
+	add_action( 'woocommerce_before_add_to_cart_button', 'bookacti_add_booking_system_in_single_product_page', 20, 0 );
+	
+	
+	/**
+	 * Remove WC unsupported fields on product pages
+	 * @since 1.5.0
+	 * @version 1.5.2
+	 * @param array $fields
+	 * @param array $form
+	 * @param string $instance_id
+	 * @param string $context
+	 * @return array
+	 */
+	function bookacti_remove_unsupported_fields_from_product_page( $fields, $form, $instance_id, $context ) {
+		if( $context !== 'wc_product_init' && $context !== 'wc_switch_variation' ) { return $fields; }
+		
+		$unsupported_fields = bookacti_get_wc_unsupported_form_fields();
+		foreach( $fields as $i => $field ) {
+			if( in_array( $field[ 'type' ], $unsupported_fields, true ) ) {
+				unset( $fields[ $i ] );
+			}
+		}
+		return $fields;
+	}
+	add_filter( 'bookacti_displayed_form_fields', 'bookacti_remove_unsupported_fields_from_product_page', 10, 4 );
+	
+	
+	/**
+	 * Force auto-load calendar when variation are switched
+	 * @since 1.5.2
+	 * @param array $fields
+	 * @param array $form
+	 * @param string $instance_id
+	 * @param string $context
+	 * @return array
+	 */
+	function bookacti_force_auto_load_calendar_while_switching_variations( $fields, $form, $instance_id, $context ) {
+		if( $context !== 'wc_switch_variation' ) { return $fields; }
+		
+		foreach( $fields as $i => $field ) {
+			if( $field[ 'name' ] === 'calendar' ) {
+				$fields[ $i ][ 'auto_load' ] = 1;
+			}
+		}
+		return $fields;
+	}
+	add_filter( 'bookacti_displayed_form_fields', 'bookacti_force_auto_load_calendar_while_switching_variations', 20, 4 );
+	
+	
+	/**
+	 * Display a specific 'calendar' field on product pages
+	 * @since 1.5.0
+	 * @version 1.5.2
+	 * @param array $field
+	 * @param int $form_id
+	 * @param string $instance_id
+	 * @param string $context
+	 */
+	function bookacti_display_form_field_calendar_on_wc_product_page( $field, $instance_id, $context ) {
+		if( $context !== 'wc_product_init' && $context !== 'wc_switch_variation' ) { return; }
+		
+		// Remove default behavior
+		remove_action( 'bookacti_display_form_field_calendar', 'bookacti_display_form_field_calendar', 10 );
+		
+		// Do not keep ID and class (already used for the container)
+		$field[ 'id' ] = $instance_id; 
+		$field[ 'class' ] = 'bookacti-woocommerce-product-booking-system';
+
+		// Display the booking system
+		bookacti_get_booking_system( $field, true );
+	}
+	add_action( 'bookacti_display_form_field_calendar', 'bookacti_display_form_field_calendar_on_wc_product_page', 5, 3 );
 	
 	
 	/**
 	 * Add cart item data (all sent in one array)
 	 * 
-	 * @since 1.0.0
-	 * @version 1.1.0
-	 * 
+	 * @version 1.5.4
 	 * @param array $cart_item_data
 	 * @param int $product_id
 	 * @param int $variation_id
 	 * @return array
 	 */
 	function bookacti_add_item_data( $cart_item_data, $product_id, $variation_id ) {
-		
-		if( isset( $_POST[ 'bookacti_booking_id' ] ) || isset( $_POST[ 'bookacti_booking_group_id' ] ) ) {
+		if( ! isset( $_POST[ 'bookacti_booking_id' ] ) && ! isset( $_POST[ 'bookacti_booking_group_id' ] ) ) { return $cart_item_data; }
 			
-			$new_value = array();
-			
-			// Single event
-			if( isset( $_POST[ 'bookacti_booking_id' ] ) ) {
-				$booking_id	= intval( $_POST[ 'bookacti_booking_id' ] );
-				$event = bookacti_get_booking_event_data( $booking_id );
-				$new_value[ '_bookacti_options' ][ 'bookacti_booking_id' ]		= $booking_id;
-				$new_value[ '_bookacti_options' ][ 'bookacti_booked_events' ]	= json_encode( array( $event ) );
-				
-			// Group of events
-			} else {
-				$booking_group_id = intval( $_POST[ 'bookacti_booking_group_id' ] );
-				$events = bookacti_get_booking_group_events_data( $booking_group_id );
-				$new_value[ '_bookacti_options' ][ 'bookacti_booking_group_id' ]= $booking_group_id;
-				$new_value[ '_bookacti_options' ][ 'bookacti_booked_events' ]	= json_encode( $events );
-			}
-			
-			if( empty( $cart_item_data ) ) {
-				return $new_value;
-			} else {
-				return array_merge( $cart_item_data, $new_value );
-			}
+		$new_value = array();
+
+		// Single event
+		if( isset( $_POST[ 'bookacti_booking_id' ] ) ) {
+			$booking_id	= intval( $_POST[ 'bookacti_booking_id' ] );
+			$event = bookacti_get_booking_event_data( $booking_id );
+			$new_value[ '_bookacti_options' ][ 'bookacti_booking_id' ]		= $booking_id;
+			$new_value[ '_bookacti_options' ][ 'bookacti_booked_events' ]	= json_encode( array( $event ) );
+
+		// Group of events
+		} else {
+			$booking_group_id = intval( $_POST[ 'bookacti_booking_group_id' ] );
+			$events = bookacti_get_booking_group_events_data( $booking_group_id );
+			$new_value[ '_bookacti_options' ][ 'bookacti_booking_group_id' ]= $booking_group_id;
+			$new_value[ '_bookacti_options' ][ 'bookacti_booked_events' ]	= json_encode( $events );
 		}
 		
-		return $cart_item_data;
+		return array_merge( $cart_item_data, $new_value );
 	}
 	add_filter( 'woocommerce_add_cart_item_data', 'bookacti_add_item_data', 10, 3 );
 
 	
 	/**
-	 * Attaches cart item data to the item.
-	 * 
-	 * @since 1.0.0
-	 * 
-	 * @param type $item
-	 * @param type $values
-	 * @param type $key
-	 * @return type
+	 * Attaches cart item data to the item
+	 * @param array $item
+	 * @param array $values
+	 * @param string $key
+	 * @return array
 	 */
 	function bookacti_get_cart_items_from_session( $item, $values, $key ) {
-		
 		if ( array_key_exists( '_bookacti_options', $values ) ) {
 			$item[ '_bookacti_options' ] = $values[ '_bookacti_options' ];
 		}
-		
 		return $item;
 	}
 	add_filter( 'woocommerce_get_cart_item_from_session', 'bookacti_get_cart_items_from_session', 10, 3 );
@@ -281,33 +383,31 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Add the information as meta data so that it can be seen as part of the order 
 	 * (to hide any meta data from the customer just start it with an underscore)
+	 * To be used before WC 3.0 only, on woocommerce_add_order_item_meta hook
 	 * 
-	 * @version 1.1.0
-	 * 
+	 * @version 1.5.4
 	 * @param int $item_id
 	 * @param array $values
 	 */
 	function bookacti_add_values_to_order_item_meta( $item_id, $values ) {
-		
-		if ( array_key_exists( '_bookacti_options', $values ) ) {
+		if( ! array_key_exists( '_bookacti_options', $values ) ) { return; }
 			
-			// Single event data
-			if( isset( $values['_bookacti_options']['bookacti_booking_id'] ) ) {
-				
-				$state = bookacti_get_booking_state( $values['_bookacti_options']['bookacti_booking_id'] );
-				wc_add_order_item_meta( $item_id, 'bookacti_booking_id', intval( $values['_bookacti_options']['bookacti_booking_id'] ) );
-				
-			// Group of events data
-			} else if( isset( $values['_bookacti_options']['bookacti_booking_group_id'] ) ) {
-				
-				$state	= bookacti_get_booking_group_state( $values['_bookacti_options']['bookacti_booking_group_id'] );
-				wc_add_order_item_meta( $item_id, 'bookacti_booking_group_id', intval( $values['_bookacti_options']['bookacti_booking_group_id'] ) );
-			}
-			
-			// Common data
-			wc_add_order_item_meta( $item_id, 'bookacti_booked_events', $values['_bookacti_options']['bookacti_booked_events'] );
-			wc_add_order_item_meta( $item_id, 'bookacti_state', sanitize_title_with_dashes( $state ) );
+		// Single event data
+		if( isset( $values['_bookacti_options']['bookacti_booking_id'] ) ) {
+
+			$state = bookacti_get_booking_state( $values['_bookacti_options']['bookacti_booking_id'] );
+			wc_add_order_item_meta( $item_id, 'bookacti_booking_id', intval( $values['_bookacti_options']['bookacti_booking_id'] ) );
+
+		// Group of events data
+		} else if( isset( $values['_bookacti_options']['bookacti_booking_group_id'] ) ) {
+
+			$state	= bookacti_get_booking_group_state( $values['_bookacti_options']['bookacti_booking_group_id'] );
+			wc_add_order_item_meta( $item_id, 'bookacti_booking_group_id', intval( $values['_bookacti_options']['bookacti_booking_group_id'] ) );
 		}
+
+		// Common data
+		wc_add_order_item_meta( $item_id, 'bookacti_booked_events', $values['_bookacti_options']['bookacti_booked_events'] );
+		wc_add_order_item_meta( $item_id, 'bookacti_state', sanitize_title_with_dashes( $state ) );
 	}
 	
 	/**
@@ -349,8 +449,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Validate add to cart form and temporarily book the event
-	 * 
-	 * @version 1.3.0
+	 * @version 1.5.4
 	 * @global WooCommerce $woocommerce
 	 * @param boolean $true
 	 * @param int $product_id
@@ -358,90 +457,152 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return boolean
 	 */
 	function bookacti_validate_add_to_cart_and_book_temporarily( $true, $product_id, $quantity ) {
+		if( ! $true ) { return $true; }
 		
-		if( $true ) {
-			if( isset( $_POST[ 'variation_id' ] ) ) {
-				$is_activity = bookacti_product_is_activity( intval( $_POST[ 'variation_id' ] ) );
-			} else {
-				$is_activity = bookacti_product_is_activity( $product_id );
-			}
-			
-			if( $is_activity ) {
-				
-				// Check if a group id or a event id + start + end are set
-				if( ( ! is_numeric( $_POST[ 'bookacti_group_id' ] ) && $_POST[ 'bookacti_group_id' ] !== 'single' )
-					|| ( $_POST[ 'bookacti_group_id' ] === 'single'
-						&& (empty( $_POST[ 'bookacti_event_id' ] )
-						||	empty( $_POST[ 'bookacti_event_start' ] ) 
-						||	empty( $_POST[ 'bookacti_event_end' ] ) ) ) ) {
-					return false;
-				}
-				
-				global $woocommerce;
-				$user_id = $woocommerce->session->get_customer_id();
-				
-				if( is_user_logged_in() ) { $user_id = get_current_user_id(); }
-				
-				// Sanitize the variables
-				$group_id		= is_numeric( $_POST[ 'bookacti_group_id' ] ) ? intval( $_POST[ 'bookacti_group_id' ] ) : 'single';
-				$event_id		= intval( $_POST[ 'bookacti_event_id' ] );
-				$event_start	= bookacti_sanitize_datetime( $_POST[ 'bookacti_event_start' ] );
-				$event_end		= bookacti_sanitize_datetime( $_POST[ 'bookacti_event_end' ] );
-				
-				// Check if data are correct befor booking
-				$response = bookacti_validate_booking_form( $group_id, $event_id, $event_start, $event_end, $quantity );
-				
-				// Display error message
-				if( $response[ 'status' ] !== 'success' ) {
-					wc_add_notice( $response[ 'message' ], 'error' );
-					return false;
-				}
-				
-				// Book a single event temporarily
-				if( $group_id === 'single' ) {
+		if( isset( $_POST[ 'variation_id' ] ) ) {
+			$is_activity = bookacti_product_is_activity( intval( $_POST[ 'variation_id' ] ) );
+		} else {
+			$is_activity = bookacti_product_is_activity( $product_id );
+		}
 
-					// Book temporarily the event
-					$response = bookacti_add_booking_to_cart( $user_id, $event_id, $event_start, $event_end, $quantity, 0 );
+		if( ! $is_activity ) { return $true; }
 
-					// If the event is booked, add the booking ID to the corresponding hidden field
-					if( $response[ 'status' ] === 'success' ) {
-						$_POST[ 'bookacti_booking_id' ] = intval( $response[ 'id' ] );
-						return true;
-					}
+		// Check if a group id or an event id + start + end are set
+		if( ( empty( $_POST[ 'bookacti_event_id' ] ) && empty( $_POST[ 'bookacti_group_id' ] ) )
+			|| ( isset( $_POST[ 'bookacti_group_id' ] ) && ! is_numeric( $_POST[ 'bookacti_group_id' ] ) && $_POST[ 'bookacti_group_id' ] !== 'single' )
+			|| ( $_POST[ 'bookacti_group_id' ] === 'single'
+				&& (empty( $_POST[ 'bookacti_event_id' ] )
+				||	empty( $_POST[ 'bookacti_event_start' ] ) 
+				||	empty( $_POST[ 'bookacti_event_end' ] ) ) ) ) {
+			wc_add_notice(  __( 'You haven\'t picked any event. Please pick an event first.', BOOKACTI_PLUGIN_NAME ), 'error' ); 
+			return false;
+		}
 
-				// Book a groups of events temporarily
-				} else if( is_numeric( $group_id ) ) {
+		global $woocommerce;
+		$user_id = $woocommerce->session->get_customer_id();
 
-					// Book temporarily the group of event
-					$response = bookacti_add_booking_group_to_cart( $user_id, $group_id, $quantity );
-
-					// If the events are booked, add the booking group ID to the corresponding hidden field
-					if( $response[ 'status' ] === 'success' ) {
-						$_POST[ 'bookacti_booking_group_id' ] = intval( $response[ 'id' ] );
-						return true;
-					}
-				}
-				
-				// Display error message
-				if( isset( $response[ 'message' ] ) && $response[ 'message' ] ) { 
-					wc_add_notice( $response[ 'message' ], 'error' ); 
-				}
-				
-				// Return false at this point
-				return false;
-			}
+		if( is_user_logged_in() ) { $user_id = get_current_user_id(); }
+		
+		// Get product form ID
+		$variation_id = isset( $_POST[ 'variation_id' ] ) ? intval( $_POST[ 'variation_id' ] ) : 0;
+		if( $variation_id ) {
+			$form_id = get_post_meta( $variation_id, 'bookacti_variable_form', true );
+		} else {
+			$form_id = get_post_meta( $product_id, '_bookacti_form', true );
 		}
 		
-		return $true;
-	}
-	add_filter( 'woocommerce_add_to_cart_validation', 'bookacti_validate_add_to_cart_and_book_temporarily', 10, 3 );
+		// Sanitize the variables
+		$form_id		= is_numeric( $form_id ) ? intval( $form_id ) : 0;
+		$group_id		= is_numeric( $_POST[ 'bookacti_group_id' ] ) ? intval( $_POST[ 'bookacti_group_id' ] ) : 'single';
+		$event_id		= intval( $_POST[ 'bookacti_event_id' ] );
+		$event_start	= bookacti_sanitize_datetime( $_POST[ 'bookacti_event_start' ] );
+		$event_end		= bookacti_sanitize_datetime( $_POST[ 'bookacti_event_end' ] );
 
+		// Check if data are correct before booking
+		$response = bookacti_validate_booking_form( $group_id, $event_id, $event_start, $event_end, $quantity, $form_id );
+
+		// Display error message
+		if( $response[ 'status' ] !== 'success' ) {
+			wc_add_notice( $response[ 'message' ], 'error' );
+			return false;
+		}
+			
+		// Book a single event temporarily
+		if( $group_id === 'single' ) {
+			
+			// Book temporarily the event
+			$response = bookacti_add_booking_to_cart( $product_id, $variation_id, $user_id, $event_id, $event_start, $event_end, $quantity, $form_id );
+
+			// If the event is booked, add the booking ID to the corresponding hidden field
+			if( $response[ 'status' ] === 'success' ) {
+				$_POST[ 'bookacti_booking_id' ] = intval( $response[ 'id' ] );
+				return true;
+			}
+
+		// Book a groups of events temporarily
+		} else if( is_numeric( $group_id ) ) {
+
+			// Book temporarily the group of event
+			$response = bookacti_add_booking_group_to_cart( $product_id, $variation_id, $user_id, $group_id, $quantity, $form_id );
+
+			// If the events are booked, add the booking group ID to the corresponding hidden field
+			if( $response[ 'status' ] === 'success' ) {
+				$_POST[ 'bookacti_booking_group_id' ] = intval( $response[ 'id' ] );
+				return true;
+			}
+		}
+
+		// Display error message
+		if( isset( $response[ 'message' ] ) && $response[ 'message' ] ) { 
+			wc_add_notice( $response[ 'message' ], 'error' ); 
+		}
+
+		// Return false at this point
+		return false;
+	}
+	add_filter( 'woocommerce_add_to_cart_validation', 'bookacti_validate_add_to_cart_and_book_temporarily', 1000, 3 );
+	
+	
+	/**
+	 * If an activity is added to cart with the same booking data (same product, same variation, same booking) as an existing cart item
+	 * Merge the old cart items to the new one
+	 * @since 1.5.4
+	 * @version 1.5.7
+	 * @global WooCommerce $woocommerce
+	 * @param array $cart_item_data
+	 * @param string $cart_item_key
+	 * @return array
+	 */
+	function bookacti_merge_cart_items_with_same_booking_data( $cart_item_data, $cart_item_key ) {
+		if( empty( $cart_item_data[ '_bookacti_options' ][ 'bookacti_booking_id' ] ) && empty( $cart_item_data[ '_bookacti_options' ][ 'bookacti_booking_group_id' ] ) ) { return $cart_item_data; }
+		
+		$product_id		= $cart_item_data[ 'product_id' ];
+		$variation_id	= $cart_item_data[ 'variation_id' ];
+		$quantity		= $cart_item_data[ 'quantity' ];
+		$new_quantity	= $quantity;
+		$old_cart_items	= array();
+		
+		global $woocommerce;
+		$cart_contents = $woocommerce->cart->get_cart();
+		foreach( $cart_contents as $the_key => $the_item ) {
+			// Same product
+			if( $product_id !== $the_item[ 'product_id' ] ) { continue; }
+			// Same variation
+			if( ( empty( $variation_id ) && ! empty( $the_item[ 'variation_id' ] ) )
+			||  ( ! empty( $variation_id ) && ( empty( $the_item[ 'variation_id' ] ) || $variation_id !== $the_item[ 'variation_id' ] ) ) ) { continue; }
+			// Same booking
+			if( isset( $cart_item_data[ '_bookacti_options' ][ 'bookacti_booking_id' ] ) ) {
+				if( empty( $the_item[ '_bookacti_options' ][ 'bookacti_booking_id' ] ) || $cart_item_data[ '_bookacti_options' ][ 'bookacti_booking_id' ] !== $the_item[ '_bookacti_options' ][ 'bookacti_booking_id' ] ) { continue; }
+			} else if( isset( $cart_item_data[ '_bookacti_options' ][ 'bookacti_booking_group_id' ] ) ) {
+				if( empty( $the_item[ '_bookacti_options' ][ 'bookacti_booking_group_id' ] ) || $cart_item_data[ '_bookacti_options' ][ 'bookacti_booking_group_id' ] !== $the_item[ '_bookacti_options' ][ 'bookacti_booking_group_id' ] ) { continue; }
+			}
+			// Same Third-party data
+			if( ! apply_filters( 'bookacti_merge_cart_item', true, $the_item, $product_id, $variation_id, $quantity ) ) { continue; }
+			
+			$old_cart_items[ $the_key ] = $the_item;
+			do_action( 'bookacti_merge_cart_item_before', $the_item, $cart_item_data );
+			
+			// Add the quantity of the old cart item to the new one
+			$new_quantity += $the_item[ 'quantity' ];
+			
+			// Remove the old cart item
+			$woocommerce->cart->set_quantity( $the_key, 0, false );
+		}
+		
+		// Set the new cart item quantity if it has merged with other cart items
+		if( $new_quantity !== $quantity ) {
+			$cart_item_data[ 'quantity' ] = $new_quantity;
+			$cart_item_data = apply_filters( 'bookacti_cart_item_merged', $cart_item_data, $old_cart_items );
+		}
+		
+		return $cart_item_data;
+	}
+	add_filter( 'woocommerce_add_cart_item', 'bookacti_merge_cart_items_with_same_booking_data', 15, 2 );
+	
 	
 	/**
 	 * Set the timeout for a product added to cart
-	 * 
-	 * @since 1.0.0
-	 * 
+	 * @version 1.5.2
 	 * @global WooCommerce $woocommerce
 	 * @param string $cart_item_key
 	 * @param int $product_id
@@ -458,41 +619,35 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$is_activity = bookacti_product_is_activity( $product_id );
 		}
 		
-		if( $is_activity ) {
+		if( ! $is_activity ) { return; }
 			
-			$is_expiration_active = bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_active' );
-			
-			if( $is_expiration_active ) {
-				
-				// Retrieve user params about expiration
-				$is_per_product_expiration	= bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_per_product' );
-				$reset_timeout_on_change	= bookacti_get_setting_value( 'bookacti_cart_settings', 'reset_cart_timeout_on_change' );
-				$timeout					= bookacti_get_setting_value( 'bookacti_cart_settings', 'cart_timeout' );
+		$is_expiration_active = bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_active' );
 
-				// Compute expiration datetime
-				$expiration_date	= date( 'c', strtotime( '+' . $timeout . ' minutes' ) );
+		if( ! $is_expiration_active ) { return; }
+		
+		// If all cart item expire at once, set cart expiration date
+		$is_per_product_expiration = bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_per_product' );
+		
+		if( $is_per_product_expiration ) { return; }
+		
+		global $woocommerce;
+		$reset_timeout_on_change	= bookacti_get_setting_value( 'bookacti_cart_settings', 'reset_cart_timeout_on_change' );
+		$timeout					= bookacti_get_setting_value( 'bookacti_cart_settings', 'cart_timeout' );
+		$cart_expiration_date		= bookacti_get_cart_timeout();
+		$expiration_date			= date( 'c', strtotime( '+' . $timeout . ' minutes' ) );
+		
+		// Reset cart timeout and its items timeout
+		if(	$reset_timeout_on_change 
+		||	is_null ( $cart_expiration_date ) 
+		||	strtotime( $cart_expiration_date ) <= time()
+		||  $woocommerce->cart->get_cart_contents_count() === $quantity ) {
 
-				// If all cart item expire at once, set cart expiration date
-				if( ! $is_per_product_expiration ) {
-					
-					global $woocommerce;
-					$cart_expiration_date = bookacti_get_cart_timeout();
-					
-					// Reset cart timeout and its items timeout
-					if(	$reset_timeout_on_change 
-					||	is_null ( $cart_expiration_date ) 
-					||	strtotime( $cart_expiration_date ) <= time()
-					||  $woocommerce->cart->get_cart_contents_count() === $quantity ) {
-						
-						// Reset global cart timeout
-						bookacti_set_cart_timeout( $expiration_date );
-						
-						// If there are others items in cart, we need to change their expiration dates
-						if( $reset_timeout_on_change ) {
-							bookacti_reset_cart_expiration_dates( $expiration_date );
-						}
-					}
-				}
+			// Reset global cart timeout
+			bookacti_set_cart_timeout( $expiration_date );
+
+			// If there are others items in cart, we need to change their expiration dates
+			if( $reset_timeout_on_change ) {
+				bookacti_reset_cart_expiration_dates( $expiration_date );
 			}
 		}
 	}
@@ -522,9 +677,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Notice the user that his activity has been reserved and will expire, along with the add to cart confirmation
-	 *
 	 * @since 1.0.4
-	 * @version 1.2.0
+	 * @version 1.5.2
+	 * @param string $message
+	 * @param array $products
+	 * @return string
 	 */
 	function bookacti_add_to_cart_message_html( $message, $products ) {
 		
@@ -542,48 +699,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$total_added_qty	= 0;
 		$is_activity		= false;		
 		foreach ( $products as $product_id => $qty ) {
-
 			// Totalize added qty 
 			$total_added_qty += $qty;
 
 			if( $is_activity ) { continue; }
 			
-			$product = wc_get_product( $product_id );
-
-			// WOOCOMMERCE 3.0.0 BW compability
-			if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
-				if( method_exists( $product, 'get_type' ) ) {
-					$product_type = $product->get_type();
-				}
-			} else {
-				$product_type = $product->product_type;
-			}
-
-			// Check if product is activity
-			if( $product_type === 'variable' ) {
-				if( ! empty( $_POST[ 'variation_id' ] ) ) {
-
-					// WOOCOMMERCE 3.0.0 BW compability
-					if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
-						if( method_exists( $product, 'get_visible_children' ) ) {
-							$variation_ids = $product->get_visible_children();
-						}
-					} else {
-						$variation_ids = $product->get_children( true );
-					}
-
-					foreach ( $variation_ids as $variation_id ) {
-						if( $_POST[ 'variation_id' ] == $variation_id ) {
-							$is_activity = true;
-							break;
-						}
-					}
-				}
-			} else {
-				if( bookacti_product_is_activity( $product_id ) ) {
-					$is_activity = true;
-				}
-			}
+			$is_activity = bookacti_product_is_activity( $product_id );
 		}
 
 		if( ! $is_activity ) { return $message; }
@@ -801,11 +922,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 	/**
-	 * Delete cart items if they are expired (trigger on cart, on checkout, on mini-cart
-	 * 
-	 * @since 1.0.0
+	 * Delete cart items if they are expired (trigger on cart, on checkout, on mini-cart)
 	 * @version 1.1.0
-	 * 
 	 * @global WooCommerce $woocommerce
 	 */
 	function bookacti_remove_expired_product_from_cart() {
@@ -891,10 +1009,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * If quantity changes in cart, temporarily book the extra quantity if possible
-	 * 
-	 * @since 1.0.0
-	 * @version 1.1.0
-	 * 
+	 * @version 1.5.8
 	 * @global WooCommerce $woocommerce
 	 * @param int $wc_stock_amount
 	 * @param string $cart_item_key
@@ -908,21 +1023,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Item data
 		$old_quantity	= $item[ 'quantity' ];
 		$new_quantity	= $wc_stock_amount;
+		$is_in_cart		= false;
 		
 		if( ! isset( $item['_bookacti_options'] ) || $new_quantity === $old_quantity ) { 
 			return $wc_stock_amount;
 		}
 		
 		// Single event
-		if( isset( $item['_bookacti_options']['bookacti_booking_id'] ) && ! empty( $item['_bookacti_options']['bookacti_booking_id'] ) ) {
-			
+		if( ! empty( $item['_bookacti_options']['bookacti_booking_id'] ) ) {
 			$booking_id = $item['_bookacti_options']['bookacti_booking_id'];
 			$is_in_cart = bookacti_get_booking_state( $booking_id ) === 'in_cart';
 			
 			if( $is_in_cart ) {
 
 				$response = bookacti_controller_update_booking_quantity( $booking_id, $new_quantity );
-
+				
 				while( $response[ 'status' ] === 'failed' && $response[ 'error' ] === 'qty_sup_to_avail' ) {
 					$new_quantity = intval( $response[ 'availability' ] );
 					$woocommerce->cart->set_quantity( $cart_item_key, $new_quantity, true );
@@ -935,7 +1050,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			}
 
 		// Group of events
-		} else if( isset( $item['_bookacti_options']['bookacti_booking_group_id'] ) && ! empty( $item['_bookacti_options']['bookacti_booking_group_id'] ) ) {
+		} else if( ! empty( $item['_bookacti_options']['bookacti_booking_group_id'] ) ) {
 			$booking_group_id	= $item['_bookacti_options']['bookacti_booking_group_id'];
 			$is_in_cart			= bookacti_get_booking_group_state( $booking_group_id ) === 'in_cart';
 			
@@ -956,7 +1071,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 		
 		// If the product is not "in_cart", it means that the order in already in process (maybe waiting for payment)
-		if( isset( $is_in_cart ) && empty( $is_in_cart ) ) {
+		if( ! $is_in_cart ) {
 			$new_quantity = $old_quantity;
 			wc_add_notice( __( "You can't update quantity since this product is temporarily booked on an order pending payment. Please, first cancel the order or remove this product from cart.", BOOKACTI_PLUGIN_NAME ), 'error' );
 		}
@@ -968,57 +1083,67 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Remove in_cart bookings when cart items are removed from cart
-	 * 
-	 * @since 1.0.0
-	 * @version 1.1.0
-	 * 
+	 * @version 1.5.8
 	 * @global WooCommerce $woocommerce
-	 * @param type $cart_item_key
+	 * @param string $cart_item_key
 	 * @param WC_Cart $cart
 	 */
 	function bookacti_remove_bookings_of_removed_cart_item( $cart_item_key, $cart ) { 
-		
 		global $woocommerce;
 		$item = $woocommerce->cart->get_cart_item( $cart_item_key );
+		bookacti_remove_cart_item_bookings( $item );
+	}
+	add_action( 'woocommerce_remove_cart_item', 'bookacti_remove_bookings_of_removed_cart_item', 10, 2 ); 
+	
+	
+	/**
+	 * Remove corrupted cart items bookings when they are removed from cart
+	 * @since 1.5.8
+	 * @global WooCommerce $woocommerce
+	 * @param string $cart_item_key
+	 * @param array $item
+	 */
+	function bookacti_remove_bookings_of_corrupted_cart_items( $cart_item_key, $item ) {
+		bookacti_remove_cart_item_bookings( $item );
+	}
+	add_action( 'woocommerce_remove_cart_item_from_session', 'bookacti_remove_bookings_of_corrupted_cart_items', 10, 2 );
+
+	
+	/**
+	 * Remove cart item bookings
+	 * @since 1.5.8
+	 * @param array $item
+	 */
+	function bookacti_remove_cart_item_bookings( $item ) {
+		if( ! isset( $item['_bookacti_options'] ) ) { return; }
 		
-		if( isset( $item['_bookacti_options'] ) ) {
-			// Single event
-			if( isset( $item['_bookacti_options']['bookacti_booking_id'] ) && ! empty( $item['_bookacti_options']['bookacti_booking_id'] ) ) {
+		// Single event
+		if( ! empty( $item['_bookacti_options']['bookacti_booking_id'] ) ) {
+			$booking_id = $item['_bookacti_options']['bookacti_booking_id'];
+			$is_in_cart = bookacti_get_booking_state( $booking_id ) === 'in_cart';
+			if( $is_in_cart ) {
+				bookacti_update_booking_quantity( $booking_id, 0 );
+			}
 
-				$booking_id = $item['_bookacti_options']['bookacti_booking_id'];
-
-				$is_in_cart = bookacti_get_booking_state( $booking_id ) === 'in_cart';
-				if( $is_in_cart ) {
-					bookacti_controller_update_booking_quantity( $booking_id, 0 );
-				}
-			
-			// Group of events
-			} else if( isset( $item['_bookacti_options']['bookacti_booking_group_id'] ) && ! empty( $item['_bookacti_options']['bookacti_booking_group_id'] ) ) {
-			
-				$booking_group_id = $item['_bookacti_options']['bookacti_booking_group_id'];
-
-				$is_in_cart = bookacti_get_booking_group_state( $booking_group_id ) === 'in_cart';
-				if( $is_in_cart ) {
-					bookacti_controller_update_booking_group_quantity( $booking_group_id, 0 );
-				}
+		// Group of events
+		} else if( ! empty( $item['_bookacti_options']['bookacti_booking_group_id'] ) ) {
+			$booking_group_id = $item['_bookacti_options']['bookacti_booking_group_id'];
+			$is_in_cart = bookacti_get_booking_group_state( $booking_group_id ) === 'in_cart';
+			if( $is_in_cart ) {
+				bookacti_update_booking_group_quantity( $booking_group_id, 0 );
 			}
 		}
 	}
-	add_action( 'woocommerce_remove_cart_item', 'bookacti_remove_bookings_of_removed_cart_item', 10, 2 ); 
 	
 	 
 	/**
 	 * Restore the booking if user change his mind after deleting one
-	 * 
-	 * @since 1.0.0
-	 * @version 1.1.0
-	 * 
+	 * @version 1.5.8
 	 * @global WooCommerce $woocommerce
 	 * @param string $cart_item_key
 	 * @param WC_Cart $cart
 	 */
 	function bookacti_restore_bookings_of_removed_cart_item( $cart_item_key, $cart ) { 
-		
 		global $woocommerce;
 		$item = $woocommerce->cart->get_cart_item( $cart_item_key );
 		
@@ -1029,13 +1154,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$new_quantity	= $item[ 'quantity' ];
 			
 			// Single event
-			if( isset( $item['_bookacti_options']['bookacti_booking_id'] ) && ! empty( $item['_bookacti_options']['bookacti_booking_id'] ) ) {
-
+			if( ! empty( $item['_bookacti_options']['bookacti_booking_id'] ) ) {
 				$booking_id = $item['_bookacti_options']['bookacti_booking_id'];
 				$is_removed	= bookacti_get_booking_state( $booking_id ) === 'removed';
 
 				if( $is_removed ) {
-					
 					$response = bookacti_controller_update_booking_quantity( $booking_id, $new_quantity );
 
 					while( $response[ 'status' ] === 'failed' && $response[ 'error' ] === 'qty_sup_to_avail' ) {
@@ -1044,20 +1167,22 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						$response = bookacti_controller_update_booking_quantity( $booking_id, $new_quantity );
 					}
 					
-					if( ! in_array( $response['status'], array( 'success', 'no_change' ), true ) ) {
+					$is_restored = apply_filters( 'bookacti_restore_bookings_of_restored_cart_item', in_array( $response[ 'status' ], array( 'success', 'no_change' ), true ), $cart_item_key, $new_quantity );
+					
+					if( ! $is_restored ) {
 						$woocommerce->cart->set_quantity( $cart_item_key, 0, true );
-						$response = bookacti_controller_update_booking_quantity( $booking_id, 0 );
+						bookacti_controller_update_booking_quantity( $booking_id, 0 );
+					} else {
+						do_action( 'bookacti_bookings_of_restored_cart_item_restored', $cart_item_key, $new_quantity );
 					}
 				}
 			
 			// Group of events
-			} else if( isset( $item['_bookacti_options']['bookacti_booking_group_id'] ) && ! empty( $item['_bookacti_options']['bookacti_booking_group_id'] ) ) {
-				
+			} else if( ! empty( $item['_bookacti_options']['bookacti_booking_group_id'] ) ) {
 				$booking_group_id = $item['_bookacti_options']['bookacti_booking_group_id'];
 				$is_removed	= bookacti_get_booking_group_state( $booking_group_id ) === 'removed';
 
 				if( $is_removed ) {
-					
 					$response = bookacti_controller_update_booking_group_quantity( $booking_group_id, $new_quantity );
 					
 					while( $response[ 'status' ] === 'failed' && $response[ 'error' ] === 'qty_sup_to_avail' ) {
@@ -1066,9 +1191,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						$response = bookacti_controller_update_booking_group_quantity( $booking_group_id, $new_quantity );
 					}
 					
-					if( ! in_array( $response[ 'status' ], array( 'success', 'no_change' ), true ) ) {
+					$is_restored = apply_filters( 'bookacti_restore_bookings_of_restored_cart_item', in_array( $response[ 'status' ], array( 'success', 'no_change' ), true ), $cart_item_key, $new_quantity );
+					
+					if( ! $is_restored ) {
 						$woocommerce->cart->set_quantity( $cart_item_key, 0, true );
 						bookacti_controller_update_booking_group_quantity( $booking_group_id, 0 );
+					} else {
+						do_action( 'bookacti_bookings_of_restored_cart_item_restored', $cart_item_key, $new_quantity );
 					}
 				}
 			}
@@ -1079,10 +1208,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Tell how to display the custom metadata in cart and checkout
-	 * 
-	 * @since 1.0.0
 	 * @version 1.1.0
-	 * 
 	 * @param array $item_data
 	 * @param array $cart_item_data
 	 * @return array
@@ -1110,10 +1236,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Format label of custom metadata in cart and checkout
-	 * 
-	 * @since 1.0.0
 	 * @version 1.1.0
-	 * 
 	 * @param string $label
 	 * @param string $name
 	 * @return string
@@ -1141,28 +1264,24 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Format value of custom metadata in order review
-	 * 
-	 * @since 1.0.0
-	 * 
+	 * @version 1.5.4
 	 * @param array $formatted_meta
 	 * @param WC_Order_Item_Meta $order_item_meta
 	 * @return array
 	 */
 	function bookacti_format_order_meta_data( $formatted_meta, $order_item_meta ) {
-		
 		foreach( $formatted_meta as $key => $meta ) {
+			if( substr( $meta[ 'key' ], 0, 9 ) !== 'bookacti_' ) { continue; }
+			
 			$value = $meta[ 'value' ];
 			
 			// Booking (group) state
 			if( $meta[ 'key' ] === 'bookacti_state' ) {
-				
 				$formatted_meta[ $key ][ 'value' ] = bookacti_format_booking_state( $value );
-				
 			} 
 			
 			// Booked events
 			else if( $meta[ 'key' ] === 'bookacti_booked_events' ) {
-				
 				$events	= json_decode( $value );
 				$formatted_meta[ $key ][ 'value' ] = bookacti_get_formatted_booking_events_list( $events );
 			} 
@@ -1170,11 +1289,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// Deprecated data
 			// Event start and end
 			else if( $meta[ 'key' ] === 'bookacti_event_start' || $meta[ 'key' ] === 'bookacti_event_end' ) {
-				
 				$formatted_meta[ $key ][ 'value' ] = bookacti_format_datetime( $value );
 			}
 		}
-		
 		return $formatted_meta;
 	}
 	add_filter( 'woocommerce_order_items_meta_get_formatted', 'bookacti_format_order_meta_data', 10, 2 );
@@ -1182,23 +1299,18 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 	/**
 	 * Format order item mata values in order received page
-	 * 
 	 * Must be used since WC 3.0.0
-	 * 
 	 * @since 1.0.4
-	 * @version 1.1.0
-	 * 
+	 * @version 1.5.4
 	 * @param string $html
 	 * @param WC_Item $item
 	 * @param array $args
 	 * @return string
 	 */
-	function bookacti_format_order_item_meta( $html, $item, $args ) {
-		
-		$strings = array();
-		$html    = '';
-		
-		foreach ( $item->get_formatted_meta_data() as $meta_id => $meta ) {
+	function bookacti_format_order_item_meta( $formatted_meta, $item ) {
+		foreach( $formatted_meta as $meta_id => $meta ) {
+			if( substr( $meta->key, 0, 9 ) !== 'bookacti_' ) { continue; }
+			
 			// Format booking id
 			if( $meta->key === 'bookacti_booking_id' || $meta->key === 'bookacti_booking_group_id' ) {
 				$meta->display_value = intval( $meta->value );
@@ -1222,20 +1334,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			||  $meta->key === 'bookacti_event_end' ) {
 				$meta->display_value = bookacti_format_datetime( $meta->value );
 			}
-			
-			$value = $args['autop'] ? wp_kses_post( wpautop( make_clickable( $meta->display_value ) ) ) : wp_kses_post( make_clickable( $meta->display_value ) );
-			
-			$strings[]	= '<strong	class="wc-item-meta-label wc-item-meta-' . $meta->key . '">' . wp_kses_post( $meta->display_key ) . ':</strong> '
-						. '<span	class="wc-item-meta-value wc-item-meta-' . $meta->key . '">' . $value . '</span>';
 		}
-
-		if ( $strings ) {
-			$html = $args['before'] . implode( $args['separator'], $strings ) . $args['after'];
-		}
-		
-		return $html;
+		return $formatted_meta;
 	}
-	add_filter( 'woocommerce_display_item_meta', 'bookacti_format_order_item_meta', 10, 3 );
+	add_filter( 'woocommerce_order_item_get_formatted_meta_data', 'bookacti_format_order_item_meta', 10, 2 );
 	
 	
 	/**
@@ -1268,7 +1370,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Add class to activity order item to identify them on order received page
-	 * 
+	 * @since 1.1.0
+	 * @version 1.5.8
 	 * @param string $classes
 	 * @param WC_Order_Item $item
 	 * @param WC_Order $order
@@ -1276,14 +1379,23 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 */
 	function bookacti_add_class_to_activity_order_item( $classes, $item, $order ) {
 		
-		foreach ( $item->get_formatted_meta_data() as $meta_id => $meta ) {
-			// Single booking
-			if( $meta->key === 'bookacti_booking_id' ) {
+		if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
+			$booking_id = wc_get_order_item_meta( $item->get_id(), 'bookacti_booking_id', true );
+			if( $booking_id ) {
 				$classes .= ' bookacti-order-item-activity bookacti-single-booking';
-			
-			// Group of bookings
-			} else if( $meta->key === 'bookacti_booking_group_id' ) {
+			} else if( wc_get_order_item_meta( $item->get_id(), 'bookacti_booking_group_id', true ) ) {
 				$classes .= ' bookacti-order-item-activity bookacti-booking-group';
+			}
+		} else {
+			foreach ( $item[ 'item_meta' ] as $meta_key => $meta_array ) {
+				// Single booking
+				if( $meta_key === 'bookacti_booking_id' ) {
+					$classes .= ' bookacti-order-item-activity bookacti-single-booking';
+
+				// Group of bookings
+				} else if( $meta_key === 'bookacti_booking_group_id' ) {
+					$classes .= ' bookacti-order-item-activity bookacti-booking-group';
+				}
 			}
 		}
 		
@@ -1327,7 +1439,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * in case that "in_cart" state is not active
 	 * 
 	 * @since  1.3.0
-	 * @version 1.4.0
+	 * @version 1.5.0
 	 * @param  array $posted_data An array of posted data.
 	 * @param  WP_Error $errors
 	 */
@@ -1342,13 +1454,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		foreach( $cart_contents as $cart_item ) {
 			// Initialize on success for non-activity products
 			$validated = array( 'status' => 'success' );
-
+			
+			// Get product form ID
+			if( ! empty( $cart_item[ 'variation_id' ] ) ) {
+				$form_id = get_post_meta( $cart_item[ 'variation_id' ], 'bookacti_variable_form', true );
+			} else if( ! empty( $cart_item[ 'product_id' ] ) ) {
+				$form_id = get_post_meta( $cart_item[ 'product_id' ], '_bookacti_form', true );
+			}
+			$form_id = is_numeric( $form_id ) ? intval( $form_id ) : 0;
+			
 			// Single event
 			if( isset( $cart_item['_bookacti_options'] ) && isset( $cart_item['_bookacti_options']['bookacti_booking_id'] ) ) {
 				$booking_id = $cart_item['_bookacti_options']['bookacti_booking_id'];
 				if( ! is_null( $booking_id ) ) {
 					$event		= json_decode( $cart_item['_bookacti_options']['bookacti_booked_events'] );
-					$validated	= bookacti_validate_booking_form( 'single', $event[0]->event_id, $event[0]->event_start, $event[0]->event_end, $cart_item['quantity'] );
+					$validated	= bookacti_validate_booking_form( 'single', $event[0]->event_id, $event[0]->event_start, $event[0]->event_end, $cart_item['quantity'], $form_id );
 				}
 
 			// Group of events
@@ -1357,13 +1477,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				if( ! is_null( $booking_group_id ) ) {
 					$event			= json_decode( $cart_item['_bookacti_options']['bookacti_booked_events'] );
 					$booking_group	= bookacti_get_booking_group_by_id( $booking_group_id );
-					$validated		= bookacti_validate_booking_form( $booking_group->event_group_id, $event[0]->event_id, $event[0]->event_start, $event[0]->event_end, $cart_item['quantity'] );
+					$validated		= bookacti_validate_booking_form( $booking_group->event_group_id, $event[0]->event_id, $event[0]->event_start, $event[0]->event_end, $cart_item['quantity'], $form_id );
 				}
 			}
 			
 			// Display the error and stop checkout processing
-			if( $validated[ 'status' ] !== 'success' ) {
+			if( $validated[ 'status' ] !== 'success' && isset( $validated[ 'message' ] ) ) {
 				if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
+					if( ! isset( $validated[ 'error' ] ) ) { $validated[ 'error' ] = 'unknown_error'; }
 					$errors->add( $validated[ 'error' ], $validated[ 'message' ] );
 
 				// WOOCOMMERCE 3.0.0 backward compatibility
@@ -1380,12 +1501,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Change bookings state after user validate checkout
 	 * 
 	 * @since 1.2.2 (was bookacti_delay_expiration_date_for_payment before)
-	 * @version 1.3.0
+	 * @version 1.5.0
 	 * @param int $order_id
 	 * @param array $order_details
 	 * @param WC_Order $order
 	 */
-	function bookacti_change_booking_state_after_checkout( $order_id, $order_details, $order ) {
+	function bookacti_change_booking_state_after_checkout( $order_id, $order_details, $order = null ) {
+		if( ! $order ) { $order = wc_get_order( $order_id ); }
+
 		// Bind order and user id to the bookings and turn its state to 
 		// 'pending' for payment
 		// <user defined state> if no payment are required
@@ -1422,7 +1545,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 	/**
-	 * 
+	 * Add values in bookings list (refund, price)
+	 * @version 1.5.8
 	 * @param array $columns_value
 	 * @param object $booking
 	 * @param int $user_id
@@ -1431,8 +1555,37 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	function bookacti_add_woocommerce_prices_in_bookings_list( $columns_value, $booking, $user_id ) {
 		$item = bookacti_get_order_item_by_booking_id( $booking->id );
 		if( ! empty( $item ) ) {
-			$total_price = wc_price( (float) $item[ 'line_total' ] + (float) $item[ 'line_tax' ] );
-			$columns_value[ 'price' ] = $total_price ? $total_price : '/';
+			// Add Price column value
+			// WOOCOMMERCE 3.0.0 backward compatibility
+			if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
+				$total	= $item->get_total();
+				$tax	= $item->get_total_tax();
+			} else {
+				$total	= $item[ 'line_total' ];
+				$tax	= $item[ 'line_tax' ];
+			}
+			
+			$price_value = apply_filters( 'bookacti_user_bookings_list_order_item_price', wc_price( (float) $total + (float) $tax ), $item, $columns_value, $booking, $user_id );
+			$columns_value[ 'price' ] = $price_value ? $price_value : '/';
+			
+			// Add refund coupon code in "Status" column
+			if( $booking->state === 'refunded' ) {
+				$coupon_code = '';
+				
+				// WOOCOMMERCE 3.0.0 backward compatibility
+				if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
+					$coupon_code = wc_get_order_item_meta( $item->get_id(), 'bookacti_refund_coupon', true );
+				} else {
+					$coupon_code = wc_get_order_item_meta( $item[ 'id' ], 'bookacti_refund_coupon', true );
+				}
+				
+				if( $coupon_code ) {
+					$coupon_value = apply_filters( 'bookacti_user_bookings_list_order_item_coupon', '<br/><strong>' . esc_html__( 'Coupon code' ) . ':</strong> ' . $coupon_code, $coupon_code, $item, $columns_value, $booking, $user_id );
+					if( $coupon_value ) {
+						$columns_value[ 'state' ] .= $coupon_value;
+					}
+				}
+			}
 		}
 
 		return $columns_value;

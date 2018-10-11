@@ -18,8 +18,7 @@ function bookacti_fetch_events( booking_system, interval ) {
 			'action': 'bookactiFetchEvents', 
 			'attributes': JSON.stringify( attributes ),
 			'is_admin': bookacti_localized.is_admin, 
-			'interval': interval, 
-			'nonce': bookacti_localized.nonce_fetch_events 
+			'interval': interval
 		},
         dataType: 'json',
         success: function( response ){
@@ -65,7 +64,11 @@ function bookacti_fetch_events( booking_system, interval ) {
 }
 
 
-// Reload a booking system
+/**
+ * Reload a booking system
+ * @version 1.5.2
+ * @param {dom_element} booking_system
+ */
 function bookacti_reload_booking_system( booking_system ) {
 	
 	var booking_system_id	= booking_system.attr( 'id' );
@@ -79,8 +82,7 @@ function bookacti_reload_booking_system( booking_system ) {
         data: {	
 			'action': 'bookactiReloadBookingSystem', 
 			'attributes': JSON.stringify( attributes ),
-			'is_admin': bookacti_localized.is_admin,
-			'nonce': bookacti_localized.nonce_reload_booking_system
+			'is_admin': bookacti_localized.is_admin
 		},
         dataType: 'json',
         success: function( response ){
@@ -121,68 +123,6 @@ function bookacti_reload_booking_system( booking_system ) {
         },
         error: function( e ){
             console.log( 'AJAX ' + bookacti_localized.error_reload_booking_system );
-            console.log( e );
-        },
-        complete: function() { 
-			bookacti_stop_loading_booking_system( booking_system );
-		}
-    });	
-}
-
-
-// Switch a booking method
-function bookacti_switch_booking_method( booking_system, method ) {
-	
-	// Sanitize parameters
-	method = $j.inArray( method, bookacti_localized.available_booking_methods ) === -1 ? 'calendar' : method;
-	
-	// If no changes are made, do not perform the function
-	if( method === bookacti.booking_system[ booking_system_id ][ 'method' ] ) {
-		return false;
-	}
-	
-	var booking_system_id	= booking_system.attr( 'id' );
-	var attributes			= bookacti.booking_system[ booking_system_id ];
-	
-	bookacti_start_loading_booking_system( booking_system );
-	
-	$j.ajax({
-        url: bookacti_localized.ajaxurl,
-        type: 'POST',
-        data: {	
-			'action': 'bookactiSwitchBookingMethod', 
-			'booking_system_id': booking_system_id,
-			'attributes': JSON.stringify( attributes ),
-			'method': method,
-			'nonce': bookacti_localized.nonce_switch_booking_method
-		},
-        dataType: 'json',
-        success: function( response ){
-			
-			if( response.status === 'success' ) {
-				
-				// Change the booking system attribute
-				bookacti.booking_system[ booking_system_id ][ 'method' ] = method;
-				
-				// Fill the booking method elements
-				booking_system.empty();
-				booking_system.append( response.html_elements );
-				
-				// Load the booking method
-				bookacti_booking_method_set_up( booking_system );
-				
-				
-			} else {
-				var error_message = bookacti_localized.error_switch_booking_method;
-				if( response.error === 'not_allowed' ) {
-					error_message += '\n' + bookacti_localized.error_not_allowed;
-				}
-				console.log( error_message );
-				console.log( response );
-			}
-        },
-        error: function( e ){
-            console.log( 'AJAX ' + bookacti_localized.error_switch_booking_method );
             console.log( e );
         },
         complete: function() { 
@@ -382,34 +322,60 @@ function bookacti_get_extended_events_interval( booking_system, interval ) {
 }
 
 
-// Get availability period
-function bookacti_get_availability_period( booking_system ) {
+/**
+ * Get availability period according to relative and absolute dates
+ * @version 1.5.9
+ * @param {dom_element} booking_system
+ * @param {boolean} bypass_relative_period Whether to bypass availability_period_start and availability_period_end (keep only absolute opening and closing dates)
+ * @returns {object}
+ */
+function bookacti_get_availability_period( booking_system, bypass_relative_period ) {
 	
 	var booking_system_id	= booking_system.attr( 'id' );
 	var template_data		= bookacti.booking_system[ booking_system_id ][ 'template_data' ];
-	var past_events			= bookacti.booking_system[ booking_system_id ][ 'past_events' ] ? 1 : 0;
+	bypass_relative_period	= typeof bypass_relative_period === 'undefined' ? ( bookacti.booking_system[ booking_system_id ][ 'past_events' ] ? 1 : 0 ) : bypass_relative_period;
 	
-	// Take default availability period if not set
-	var availability_period_start	= typeof template_data.settings.availability_period_start === 'undefined' ? bookacti_localized.availability_period_start : ( ( template_data.settings.availability_period_start == null || template_data.settings.availability_period_start < 0 ) ? bookacti_localized.availability_period_start : template_data.settings.availability_period_start );
-	var availability_period_end		= typeof template_data.settings.availability_period_end === 'undefined' ? bookacti_localized.availability_period_end : ( ( template_data.settings.availability_period_end == null || template_data.settings.availability_period_end < 0 ) ? bookacti_localized.availability_period_end : template_data.settings.availability_period_end );
-	
-	var current_time = moment.utc( bookacti_localized.current_time );
-	
-	// Restrict template interval if an availability period is set
+	// Default availability period is the calendar absolute opening and closing dates
 	var calendar_start_date	= template_data.start;
 	var calendar_end_date	= template_data.end;
-	if( ! past_events && parseInt( availability_period_start ) > 0 ) {
-		var availability_start		= current_time.clone().add( availability_period_start, 'days' );
-		var availability_start_date	= moment.utc( availability_start.format( 'YYYY-MM-DD' ) );
-		if( availability_start_date.isAfter( moment.utc( calendar_start_date ) ) ) {
-			calendar_start_date = availability_start_date;
+	
+	if( ! bypass_relative_period ) {
+		// Take default availability period if not set
+		var availability_period_start	= $j.isNumeric( bookacti_localized.availability_period_start ) ? parseInt( bookacti_localized.availability_period_start ) : 0;
+		var availability_period_end		= $j.isNumeric( bookacti_localized.availability_period_end ) ? parseInt( bookacti_localized.availability_period_end ) : 0;
+		if( typeof template_data.settings.availability_period_start !== 'undefined' ) {
+			if( ! template_data.settings.availability_period_start ) {
+				availability_period_start = 0;
+			} else if( $j.isNumeric( template_data.settings.availability_period_start )
+					&& parseInt( template_data.settings.availability_period_start ) !== -1 ) {
+				availability_period_start = parseInt( template_data.settings.availability_period_start );
+			}
 		}
-	}
-	if( ! past_events && parseInt( availability_period_end ) > 0 ) {
-		var availability_end		= current_time.clone().add( availability_period_end, 'days' );
-		var availability_end_date	= moment.utc( availability_end.format( 'YYYY-MM-DD' ) );
-		if( availability_end_date.isBefore( moment.utc( calendar_end_date ) ) ) {
-			calendar_end_date = availability_end_date;
+		if( typeof template_data.settings.availability_period_end !== 'undefined' ) {
+			if( ! template_data.settings.availability_period_end ) {
+				availability_period_end = 0;
+			} else if( $j.isNumeric( template_data.settings.availability_period_end )
+			&&  parseInt( template_data.settings.availability_period_end ) !== -1 ) {
+				availability_period_end = parseInt( template_data.settings.availability_period_end );
+			}
+		}
+
+		var current_time = moment.utc( bookacti_localized.current_time );
+
+		// Restrict template interval if an availability period is set
+		if( availability_period_start > 0 ) {
+			var availability_start		= current_time.clone().add( availability_period_start, 'days' );
+			var availability_start_date	= moment.utc( availability_start.format( 'YYYY-MM-DD' ) );
+			if( availability_start_date.isAfter( moment.utc( calendar_start_date ) ) ) {
+				calendar_start_date = availability_start_date.format( 'YYYY-MM-DD' );
+			}
+		}
+		if( availability_period_end > 0 ) {
+			var availability_end		= current_time.clone().add( availability_period_end, 'days' );
+			var availability_end_date	= moment.utc( availability_end.format( 'YYYY-MM-DD' ) );
+			if( availability_end_date.isBefore( moment.utc( calendar_end_date ) ) ) {
+				calendar_end_date = availability_end_date.format( 'YYYY-MM-DD' );
+			}
 		}
 	}
 	
@@ -437,8 +403,7 @@ function bookacti_refresh_booking_numbers( booking_system, event_ids ) {
         type: 'POST',
         data: { 'action': 'bookactiGetBookingNumbers', 
                 'template_id': template_ids, 
-				'event_id': event_ids,
-				'nonce': bookacti_localized.nonce_get_booking_numbers
+				'event_id': event_ids
 			},
         dataType: 'json',
         success: function( response ){
@@ -484,12 +449,18 @@ function bookacti_event_click( booking_system, event ) {
 	var booking_system_id = booking_system.attr( 'id' );
 	
 	// Get the group id of an event or open a dialog to choose a group
-	var group_ids = bookacti_get_event_group_ids( booking_system, event );
+	var group_ids = 'single';
+	if( booking_system_id !== 'bookacti-booking-system-reschedule' ) {
+		group_ids = bookacti_get_event_group_ids( booking_system, event );
+	}
 	
 	// Open a dialog to choose the group of events 
 	// if there are several groups, or if users can choose between the single event and at least one group
-	if( ( $j.isArray( group_ids ) && group_ids.length > 1 )
-	||  ( $j.isArray( group_ids ) && group_ids.length === 1 && bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ] ) ) {
+	var open_dialog = false;
+	if( $j.isArray( group_ids )
+	&&	(	( group_ids.length > 1 )
+		||  ( group_ids.length === 1 && bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ] ) ) ) {
+		open_dialog = true;
 		bookacti_dialog_choose_group_of_events( booking_system, group_ids, event );
 	} else {
 		// Pick events (single or whole group)
@@ -500,7 +471,7 @@ function bookacti_event_click( booking_system, event ) {
 	group_ids = $j.isArray( group_ids ) && group_ids.length === 1 ? group_ids[ 0 ] : group_ids;
 	
 	// Yell the event has been clicked
-	booking_system.trigger( 'bookacti_event_click', [ event, group_ids ] );
+	booking_system.trigger( 'bookacti_event_click', [ event, group_ids, open_dialog ] );
 }
 
 
@@ -543,7 +514,7 @@ function bookacti_get_event_group_ids( booking_system, event ) {
 
 
 // Fill form fields
-function bookacti_fill_form_fields( booking_system, event, group_id ) {
+function bookacti_fill_booking_system_fields( booking_system, event, group_id ) {
 	
 	group_id = $j.isArray( group_id ) && group_id.length === 1 ? group_id[ 0 ] : group_id;
 	group_id = $j.isNumeric( group_id ) || group_id === 'single' ? group_id : false;
@@ -700,12 +671,12 @@ function bookacti_fill_picked_events_list( booking_system ) {
 				var event_duration = bookacti_format_event_duration( event.start, event.end );
 				
 				var event_data = {
-					'title': '<span class="bookacti-booking-event-title" >'  + event.title + '</span>',
+					'title': event.title,
 					'duration': event_duration,
 					'quantity': 1
 				};
 
-				booking_system.trigger( 'bookacti_picked_events_list_data', [ event_data ] );
+				booking_system.trigger( 'bookacti_picked_events_list_data', [ event_data, event ] );
 				
 				var activity_id = 0;
 				if( event.group_id && typeof bookacti.booking_system[ booking_system_id ][ 'groups_events' ][ event.group_id ] !== 'undefined' ) {
@@ -725,10 +696,14 @@ function bookacti_fill_picked_events_list( booking_system ) {
 					unit = '<span class="bookacti-booking-event-quantity-separator" > - </span>' 
 						 + '<span class="bookacti-booking-event-quantity" >' + unit + '</span>';
 				}
-
-				var list_element = $j( '<li />', {
-					'html': event_data.title + '<span class="bookacti-booking-event-title-separator" > - </span>' + event_duration + unit
-				});
+				
+				var list_element_data = {
+					'html': '<span class="bookacti-booking-event-title" >' + event_data.title + '</span><span class="bookacti-booking-event-title-separator" > - </span>' + event_data.duration + unit
+				};
+				
+				booking_system.trigger( 'bookacti_picked_events_list_element_data', [ list_element_data, event ] );
+				
+				var list_element = $j( '<li />', list_element_data );
 
 				event_list.append( list_element );
 			});
@@ -745,6 +720,7 @@ function bookacti_fill_picked_events_list( booking_system ) {
 function bookacti_set_min_and_max_quantity( booking_system, qty_field, event_summary_data ) {
 	var booking_system_id	= booking_system.attr( 'id' );
 	var quantity			= parseInt( qty_field.val() );
+	var new_quantity		= parseInt( qty_field.val() );
 	var available_places	= 0; 
 	var quantity_booked		= 0; 
 	var min_quantity		= 1;
@@ -790,7 +766,7 @@ function bookacti_set_min_and_max_quantity( booking_system, qty_field, event_sum
 	qty_field.attr( 'max', max_quantity );
 	if( quantity > max_quantity ) {
 		qty_field.val( max_quantity );
-		quantity = max_quantity;
+		new_quantity = max_quantity;
 	}
 	
 	// Force a min quantity
@@ -801,10 +777,12 @@ function bookacti_set_min_and_max_quantity( booking_system, qty_field, event_sum
 		// keep the higher amount to feedback that there are not enough places
 		if( min_quantity > available_places ) { qty_field.attr( 'max', min_quantity ); }
 		qty_field.val( min_quantity );
-		quantity = min_quantity;
+		new_quantity = min_quantity;
 	}
 
-	event_summary_data.quantity = quantity;
+	event_summary_data.quantity = new_quantity;
+	
+	if( quantity !== new_quantity ) { qty_field.trigger( 'bookacti_quantity_updated', [ quantity, event_summary_data ] ); }
 }
 
 
@@ -941,67 +919,123 @@ function bookacti_get_event_availability( booking_system, event ) {
 }
 
 
-// Check if an event is event available
+/**
+ * Check if an event is event available
+ * @verion 1.5.9
+ * @param {dom_element} booking_system
+ * @param {object} event
+ * @returns {boolean}
+ */
 function bookacti_is_event_available( booking_system, event ) {
 	
 	var booking_system_id	= booking_system.attr( 'id' );
+	var past_events			= bookacti.booking_system[ booking_system_id ][ 'past_events' ];
+	var past_events_bookable= bookacti.booking_system[ booking_system_id ][ 'past_events_bookable' ];
+	var current_time		= moment.utc( bookacti_localized.current_time );
+	
 	var availability		= bookacti_get_event_availability( booking_system, event );
+	var availability_period	= bookacti_get_availability_period( booking_system, false );
 	var is_available		= false;
 	
 	if( availability <= 0 ) { return false; }
 	
 	// Check if the event is part of a group
-	var group_ids = bookacti_get_event_group_ids( booking_system, event );
-	var is_in_group = $j.isArray( group_ids ) && group_ids.length > 0;
-
+	var group_ids				= bookacti_get_event_group_ids( booking_system, event );
+	var is_in_group				= $j.isArray( group_ids ) && group_ids.length > 0;
+	var groups_single_events	= bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ];
+	
+	// If the event is part of a group (and not bookable alone) on the reschedule calendar, it cannot be available
+	if( booking_system_id === 'bookacti-booking-system-reschedule' && is_in_group && ! groups_single_events ) {
+		return false;
+	}
+	
 	// Single events
-	if( ( ! is_in_group || ( is_in_group && bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ] ) ) 
+	if( ( ! is_in_group || ( is_in_group && groups_single_events ) ) 
 	&&  typeof bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ] !== 'undefined' ) {
-		// Check the min required quantity
-		var activity_id		= parseInt( bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ] );
-		var activity_data	= bookacti.booking_system[ booking_system_id ][ 'activities_data' ][ activity_id ][ 'settings' ];
-		
-		// Check the max quantity allowed AND
-		// Check the max number of different users allowed
-		var min_qty_ok = max_qty_ok = max_users_ok = true;
-		if( typeof bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ] !== 'undefined' ) {
-			var event_start		= event.start instanceof moment ? event.start.format( 'YYYY-MM-DD HH:mm:ss' ) : event.start;
-			var event_end		= event.end instanceof moment ? event.end.format( 'YYYY-MM-DD HH:mm:ss' ) : event.end;
-			var min_quantity	= typeof activity_data[ 'min_bookings_per_user' ] === 'undefined' ? 0 : ( activity_data[ 'min_bookings_per_user' ] ? parseInt( activity_data[ 'min_bookings_per_user' ] ) : 0 );
-			var max_quantity	= typeof activity_data[ 'max_bookings_per_user' ] === 'undefined' ? 0 : ( activity_data[ 'max_bookings_per_user' ] ? parseInt( activity_data[ 'max_bookings_per_user' ] ) : 0 );
-			var max_users		= typeof activity_data[ 'max_users_per_event' ] === 'undefined' ? 0 : ( activity_data[ 'max_users_per_event' ] ? parseInt( activity_data[ 'max_users_per_event' ] ) : 0 );
+		// Check if the event is past or out of the availability period
+		var is_past = false;
+		if( past_events ) {
+			// Check if the event is past
+			var event_start	= moment.utc( event.start ).clone();
+			var event_end	= moment.utc( event.end ).clone();
+			if( ! past_events_bookable && event_start.isBefore( current_time ) 
+			&& ! ( bookacti_localized.started_events_bookable && event_end.isAfter( current_time ) ) ) {
+				is_past = true;
+			}
 			
-			if( min_quantity || max_quantity || max_users ) {
-				$j.each( bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ], function( i, occurence ){
-					if( event_start === occurence[ 'event_start' ] && event_end === occurence[ 'event_end' ] ) {
-						var qty_booked = parseInt( occurence[ 'current_user_bookings' ] );
-						if( max_users && qty_booked === 0 && occurence[ 'distinct_users' ] >= max_users ) {
-							max_users_ok = false;
-						}
-						if( max_quantity && qty_booked >= max_quantity ) {
-							max_qty_ok = false;
-						}
-						if( min_quantity && min_quantity > availability + qty_booked ) { 
-							min_qty_ok = false; 
-						}
-						return false; // Break the loop
-					}
-				});
+			// Check if the event is in the availability period
+			if( ! past_events_bookable && ( event_start.isBefore( availability_period.start ) || event_end.isAfter( availability_period.end + ' 23:59:59' ) ) ) {
+				is_past = true;
 			}
 		}
 		
-		if( min_qty_ok && max_qty_ok && max_users_ok ) { is_available = true; }
+		if( ! is_past ) {
+			// Check the min required quantity
+			var activity_id		= parseInt( bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ] );
+			var activity_data	= bookacti.booking_system[ booking_system_id ][ 'activities_data' ][ activity_id ][ 'settings' ];
+
+			// Check the max quantity allowed AND
+			// Check the max number of different users allowed
+			var min_qty_ok = max_qty_ok = max_users_ok = true;
+			if( typeof bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ] !== 'undefined' ) {
+				event_start			= event.start instanceof moment ? event.start.format( 'YYYY-MM-DD HH:mm:ss' ) : event.start;
+				event_end			= event.end instanceof moment ? event.end.format( 'YYYY-MM-DD HH:mm:ss' ) : event.end;
+				var min_quantity	= typeof activity_data[ 'min_bookings_per_user' ] === 'undefined' ? 0 : ( activity_data[ 'min_bookings_per_user' ] ? parseInt( activity_data[ 'min_bookings_per_user' ] ) : 0 );
+				var max_quantity	= typeof activity_data[ 'max_bookings_per_user' ] === 'undefined' ? 0 : ( activity_data[ 'max_bookings_per_user' ] ? parseInt( activity_data[ 'max_bookings_per_user' ] ) : 0 );
+				var max_users		= typeof activity_data[ 'max_users_per_event' ] === 'undefined' ? 0 : ( activity_data[ 'max_users_per_event' ] ? parseInt( activity_data[ 'max_users_per_event' ] ) : 0 );
+
+				if( min_quantity || max_quantity || max_users ) {
+					$j.each( bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ], function( i, occurence ){
+						if( event_start === occurence[ 'event_start' ] && event_end === occurence[ 'event_end' ] ) {
+							var qty_booked = parseInt( occurence[ 'current_user_bookings' ] );
+							if( max_users && qty_booked === 0 && occurence[ 'distinct_users' ] >= max_users ) {
+								max_users_ok = false;
+							}
+							if( max_quantity && qty_booked >= max_quantity ) {
+								max_qty_ok = false;
+							}
+							if( min_quantity && min_quantity > availability + qty_booked ) { 
+								min_qty_ok = false; 
+							}
+							return false; // Break the loop
+						}
+					});
+				}
+			}
+
+			if( min_qty_ok && max_qty_ok && max_users_ok ) { is_available = true; }
+		}
 	}
 	
 	// Check if at least one group is available
 	if( is_in_group && ! is_available ) {
 		$j.each( group_ids, function( i, group_id ) {
+			var group					= bookacti.booking_system[ booking_system_id ][ 'groups_data' ][ group_id ];
+			var category_id				= parseInt( group[ 'category_id' ] );
+			var category_data			= bookacti.booking_system[ booking_system_id ][ 'group_categories_data' ][ category_id ][ 'settings' ];
+			var started_groups_bookable	= bookacti_localized.started_groups_bookable;
+			if( typeof category_data[ 'started_groups_bookable' ] !== 'undefined' ) {
+				if( $j.inArray( category_data[ 'started_groups_bookable' ], [ 0, 1, '0', '1', true, false ] ) >= 0 ) {
+					started_groups_bookable	= parseInt( category_data[ 'started_groups_bookable' ] );
+				}
+			}
+			
+			// Check if the group is past
+			var group_start	= moment.utc( group.start ).clone();
+			var group_end	= moment.utc( group.end ).clone();
+			if( ! past_events_bookable && group_start.isBefore( current_time ) 
+			&& ! ( started_groups_bookable && group_end.isAfter( current_time ) ) ) {
+				return true; // Skip this group
+			}
+			
+			// Check if the group of events is in the availability period
+			if( ! past_events_bookable && ( group_start.isBefore( availability_period.start ) || group_end.isAfter( availability_period.end + ' 23:59:59' ) ) ) {
+				return true; // Skip this group
+			}
+			
 			var group_availability = bookacti.booking_system[ booking_system_id ][ 'groups_data' ][ group_id ][ 'availability' ];
 			if( group_availability > 0 ) {
-				var group			= bookacti.booking_system[ booking_system_id ][ 'groups_data' ][ group_id ];
-				var category_id		= parseInt( group[ 'category_id' ] );
-				var category_data	= bookacti.booking_system[ booking_system_id ][ 'group_categories_data' ][ category_id ][ 'settings' ];
-								
+				
 				// Check the min and max quantity allowed AND
 				// Check the max number of different users allowed
 				var min_qty_ok = max_qty_ok = max_users_ok = true;

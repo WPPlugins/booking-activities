@@ -13,6 +13,59 @@ window.addEventListener( 'touchstart', function bookacti_detect_touch_device() {
 }, false );
 
 
+/**
+ * Init tooltip
+ */
+function bookacti_init_tooltip() {
+	$j( '.bookacti-tip' ).tooltip({
+		"items":	'[data-tip]',
+		"content": function () {
+			return $j( this ).data( 'tip' );
+		},
+		"show":	{ effect: 'fadeIn', duration: 200 },
+		"hide":	{ effect: 'fadeOut', duration: 200 },
+		"close": function(event, ui) {
+			ui.tooltip.hover( function() {
+				$j( this ).stop( true ).fadeTo( 200, 1 ); 
+			},
+			function() {
+				$j( this ).fadeOut( '200', function() {
+					$j( this ).remove();
+				});
+			});
+		}
+	});
+	$j( '.bookacti-tip' ).tooltip( 'close' );
+}
+
+
+/**
+ * Scroll to element or to position
+ * @version 1.5.4
+ * @param {DOM_Element} or {number} element
+ * @param {int} speed
+ * @param {string} position Either "middle" or "top"
+ */
+function bookacti_scroll_to( element, speed, position ) {
+	speed	= $j.isNumeric( speed ) ? parseInt( speed ) : 500;
+	position= position !== 'middle' ? 'top' : 'middle';
+	
+	var elOffset = typeof element === 'number' ? element : element.offset().top;
+	var offset = elOffset;
+	
+	if( position === 'middle' && typeof element !== 'number' ) {	
+		var elHeight = element.height();
+		var windowHeight = $j( window ).height();
+
+		if( elHeight < windowHeight ) {
+		  offset = elOffset - ( ( windowHeight / 2 ) - ( elHeight / 2 ) );
+		}
+	}
+	
+	$j( 'html, body' ).animate( {scrollTop: offset}, speed );
+}
+
+
 // Add 0 before a number until it has *max* digits
 function bookacti_pad( str, max ) {
   str = str.toString();
@@ -97,11 +150,12 @@ $j.fn.serializeObject = function() {
 
 /**
  * Init Find-As-You-Type user selectbox
+ * @version 1.5.3
  */
 function bookacti_init_user_selectbox() {
 	// Jquery UI Autocomplete
 	( function( $j ) {
-		$j.widget( "custom.combobox", {
+		$j.widget( "custom.bookacti_combobox", {
 			_create: function() {
 				this.wrapper = $j( "<span>" )
 					.addClass( "bookacti-combobox" )
@@ -132,13 +186,13 @@ function bookacti_init_user_selectbox() {
 
 				this._on( this.input, {
 					autocompleteselect: function( event, ui ) {
-					  ui.item.option.selected = true;
-					  this._trigger( "select", event, {
-						item: ui.item.option
-					  });
-
-					  // Trigger action and pass selected option
-					  $j( this.element ).trigger( 'bookacti_customers_selectbox_changed', [ ui.item.option ] );
+						ui.item.option.selected = true;
+						this._trigger( "select", event, {
+							item: ui.item.option
+						});
+						
+						// Trigger action and pass selected option
+						$j( this.element ).trigger( 'bookacti_customers_selectbox_changed', [ ui.item.option ] );
 
 					},
 
@@ -146,6 +200,8 @@ function bookacti_init_user_selectbox() {
 					  this._removeIfInvalid( event, ui );
 					}
 				});
+				
+				this.input.autocomplete( 'widget' ).addClass( 'bookacti-combobox-list bookacti-custom-scrollbar' );
 			},
 
 			_createShowAllButton: function() {
@@ -237,7 +293,7 @@ function bookacti_init_user_selectbox() {
 	})( jQuery );
 
 	$j( function() {
-		$j( '.bookacti-user-selectbox' ).combobox();
+		$j( '.bookacti-user-selectbox' ).bookacti_combobox();
 	});
 }
 

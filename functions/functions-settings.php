@@ -23,10 +23,11 @@ function bookacti_get_default_settings() {
 		'default_booking_state'					=> 'pending',
 		'default_payment_status'				=> 'none',
 		'timezone'								=> $tz,
+		'default_calendar_view_threshold'		=> 640,
 		'allow_customers_to_cancel'				=> true,
 		'allow_customers_to_reschedule'			=> true,
 		'cancellation_min_delay_before_event'	=> 7,
-		'refund_actions_after_cancellation'		=> 'do_nothing',
+		'refund_actions_after_cancellation'		=> array(),
 		'notifications_from_name'				=> get_bloginfo( 'name' ),
 		'notifications_from_email'				=> get_bloginfo( 'admin_email' ),
 		'notifications_async'					=> true
@@ -123,6 +124,36 @@ function bookacti_settings_section_bookings_callback() { }
 		));
 	}
 
+	
+// FORMS SETTINGS
+
+	/**
+	 * Display Form page options in screen options area
+	 * 
+	 * @since 1.5.0
+	 */
+	function bookacti_display_forms_screen_options() {
+		$screen = get_current_screen();
+
+		// Don't do anything if we are not on the booking page
+		if( ! is_object( $screen ) || $screen->id != 'booking-activities_page_bookacti_forms' ) { return; }
+		
+		if( ! empty( $_REQUEST[ 'action' ] ) && in_array( $_REQUEST[ 'action' ], array( 'edit', 'new' ), true ) ) {
+			// Layout columns number
+			add_screen_option( 'layout_columns', array( 
+				'max' => 2, 
+				'default' => 2 
+			));
+		} else {
+			// Bookings per page
+			add_screen_option( 'per_page', array(
+				'label' => __( 'Forms per page:', BOOKACTI_PLUGIN_NAME ),
+				'default' => 20,
+				'option' => 'bookacti_forms_per_page'
+			));
+		}
+	}
+	
 
 // GENERAL SETTINGS 
 
@@ -140,8 +171,8 @@ function bookacti_settings_section_bookings_callback() { }
 		$license_status = get_option( 'badp_license_status' );
 		if( ! $license_status || $license_status !== 'valid' ) {
 			$tip .= '<br/>';
-			$tip .= sprintf( __( 'Get more display methods with %1$sDisplay Pack%2$s add-on!', BOOKACTI_PLUGIN_NAME ),
-							'<a href="https://booking-activities.fr/en/downloads/display-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=display-pack&utm_content=landing" target="_blank" >', '</a>');
+			$tip .= sprintf( __( 'Get more display methods with the %s add-on!', BOOKACTI_PLUGIN_NAME ),
+							'<a href="https://booking-activities.fr/en/downloads/display-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=display-pack&utm_content=settings" target="_blank" >Display Pack</a>');
 		}
 		
 		$args = array(
@@ -299,6 +330,7 @@ function bookacti_settings_section_bookings_callback() { }
 							),
 			'value'		=> bookacti_get_setting_value( 'bookacti_general_settings', 'default_booking_state' ),
 			'tip'		=> __( 'Choose what status a booking should have when a customer complete the booking form.', BOOKACTI_PLUGIN_NAME )
+						. '<br/>' . __( 'This option has no effect on bookings made with WooCommerce.', BOOKACTI_PLUGIN_NAME )
 		);
 		bookacti_display_field( $args );
 	}
@@ -325,7 +357,8 @@ function bookacti_settings_section_bookings_callback() { }
 			'value'		=> bookacti_get_setting_value( 'bookacti_general_settings', 'default_payment_status' ),
 			/* translators: The word 'Calendar' refers to a booking method you have to translate too. Make sure you use the same word for both translation. */
 			'tip'		=> __( 'Choose what payment status a booking should have when a customer complete the booking form.', BOOKACTI_PLUGIN_NAME )
-		);
+						. '<br/>' . __( 'This option has no effect on bookings made with WooCommerce.', BOOKACTI_PLUGIN_NAME )
+			);
 		bookacti_display_field( $args );
 	}
 	
@@ -380,6 +413,27 @@ function bookacti_settings_section_bookings_callback() { }
 		$tip  = __( 'Pick the timezone corresponding to where your business takes place.', BOOKACTI_PLUGIN_NAME );
 		bookacti_help_tip( $tip );
 	}
+	
+	
+	/**
+	 * Display "Calendar default view: width threshold" setting
+	 * @since 1.5.0
+	 */
+	function bookacti_settings_field_default_calendar_view_threshold_callback() {
+		$addon_link = '<a href="https://booking-activities.fr/en/downloads/display-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=display-pack&utm_content=settings" target="_blank" >Display Pack</a>';
+		
+		$args = array(
+			'type'		=> 'number',
+			'name'		=> 'bookacti_general_settings[default_calendar_view_threshold]',
+			'id'		=> 'default_calendar_view_threshold',
+			'options'	=> array( 'min' => 0, 'step' => 1 ),
+			'value'		=> bookacti_get_setting_value( 'bookacti_general_settings', 'default_calendar_view_threshold' ),
+			'label'		=> esc_html_x( 'px', 'pixel short', BOOKACTI_PLUGIN_NAME ),
+			'tip'		=> esc_html__( 'The day view will be displayed by default if the calendar width is under that threshold when it is loaded. Else, it will be the week view.', BOOKACTI_PLUGIN_NAME )
+						. '<br/>' . sprintf( esc_html__( 'Get more views and granularity with %s add-on!' ), $addon_link )
+		);
+		bookacti_display_field( $args );
+	}
 
 
 
@@ -398,6 +452,7 @@ function bookacti_settings_section_bookings_callback() { }
 			'id'	=> 'allow_customers_to_cancel',
 			'value'	=> bookacti_get_setting_value( 'bookacti_cancellation_settings', 'allow_customers_to_cancel' ),
 			'tip'	=> __( 'Allow or disallow customers to cancel a booking after they order it.', BOOKACTI_PLUGIN_NAME )
+					. '<br/>' . __( 'This option has no effect for administrators.', BOOKACTI_PLUGIN_NAME )
 		);
 		bookacti_display_field( $args );
 	}
@@ -411,6 +466,7 @@ function bookacti_settings_section_bookings_callback() { }
 	function bookacti_settings_field_activate_reschedule_callback() {
 		$tip  = __( 'Allow or disallow customers to reschedule a booking after they order it.', BOOKACTI_PLUGIN_NAME );
 		$tip .= '<br/>' . __( "This won't apply to groups of bookings.", BOOKACTI_PLUGIN_NAME );
+		$tip .= '<br/>' . __( 'This option has no effect for administrators.', BOOKACTI_PLUGIN_NAME );
 		
 		$args = array(
 			'type'	=> 'checkbox',
@@ -437,6 +493,7 @@ function bookacti_settings_section_bookings_callback() { }
 			'value'		=> bookacti_get_setting_value( 'bookacti_cancellation_settings', 'cancellation_min_delay_before_event' ),
 			'label'		=> ' ' . esc_html__( 'days before the event', BOOKACTI_PLUGIN_NAME ),
 			'tip'		=> __( 'Set the end of the allowed changes period (cancellation, rescheduling). E.g.: "7", your customers may change their reservations at least 7 days before the start of the event. After that, they won\'t be allowed to change them anymore.', BOOKACTI_PLUGIN_NAME )
+						. '<br/>' . __( 'This option has no effect for administrators.', BOOKACTI_PLUGIN_NAME )
 		);
 		bookacti_display_field( $args );
 	}
@@ -445,15 +502,14 @@ function bookacti_settings_section_bookings_callback() { }
 	/**
 	 * Possible actions to take after cancellation needing refund
 	 * 
-	 * @version 1.2.0
+	 * @version 1.5.0
 	 */
 	function bookacti_settings_field_cancellation_refund_actions_callback() {
 		
 		$actions = bookacti_get_setting_value( 'bookacti_cancellation_settings', 'refund_actions_after_cancellation' );
 		
-		if( ! is_array( $actions ) ) {
-			$actions = $actions ? array( $actions => 1 ) : array();
-		}
+		if( is_string( $actions ) ) { $actions = array( $actions ); }
+		if( ! is_array( $actions ) ) { $actions = array(); }
 		
 		$args = array(
 			'type'		=> 'checkboxes',
@@ -462,14 +518,11 @@ function bookacti_settings_section_bookings_callback() { }
 			'options'	=> bookacti_get_refund_actions(),
 			'value'		=> $actions,
 			'tip'		=> __( 'Define the actions a customer will be able to take to be refunded after he cancels a booking.', BOOKACTI_PLUGIN_NAME )
+						. '<br/>' . __( 'This option has no effect for administrators.', BOOKACTI_PLUGIN_NAME )
 		);
 		
 		?>
 		<div id='bookacti_refund_actions'>
-			<input name='bookacti_cancellation_settings[refund_actions_after_cancellation][do_nothing]' 
-				type='hidden' 
-				value='1'
-			/>
 			<?php bookacti_display_field( $args ); ?>
 		</div>
 		<?php
@@ -480,10 +533,11 @@ function bookacti_settings_section_bookings_callback() { }
 // NOTIFICATIONS SETTINGS 
 	
 	/**
-	* Settings section callback - Notifications - General settings (displayed before settings)
-	* 
-	* @since 1.2.1 (was bookacti_settings_section_notifications_callback in 1.2.0)
-	*/
+	 * Settings section callback - Notifications - General settings (displayed before settings)
+	 * 
+	 * @since 1.2.1 (was bookacti_settings_section_notifications_callback in 1.2.0)
+	 * @version 1.5.0
+	 */
    function bookacti_settings_section_notifications_general_callback() { 
 
 		// Display a table of configurable notifications
@@ -525,9 +579,7 @@ function bookacti_settings_section_bookings_callback() { }
 					'active'		=> '<span class="dashicons ' . $active_icon . '"></span>',
 					'title'			=> '<a href="' . esc_url( '?page=bookacti_settings&tab=notifications&notification_id=' . sanitize_title_with_dashes( $notification_id ) ) . '" >' . esc_html( $notification_settings[ 'title' ] ) . '</a>' . $description,
 					'recipients'	=> substr( $notification_id, 0, 8 ) === 'customer' ? esc_html__( 'Customer', BOOKACTI_PLUGIN_NAME ) : esc_html__( 'Administrator', BOOKACTI_PLUGIN_NAME ),
-					'actions'		=> '<a href="' . esc_url( '?page=bookacti_settings&tab=notifications&notification_id=' . sanitize_title_with_dashes( $notification_id ) ) . '" >' 
-										. '<img src="' . plugins_url() . '/' . BOOKACTI_PLUGIN_NAME . '/img/gear.png" />' 
-									. '</a>'
+					'actions'		=> '<a href="' . esc_url( '?page=bookacti_settings&tab=notifications&notification_id=' . sanitize_title_with_dashes( $notification_id ) ) . '" title="' . esc_attr__( 'Edit this notification', BOOKACTI_PLUGIN_NAME ) . '" ><span class="dashicons dashicons-admin-generic" ></span></a>'
 				), $notification_settings, $notification_id );
 				
 				?>
@@ -545,9 +597,7 @@ function bookacti_settings_section_bookings_callback() { }
 			<?php } 
 			$is_plugin_active = bookacti_is_plugin_active( 'ba-notification-pack/ba-notification-pack.php' );
 			if( ! $is_plugin_active ) {
-				$addon_link = '<a href="https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=settings-notification-list" target="_blank" >';
-				$addon_link .= esc_html__( 'Notification Pack', BOOKACTI_PLUGIN_NAME );
-				$addon_link .= '</a>';
+				$addon_link = '<a href="https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=settings-notification-list" target="_blank" >Notification Pack</a>';
 				$columns_values = array(
 					'active'		=> '<span class="dashicons dashicons-no"></span>',
 					'title'			=> '<strong>' . esc_html__( '1 day before a booked event (reminder)', BOOKACTI_PLUGIN_NAME ) . '</strong>' 
@@ -694,7 +744,7 @@ function bookacti_settings_section_bookings_callback() { }
 				'description'	=> esc_html__( 'Instructions displayed before the calendar.', BOOKACTI_PLUGIN_NAME )
 			),
 			'booking_success' => array(
-				'value'			=> esc_html__( 'Your event has been booked successfully!', BOOKACTI_PLUGIN_NAME ),
+				'value'			=> esc_html__( 'Your reservation has been processed!', BOOKACTI_PLUGIN_NAME ),
 				'description'	=> esc_html__( 'When a reservation has been successfully registered.', BOOKACTI_PLUGIN_NAME )
 			),
 			'booking_form_submit_button' => array(
@@ -810,22 +860,24 @@ function bookacti_settings_section_bookings_callback() { }
 
 
 
-// RESET NOTICES
+/**
+ * Reset notices
+ */
 function bookacti_reset_notices() {
 	delete_option( 'bookacti-install-date' );
-	delete_option( 'bookacti-first20-notice-viewed' );
-	delete_option( 'bookacti-first20-notice-dismissed' );
 	delete_option( 'bookacti-5stars-rating-notice-dismissed' );
 }
 
 
 /**
  * Get Booking Activities admin screen ids
+ * @version 1.5.0
  */
 function bookacti_get_screen_ids() {
 	$screens = array(
 		'toplevel_page_booking-activities',
 		'booking-activities_page_bookacti_calendars',
+		'booking-activities_page_bookacti_forms',
 		'booking-activities_page_bookacti_bookings',
 		'booking-activities_page_bookacti_settings'
 	);
@@ -835,12 +887,16 @@ function bookacti_get_screen_ids() {
 
 
 // ROLES AND CAPABILITIES
-	// Add roles and capabilities
+	/**
+	 * Add roles and capabilities
+	 * @version 1.5.0
+	 */
 	function bookacti_set_role_and_cap() {
 		$administrator = get_role( 'administrator' );
 		$administrator->add_cap( 'bookacti_manage_booking_activities' );
 		$administrator->add_cap( 'bookacti_manage_bookings' );
 		$administrator->add_cap( 'bookacti_manage_templates' );
+		$administrator->add_cap( 'bookacti_manage_forms' );
 		$administrator->add_cap( 'bookacti_manage_booking_activities_settings' );
 		$administrator->add_cap( 'bookacti_read_templates' );
 		$administrator->add_cap( 'bookacti_create_templates' );
@@ -851,17 +907,25 @@ function bookacti_get_screen_ids() {
 		$administrator->add_cap( 'bookacti_delete_activities' );
 		$administrator->add_cap( 'bookacti_create_bookings' );
 		$administrator->add_cap( 'bookacti_edit_bookings' );
+		$administrator->add_cap( 'bookacti_delete_bookings' );
+		$administrator->add_cap( 'bookacti_create_forms' );
+		$administrator->add_cap( 'bookacti_edit_forms' );
+		$administrator->add_cap( 'bookacti_delete_forms' );
 
 		do_action( 'bookacti_set_capabilities' );
 	}
-
-
-	// Remove roles and capabilities
+	
+	
+	/**
+	 * Remove roles and capabilities
+	 * @version 1.5.0
+	 */
 	function bookacti_unset_role_and_cap() {
 		$administrator	= get_role( 'administrator' );
 		$administrator->remove_cap( 'bookacti_manage_booking_activities' );
 		$administrator->remove_cap( 'bookacti_manage_bookings' );
 		$administrator->remove_cap( 'bookacti_manage_templates' );
+		$administrator->remove_cap( 'bookacti_manage_forms' );
 		$administrator->remove_cap( 'bookacti_manage_booking_activities_settings' );
 		$administrator->remove_cap( 'bookacti_read_templates' );
 		$administrator->remove_cap( 'bookacti_create_templates' );
@@ -872,7 +936,11 @@ function bookacti_get_screen_ids() {
 		$administrator->remove_cap( 'bookacti_delete_activities' );
 		$administrator->remove_cap( 'bookacti_create_bookings' );
 		$administrator->remove_cap( 'bookacti_edit_bookings' );
-
+		$administrator->remove_cap( 'bookacti_delete_bookings' );
+		$administrator->remove_cap( 'bookacti_create_forms' );
+		$administrator->remove_cap( 'bookacti_edit_forms' );
+		$administrator->remove_cap( 'bookacti_delete_forms' );
+		
 		do_action( 'bookacti_unset_capabilities' );
 	}
 
@@ -896,8 +964,7 @@ function bookacti_get_screen_ids() {
 				<p>
 				<?php 
 					/* translators: %s = add-on name */
-					echo sprintf( __( 'Thank you for purchasing %s add-on!', BOOKACTI_PLUGIN_NAME ), 
-								 '<strong>' . esc_html( __( 'Display Pack', BOOKACTI_PLUGIN_NAME ) ) . '</strong>' ); 
+					echo sprintf( __( 'Thank you for purchasing %s add-on!', BOOKACTI_PLUGIN_NAME ), '<strong>Display Pack</strong>' ); 
 				?>
 				</p><p>
 					<?php esc_html_e( "It seems you didn't activate your license yet. Please follow these instructions to activate your license:", BOOKACTI_PLUGIN_NAME ); ?>
@@ -906,8 +973,7 @@ function bookacti_get_screen_ids() {
 						<a href='https://booking-activities.fr/en/docs/user-documentation/get-started-with-display-pack-add-on/prerequisite-installation-license-activation-of-display-pack-add-on/?utm_source=plugin&utm_medium=plugin&utm_content=encart-promo-calendar' target='_blank' >
 							<?php 
 							/* translators: %s = add-on name */
-								echo sprintf( __( 'How to activate %s license?', BOOKACTI_PLUGIN_NAME ), 
-											  esc_html( __( 'Display Pack', BOOKACTI_PLUGIN_NAME ) ) ); 
+								echo sprintf( __( 'How to activate %s license?', BOOKACTI_PLUGIN_NAME ), 'Display Pack' ); 
 							?>
 						</a>
 					</strong>
@@ -920,9 +986,7 @@ function bookacti_get_screen_ids() {
 			?>
 			<div class='bookacti-addon-promo' >
 				<?php 
-				$addon_link = '<a href="https://booking-activities.fr/en/downloads/display-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=display-pack&utm_content=encart-promo-calendar" target="_blank" >';
-				$addon_link .= esc_html( __( 'Display Pack', BOOKACTI_PLUGIN_NAME ) );
-				$addon_link .= '</a>';
+				$addon_link = '<a href="https://booking-activities.fr/en/downloads/display-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=display-pack&utm_content=encart-promo-calendar" target="_blank" >Display Pack</a>';
 				/* transmators: %1$s is the placeholder for Display Pack add-on link */
 				echo sprintf( esc_html( __( 'Get other essential customization options with %1$s add-on!', BOOKACTI_PLUGIN_NAME ) ), $addon_link ); 
 				?>
@@ -948,8 +1012,7 @@ function bookacti_get_screen_ids() {
 				<p>
 				<?php 
 					/* translators: %s = add-on name */
-					echo sprintf( __( 'Thank you for purchasing %s add-on!', BOOKACTI_PLUGIN_NAME ), 
-								 '<strong>' . esc_html__( 'Notification Pack', BOOKACTI_PLUGIN_NAME ) . '</strong>' ); 
+					echo sprintf( __( 'Thank you for purchasing %s add-on!', BOOKACTI_PLUGIN_NAME ), '<strong>Notification Pack</strong>' ); 
 				?>
 				</p><p>
 					<?php esc_html_e( "It seems you didn't activate your license yet. Please follow these instructions to activate your license:", BOOKACTI_PLUGIN_NAME ); ?>
@@ -958,8 +1021,7 @@ function bookacti_get_screen_ids() {
 						<a href='https://booking-activities.fr/en/docs/user-documentation/notification-pack/prerequisite-installation-license-activation-notification-pack-add-on/?utm_source=plugin&utm_medium=plugin&utm_content=encart-promo-settings' target='_blank' >
 							<?php 
 							/* translators: %s = add-on name */
-								echo sprintf( __( 'How to activate %s license?', BOOKACTI_PLUGIN_NAME ), 
-											  esc_html__( 'Notification Pack', BOOKACTI_PLUGIN_NAME ) ); 
+								echo sprintf( __( 'How to activate %s license?', BOOKACTI_PLUGIN_NAME ), 'Notification Pack' ); 
 							?>
 						</a>
 					</strong>
@@ -972,13 +1034,59 @@ function bookacti_get_screen_ids() {
 			?>
 			<div id='bookacti-banp-promo' class='bookacti-addon-promo' >
 				<?php 
-				$addon_link = '<strong><a href="https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=encart-promo-settings" target="_blank" >';
-				$addon_link .= esc_html__( 'Notification Pack', BOOKACTI_PLUGIN_NAME );
-				$addon_link .= '</a></strong>';
+				$addon_link = '<strong><a href="https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=encart-promo-settings" target="_blank" >Notification Pack</a></strong>';
 				/* translators: %1$s is the placeholder for Notification Pack add-on link */
 				echo sprintf( esc_html__( 'You can send all these notifications and booking reminders via email, SMS and Push with %1$s add-on!', BOOKACTI_PLUGIN_NAME ), $addon_link ); 
 				?>
 				<div><a href='https://booking-activities.fr/en/downloads/notification-pack/?utm_source=plugin&utm_medium=plugin&utm_campaign=notification-pack&utm_content=encart-promo-settings' class='button' target='_blank' ><?php esc_html_e( 'Learn more', BOOKACTI_PLUGIN_NAME ); ?></a></div>
+			</div>
+			<?php
+		}
+	}
+	
+	
+	/**
+	 * Display a promotional area for Advanced Forms add-on
+	 * @since 1.5.4
+	 */
+	function bookacti_display_baaf_promo() {
+		$is_plugin_active	= bookacti_is_plugin_active( 'ba-advanced-forms/ba-advanced-forms.php' );
+		$license_status		= get_option( 'baaf_license_status' );
+
+		// If the plugin is activated but the license is not active yet
+		if( $is_plugin_active && ( ! $license_status || $license_status !== 'valid' ) ) {
+			?>
+			<div id='bookacti-baaf-promo' class='bookacti-addon-promo' >
+				<p>
+				<?php 
+					/* translators: %s = add-on name */
+					echo sprintf( __( 'Thank you for purchasing %s add-on!', BOOKACTI_PLUGIN_NAME ), '<strong>Advanced Forms</strong>' ); 
+				?>
+				</p><p>
+					<?php esc_html_e( "It seems you didn't activate your license yet. Please follow these instructions to activate your license:", BOOKACTI_PLUGIN_NAME ); ?>
+				</p><p>
+					<strong>
+						<a href='https://booking-activities.fr/en/docs/user-documentation/get-started-with-advanced-forms-add-on/prerequisite-installation-and-license-activation-of-advanced-forms-add-on/?utm_source=plugin&utm_medium=plugin&utm_content=encart-promo-form-dialog' target='_blank' >
+							<?php 
+							/* translators: %s = add-on name */
+								echo sprintf( __( 'How to activate %s license?', BOOKACTI_PLUGIN_NAME ), 'Advanced Forms' ); 
+							?>
+						</a>
+					</strong>
+				</p>
+			</div>
+			<?php
+		}
+
+		else if( ! $license_status || $license_status !== 'valid' ) {
+			?>
+			<div id='bookacti-baaf-promo' class='bookacti-addon-promo' >
+				<?php 
+				$addon_link = '<strong><a href="https://booking-activities.fr/en/downloads/advanced-forms/?utm_source=plugin&utm_medium=plugin&utm_campaign=advanced-forms&utm_content=encart-promo-form-dialog" target="_blank" >Advanced Forms</a></strong>';
+				/* translators: %1$s is the placeholder for Advanced Forms add-on link */
+				echo sprintf( esc_html__( 'Create any kind of custom fields to get any information from your customers (text, number, file, checkboxes, selectbox, etc.) with %1$s add-on!', BOOKACTI_PLUGIN_NAME ), $addon_link ); 
+				?>
+				<div><a href='https://booking-activities.fr/en/downloads/advanced-forms/?utm_source=plugin&utm_medium=plugin&utm_campaign=advanced-forms&utm_content=encart-promo-form-dialog' class='button' target='_blank' ><?php esc_html_e( 'Learn more', BOOKACTI_PLUGIN_NAME ); ?></a></div>
 			</div>
 			<?php
 		}

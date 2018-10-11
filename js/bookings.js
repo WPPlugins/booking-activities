@@ -1,4 +1,4 @@
-$j( document ).ready(function() {
+$j( document ).ready( function() {
 	
 	var booking_system		= $j( '#bookacti-booking-system-bookings-page' );
 	var booking_system_id	= booking_system.attr( 'id' );
@@ -17,7 +17,7 @@ $j( document ).ready(function() {
 		// Check if the event is hidden
 		var activity_id			= bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ];
 		var visible_activities	= $j( '#bookacti-booking-filter-activities' ).val() ? $j( '#bookacti-booking-filter-activities' ).val() : [];
-		if( visible_activities.length && $j.inArray( activity_id, visible_activities ) < 0 ) {
+		if( visible_activities.length && $j.inArray( activity_id, visible_activities ) === -1 ) {
 			event.render = 0;
 		}
 		
@@ -31,7 +31,7 @@ $j( document ).ready(function() {
 
 // BOOKING LIST
 	
-	// Apply some filters after the caladar has set up
+	// Apply some filters after the calendar has set up
 	booking_system.on( 'bookacti_after_calendar_set_up', function() { 
 		var calendar = booking_system.find( '.bookacti-calendar' );
 		
@@ -63,6 +63,7 @@ $j( document ).ready(function() {
 	
 	// Refresh the calendar when a booking has been reschedule
 	$j( 'body' ).on( 'bookacti_booking_rescheduled', function(){
+		bookacti_init_tooltip();
 		var booking_system = $j( '#bookacti-booking-system-bookings-page' );
 		bookacti_booking_method_refetch_events( booking_system );
 		bookacti_refresh_booking_numbers( booking_system );

@@ -1,18 +1,20 @@
 $j( document ).ready( function() {
-	// INITIALIZATION
-	if( $j( '.bookacti-booking-action' ).length || $j( '.bookacti-booking-group-action' ).length ) {
-		// Init the Dialogs
-		bookacti_init_bookings_dialogs();
-		
-		// Init booking actions
+	// Init the Dialogs
+	bookacti_init_bookings_dialogs();
+	
+	// Init booking actions
+	if( $j( '.bookacti-booking-action' ).length || $j( '.bookacti-booking-group-action' ).length ) {	
 		bookacti_init_booking_actions();
 	}
 });
 
 
-// Initialize bookings dialogs
+//
+/**
+ * Initialize bookings dialogs
+ */
 function bookacti_init_bookings_dialogs() {
-	//Common param
+	// Common param
 	$j( '.bookacti-bookings-dialog' ).dialog({ 
 		"modal":		true,
 		"autoOpen":		false,
@@ -27,59 +29,52 @@ function bookacti_init_bookings_dialogs() {
 	});
 	
 	// Make dialogs close when the user click outside
-	$j( '.ui-widget-overlay' ).live( 'click', function (){
+	$j( 'body' ).on( 'click', '.ui-widget-overlay', function (){
 		$j( 'div:ui-dialog:visible' ).dialog( 'close' );
 	});
-
-	//Individual param
-	$j( '#bookacti-cancel-booking-dialog' ).dialog({ 
-		title: bookacti_localized.booking_action_cancel
-	});
-	$j( '#bookacti-reschedule-booking-dialog' ).dialog({ 
-		title: bookacti_localized.booking_action_reschedule
-	});
-	$j( '#bookacti-refund-booking-dialog' ).dialog({ 
-		title: bookacti_localized.booking_action_refund
-	});
-	$j( '#bookacti-refund-booking-confirm-dialog' ).dialog({ 
-		title: bookacti_localized.booking_confirm_refund
-	});
-	$j( '#bookacti-change-booking-state-dialog' ).dialog({ 
-		title: bookacti_localized.booking_change_state
+	
+	// Press ENTER to bring focus on OK button
+	$j( '.bookacti-bookings-dialog' ).off( 'keydown' ).on( 'keydown', function( e ) {
+		if( ! $j( 'textarea' ).is( ':focus' ) && e.keyCode == $j.ui.keyCode.ENTER ) {
+			$j( this ).parent().find( '.ui-dialog-buttonpane button:first' ).focus(); 
+			return false; 
+		}
 	});
 }
 
 
 // DIALOGS
 
-// Cancel booking
+/**
+ * Cancel booking dialog
+ * @version 1.5.9
+ * @param {int} booking_id
+ * @param {string} booking_type
+ */
 function bookacti_dialog_cancel_booking( booking_id, booking_type ) {
 	
 	// Sanitize booking_type
 	booking_type= booking_type === 'group' ? 'group' : 'single';
 	var action	= booking_type === 'group' ? 'bookactiCancelBookingGroup' : 'bookactiCancelBooking';
 	
-	//Open the modal dialog
+	// Reset error notices
+	$j( '#bookacti-cancel-booking-dialog .bookacti-notices' ).remove();
+	
+	// Open the modal dialog
     $j( '#bookacti-cancel-booking-dialog' ).dialog( 'open' );
 	
-	//Add the buttons
+	// Add the buttons
     $j( '#bookacti-cancel-booking-dialog' ).dialog( 'option', 'buttons',
-		// Cancel button    
-		[{
-            text: bookacti_localized.dialog_button_cancel,
-            
-            //On click on the OK Button, new values are send to a script that update the database
-            click: function() {
-				//Close the modal dialog
-				$j( this ).dialog( 'close' );
-            }
-        },
+		[
 		// Cancel booking button
 		{
 			text: bookacti_localized.dialog_button_cancel_booking,
 			'class': 'bookacti-dialog-delete-button',
 			
 			click: function() { 
+				
+				// Reset error notices
+				$j( '#bookacti-cancel-booking-dialog .bookacti-notices' ).remove();
 				
 				var row, actions_container;
 				if( booking_type === 'single' ) {
@@ -105,6 +100,9 @@ function bookacti_dialog_cancel_booking( booking_id, booking_type ) {
 						
 						if( response.status === 'success' ) {
 							
+							// Close the modal dialog
+							$j( '#bookacti-cancel-booking-dialog' ).dialog( 'close' );
+							
 							// Change possible actions on the booking line
 							actions_container.html( response.new_actions_html );
 							
@@ -118,52 +116,62 @@ function bookacti_dialog_cancel_booking( booking_id, booking_type ) {
 							}
 						
 							$j( 'body' ).trigger( 'bookacti_booking_cancelled_by_user', [ booking_id, booking_type ] );
-						
+							
 						} else if( response.status === 'failed' ) {
-							var message_error = bookacti_localized.error_cancel_booking;
-							if( response.error === 'not_allowed' ) {
-								message_error += '\n' + bookacti_localized.error_not_allowed;
+							var error_message = typeof response.message !== 'undefined' ? response.message : '';
+							if( ! error_message ) {
+								error_message += bookacti_localized.error_cancel_booking;
+								var error_code = typeof response.error !== 'undefined' ? response.error : '';
+								if( error_code ) {
+									error_message += ' (' + error_code + ')';
+								}
 							}
-							console.log( message_error );
+
+							$j( '#bookacti-cancel-booking-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + error_message + '</li></ul></div>' );
+
+							console.log( error_message );
 							console.log( response );
 						}
 						
 					},
 					error: function( e ){
+						$j( '#bookacti-cancel-booking-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + 'AJAX ' + bookacti_localized.error_cancel_booking + '</li></ul></div>' );
 						console.log( 'AJAX ' + bookacti_localized.error_cancel_booking );
 						console.log( e );
 					},
 					complete: function() {
+						$j( '#bookacti-cancel-booking-dialog .bookacti-notices' ).show();
 						bookacti_booking_row_exit_loading_state( row );
 					}
 				});
-				
-				//Close the modal dialog
+			}
+		},
+		// Cancel button 
+		{
+			text: bookacti_localized.dialog_button_cancel,
+			// On click on the OK Button, new values are send to a script that update the database
+			click: function() {
+				// Close the modal dialog
 				$j( this ).dialog( 'close' );
 			}
-		}]
-    );
+		}
+		]
+	);
 }
 
 
-// Refund a cancel booking
+/**
+ * Refund a cancelled booking
+ * @version 1.5.9
+ * @param {int} booking_id
+ * @param {string} booking_type
+ */
 function bookacti_dialog_refund_booking( booking_id, booking_type ) {
 	
 	// Sanitize booking_type
 	booking_type		= booking_type === 'group' ? 'group' : 'single';
 	var action_html		= booking_type === 'group' ? 'bookactiGetBookingGroupRefundActionsHTML' : 'bookactiGetBookingRefundActionsHTML';
 	var action_refund	= booking_type === 'group' ? 'bookactiRefundBookingGroup' : 'bookactiRefundBooking';
-	
-	// Cancel button
-	var buttons = [{
-		text: bookacti_localized.dialog_button_cancel,
-
-		//On click on the OK Button, new values are send to a script that update the database
-		click: function() {
-			//Close the modal dialog
-			$j( this ).dialog( 'close' );
-		}
-	}];
 	
 	// Get possible refund actions
 	$j.ajax({
@@ -177,14 +185,16 @@ function bookacti_dialog_refund_booking( booking_id, booking_type ) {
 		success: function( response ){
 			
 			if( response.status === 'success' ) {
-				// FIll the dialog
+				var buttons = [];
+				
+				// Fill the dialog
 				$j( '#bookacti-refund-booking-dialog' ).html( response.actions_html );
 				
 				// Add refund booking button if a refund method is available
 				if( ! $j.isEmptyObject( response.actions_array ) ) {
 					
 					// Check the first radio
-					$j( '#bookacti-refund-options input[type="radio"]:first' ).attr( 'checked', true );
+					$j( '#bookacti-refund-options input[type="radio"]:first' ).prop( 'checked', true );
 					
 					// Add a textarea to let the customer explain his choice
 					var message_container = $j( '<div />', {
@@ -206,6 +216,9 @@ function bookacti_dialog_refund_booking( booking_id, booking_type ) {
 						'class': 'bookacti-dialog-delete-button',
 
 						click: function() { 
+							
+							// Reset error notices
+							$j( '#bookacti-refund-booking-dialog .bookacti-notices' ).remove();
 							
 							var row, actions_container;
 							if( booking_type === 'single' ) {
@@ -287,16 +300,18 @@ function bookacti_dialog_refund_booking( booking_id, booking_type ) {
 										bookacti_dialog_refund_confirmation( refund_data.message );
 										
 									} else if( response.status === 'failed' ) {
-										
-										var message_error = bookacti_localized.error_refund_booking;
-										if( response.error === 'not_allowed' ) {
-											message_error += '\n' + bookacti_localized.error_not_allowed;
-										} else if( response.error ) {
-											message_error += '\n' + response.error;
-										} else if( response.message ) {
-											message_error += '\n' + response.message;
+										var error_message = typeof response.message !== 'undefined' ? response.message : '';
+										if( ! error_message ) {
+											error_message += bookacti_localized.error_refund_booking;
+											var error_code = typeof response.error !== 'undefined' ? response.error : '';
+											if( error_code ) {
+												error_message += ' (' + error_code + ')';
+											}
 										}
-										console.log( message_error );
+										
+										$j( '#bookacti-refund-booking-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + error_message + '</li></ul></div>' );
+										
+										console.log( error_message );
 										console.log( response );
 									}
 
@@ -306,29 +321,43 @@ function bookacti_dialog_refund_booking( booking_id, booking_type ) {
 									console.log( e );
 								},
 								complete: function() {
+									$j( '#bookacti-refund-booking-dialog .bookacti-notices' ).show();
 									row.find( '.bookacti-loading-alt' ).remove();
 									row.find( '.bookacti-booking-state' ).show();
 								}
 							});
 
-							//Close the modal dialog
+							// Close the modal dialog
 							$j( this ).dialog( 'close' );
 						}
 					} );
 				}
 				
-				//Add the buttons
+				// Cancel button
+				buttons.push(  
+					{
+						text: bookacti_localized.dialog_button_cancel,
+
+						// On click on the OK Button, new values are send to a script that update the database
+						click: function() {
+							// Close the modal dialog
+							$j( this ).dialog( 'close' );
+						}
+					}
+				);
+				
+				// Add the buttons
 				$j( '#bookacti-refund-booking-dialog' ).dialog( 'option', 'buttons', buttons );
 				
-				//Open the modal dialog
+				// Open the modal dialog
 				$j( '#bookacti-refund-booking-dialog' ).dialog( 'open' );
 				
 			} else if( response.status === 'failed' ) {
-				var message_error = bookacti_localized.error_get_refund_booking_actions;
+				var error_message = bookacti_localized.error_get_refund_booking_actions;
 				if( response.error === 'not_allowed' ) {
-					message_error += '\n' + bookacti_localized.error_not_allowed;
+					error_message += '\n' + bookacti_localized.error_not_allowed;
 				}
-				console.log( message_error );
+				console.log( error_message );
 				console.log( response );
 			}
 
@@ -344,24 +373,27 @@ function bookacti_dialog_refund_booking( booking_id, booking_type ) {
 }
 
 
-// Confirmation dialog after refund
+/**
+ * Confirmation dialog after refund
+ * @param {string} message
+ */
 function bookacti_dialog_refund_confirmation( message ) {
 	
 	// Fill the dialog
 	 $j( '#bookacti-refund-booking-confirm-dialog' ).html( message );
 	
-	//Open the modal dialog
+	// Open the modal dialog
     $j( '#bookacti-refund-booking-confirm-dialog' ).dialog( 'open' );
 	
-	//Add the buttons
+	// Add the buttons
     $j( '#bookacti-refund-booking-confirm-dialog' ).dialog( 'option', 'buttons',
 		// OK button    
 		[{
             text: bookacti_localized.dialog_button_ok,
             
-            //On click on the OK Button, new values are send to a script that update the database
+            // On click on the OK Button, new values are send to a script that update the database
             click: function() {
-				//Close the modal dialog
+				// Close the modal dialog
 				$j( this ).dialog( 'close' );
             }
         }]
@@ -369,7 +401,12 @@ function bookacti_dialog_refund_confirmation( message ) {
 }
 
 
-// Change Booking State
+/**
+ * Change Booking State
+ * @version 1.5.9
+ * @param {int} booking_id
+ * @param {string} booking_type
+ */
 function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 	
 	// Sanitize booking_type
@@ -398,22 +435,16 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 	// Select the current state
 	var booking_state	= row.find( '.bookacti-booking-state' ).data( 'booking-state' );
 	var payment_status	= row.find( '.bookacti-payment-status' ).data( 'payment-status' );
-	if( booking_state )	{ $j( '#bookacti-select-booking-state option[value="' + booking_state + '"]' ).attr( 'selected', true ); }
-	if( payment_status ){ $j( '#bookacti-select-payment-status option[value="' + payment_status + '"]' ).attr( 'selected', true ); }
+	if( booking_state )	{ $j( '#bookacti-select-booking-state option[value="' + booking_state + '"]' ).prop( 'selected', true ); }
+	if( payment_status ){ $j( '#bookacti-select-payment-status option[value="' + payment_status + '"]' ).prop( 'selected', true ); }
 	$j( '#bookacti-send-notifications-on-state-change' ).prop( 'checked', false );
+	
+	// Reset error notices
+	$j( '#bookacti-change-booking-state-dialog .bookacti-notices' ).remove();
 	
 	// Add the buttons
     $j( '#bookacti-change-booking-state-dialog' ).dialog( 'option', 'buttons',
-		// Cancel button    
-		[{
-            text: bookacti_localized.dialog_button_cancel,
-            
-            //On click on the OK Button, new values are send to a script that update the database
-            click: function() {
-				//Close the modal dialog
-				$j( this ).dialog( 'close' );
-            }
-        },
+		[
 		// Change booking state button
 		{
 			text: bookacti_localized.dialog_button_ok,
@@ -428,6 +459,9 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 				if( ( new_booking_state || new_payment_status ) 
 				&&  ( new_booking_state !== booking_state || new_payment_status !== payment_status ) ) {
 					
+					// Reset error notices
+					$j( '#bookacti-change-booking-state-dialog .bookacti-notices' ).remove();
+					
 					// Display a loader
 					bookacti_booking_row_enter_loading_state( row );
 					
@@ -437,7 +471,7 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 						data: { 'action': action, 
 								'booking_id': booking_id,
 								'new_booking_state': booking_state !== new_booking_state ? new_booking_state : 0,
-								'new_payment_status': payment_status !== new_payment_status ? new_payment_status : 0,
+								'new_payment_status': new_payment_status,
 								'send_notifications': send_notifications,
 								'is_bookings_page': is_bookings_page,
 								'reload_grouped_bookings': reload_grouped_bookings,
@@ -447,7 +481,10 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 						success: function( response ){
 							
 							if( response.status === 'success' ) {
-
+								
+								// Close the modal dialog
+								$j( '#bookacti-change-booking-state-dialog' ).dialog( 'close' );
+								
 								// Replace old grouped bookings by new ones
 								if( reload_grouped_bookings && typeof response.grouped_booking_rows !== 'undefined' ) {
 									var are_grouped_booking_hidden = row.next().hasClass( 'hidden' );
@@ -463,6 +500,7 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 								
 								// Replace the row
 								row.replaceWith( response.row );
+								bookacti_refresh_list_table_hidden_columns();
 								
 								// Update booking state
 								if( booking_state !== new_booking_state ) {
@@ -475,32 +513,43 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 								}
 								
 							} else if( response.status === 'failed' ) {
-								var message_error = bookacti_localized.error_change_booking_state;
-								if( response.error === 'not_allowed' ) {
-									message_error += '\n' + bookacti_localized.error_not_allowed;
+								var error_message = typeof response.message !== 'undefined' ? response.message : '';
+								if( ! error_message ) {
+									error_message += bookacti_localized.error_change_booking_state;
+									var error_code = typeof response.error !== 'undefined' ? response.error : '';
+									if( error_code ) {
+										error_message += ' (' + error_code + ')';
+									}
 								}
-								if( typeof response.message !== 'undefined' ) {
-									message_error += '\n' + response.message;
-								}
-								console.log( message_error );
+								$j( '#bookacti-change-booking-state-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + error_message + '</li></ul></div>' ).show();
+								console.log( error_message );
 								console.log( response );
 							}
 
 						},
 						error: function( e ){
+							$j( '#bookacti-change-booking-state-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + 'AJAX ' + bookacti_localized.error_change_booking_state + '</li></ul></div>' ).show();
 							console.log( 'AJAX ' + bookacti_localized.error_change_booking_state );
 							console.log( e );
 						},
 						complete: function() {
+							$j( '#bookacti-change-booking-state-dialog .bookacti-notices' ).show();
 							bookacti_booking_row_exit_loading_state( row );
 						}
 					});
-
-					//Close the modal dialog
-					$j( this ).dialog( 'close' );
 				}
 			}
-		}]
+		},
+		// Cancel button
+		{
+            text: bookacti_localized.dialog_button_cancel,
+            
+            // On click on the OK Button, new values are send to a script that update the database
+            click: function() {
+				// Close the modal dialog
+				$j( this ).dialog( 'close' );
+            }
+        }]
     );
 	
 	// Open the modal dialog
@@ -508,7 +557,11 @@ function bookacti_dialog_change_booking_state( booking_id, booking_type ) {
 }
 
 
-// Reschedule booking
+/**
+ * Reschedule booking dialog
+ * @version 1.5.9
+ * @param {int} booking_id
+ */
 function bookacti_dialog_reschedule_booking( booking_id ) {
 	
 	var row					= $j( '.bookacti-booking-action[data-booking-id="' + booking_id + '"]' ).parents( 'tr' );
@@ -540,13 +593,28 @@ function bookacti_dialog_reschedule_booking( booking_id ) {
 				
 				// init var
 				var booking_system_id	= booking_system.attr( 'id' );
-				var template_id			= response.booking_data.template_id;
 				var activity_id			= response.booking_data.activity_id;
 				booking_quantity		= response.booking_data.quantity;
 				
-				// Replace global data
-				bookacti.booking_system[ booking_system_id ][ 'calendars' ]		= template_id ? [ template_id ] : [];
-				bookacti.booking_system[ booking_system_id ][ 'activities' ]	= activity_id ? [ activity_id ] : [];
+				// Replace the reschedule booking system data with the booking system data used for the booking
+				$j.each( bookacti.booking_system[ booking_system_id ], function( key, value ) {
+					// Skip certain properties
+					if( ! response.booking_data.form_calendar_settings.hasOwnProperty( key ) ) { return true; }
+					if( $j.inArray( key, [ 'auto_load', 'class', 'id', 'method' ] ) >= 0 ) { return true; }
+					bookacti.booking_system[ booking_system_id ][ key ]	= response.booking_data.form_calendar_settings[ key ];
+				});
+				
+				// Load only the events from the same activity of the same calendar as the booked event
+				bookacti.booking_system[ booking_system_id ][ 'activities' ] = activity_id ? [ activity_id ] : [ 0 ];
+				
+				// On the admin booking page, display past events and grouped events, from all calendars, and make them all bookable
+				if( is_bookings_page ) {
+					bookacti.booking_system[ booking_system_id ][ 'calendars' ]				= [];
+					bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ]	= 1;
+					bookacti.booking_system[ booking_system_id ][ 'past_events' ]			= 1;
+					bookacti.booking_system[ booking_system_id ][ 'past_events_bookable' ]	= 1;
+					bookacti.booking_system[ booking_system_id ][ 'template_data' ]			= [];
+				}
 				
 				booking_system.trigger( 'bookacti_before_reschedule_booking_system_loads', [ response.booking_data ] );
 				
@@ -558,11 +626,11 @@ function bookacti_dialog_reschedule_booking( booking_id ) {
 				
 				
 			} else if( response.status === 'failed' ) {
-				var message_error = bookacti_localized.error_retrieve_booking_system;
+				var error_message = bookacti_localized.error_retrieve_booking_system;
 				if( response.error === 'not_allowed' ) {
-					message_error += '\n' + bookacti_localized.error_not_allowed;
+					error_message += '\n' + bookacti_localized.error_not_allowed;
 				}
-				console.log( message_error );
+				console.log( error_message );
 				console.log( response );
 			}
 
@@ -579,17 +647,7 @@ function bookacti_dialog_reschedule_booking( booking_id ) {
 	
 	// Add the buttons
     $j( '#bookacti-reschedule-booking-dialog' ).dialog( 'option', 'buttons',
-		[
-		// Cancel button
-		{
-            text: bookacti_localized.dialog_button_cancel,
-            
-            // On click on the OK Button, new values are send to a script that update the database
-            click: function() {
-				//Close the modal dialog
-				$j( this ).dialog( 'close' );
-            }
-        },	
+		[	
 		// Reschedule booking button
 		{
 			text: bookacti_localized.dialog_button_reschedule,
@@ -637,19 +695,24 @@ function bookacti_dialog_reschedule_booking( booking_id ) {
 								if( row.parents( '#bookacti-bookings-list, .bookacti-user-bookings-list' ).length > 0 ) {
 									row.after( response.row );
 									row.remove();
+									bookacti_refresh_list_table_hidden_columns();
 								}
 								
 								$j( 'body' ).trigger( 'bookacti_booking_rescheduled', [ booking_id, event_start, event_end, response ] );
 
 							} else {
-								if( response.error == null ) {
-									console.log( bookacti_localized.error_reschedule_booking );
-									console.log( response );
+								var error_message = typeof response.message !== 'undefined' ? response.message : '';
+								if( ! error_message ) {
+									error_message += bookacti_localized.error_reschedule_booking;
+									var error_code = typeof response.error !== 'undefined' ? response.error : '';
+									if( error_code ) {
+										error_message += ' (' + error_code + ')';
+									}
 								}
-
-								booking_system.siblings( '.bookacti-notices' ).html( "<ul class='bookacti-error-list'><li>" + response.message + "</li></ul>").show();
+								booking_system.siblings( '.bookacti-notices' ).html( "<ul class='bookacti-error-list'><li>" + error_message + "</li></ul>").show();
+								console.log( bookacti_localized.error_reschedule_booking );
+								console.log( response );
 							}
-
 						},
 						error: function( e ){
 							console.log( 'AJAX ' + bookacti_localized.error_reschedule_booking );
@@ -661,6 +724,142 @@ function bookacti_dialog_reschedule_booking( booking_id ) {
 					});
 				}
 			}
-		}]
+		},
+		// Cancel button
+		{
+            text: bookacti_localized.dialog_button_cancel,
+            
+            // On click on the OK Button, new values are send to a script that update the database
+            click: function() {
+				// Close the modal dialog
+				$j( this ).dialog( 'close' );
+            }
+        }
+		]
     );
+}
+
+
+/**
+ * Delete a booking or a booking group
+ * @since 1.5.0
+ * @version 1.5.9
+ * @param {type} booking_id
+ * @param {type} booking_type
+ * @returns {undefined}
+ */
+function bookacti_dialog_delete_booking( booking_id, booking_type ) {
+	
+	// Sanitize booking_type
+	booking_type= booking_type === 'group' ? 'group' : 'single';
+	
+	// Get current row and show / hide specific fields
+	var row, action;
+	if( booking_type === 'single' ) {
+		action = 'bookactiDeleteBooking';
+		row = $j( '.bookacti-delete-booking[data-booking-id="' + booking_id + '"]' ).parents( 'tr' );
+		$j( '.bookacti-delete-booking-group-description' ).hide();
+	} else {
+		action = 'bookactiDeleteBookingGroup';
+		row = $j( '.bookacti-delete-booking-group[data-booking-group-id="' + booking_id + '"]' ).parents( 'tr' );
+		$j( '.bookacti-delete-booking-group-description' ).show();
+	}
+	
+	// Fill hidden fields
+	$j( '#bookacti-delete-booking-dialog input[name="action"]' ).val( action );
+	$j( '#bookacti-delete-booking-dialog input[name="booking_id"]' ).val( booking_id );
+	$j( '#bookacti-delete-booking-dialog input[name="booking_type"]' ).val( booking_type );
+	
+	// Reset error notices
+	$j( '#bookacti-delete-booking-dialog .bookacti-notices' ).remove();
+	
+	// Add the buttons
+    $j( '#bookacti-delete-booking-dialog' ).dialog( 'option', 'buttons',
+		[
+		// Delete button
+		{
+			text: bookacti_localized.dialog_button_delete,
+			'class': 'bookacti-dialog-delete-button',
+			click: function() { 
+				
+				// Reset error notices
+				$j( '#bookacti-delete-booking-dialog .bookacti-notices' ).remove();
+				
+				// Get form values
+				var data = $j( '#bookacti-delete-booking-dialog form' ).serialize();
+				
+				// Display a loader
+				bookacti_booking_row_enter_loading_state( row );
+				
+				// Display a loader
+				var loading_div = '<div class="bookacti-loading-alt">' 
+									+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
+									+ '<span class="bookacti-loading-alt-text" >' + bookacti_localized.loading + '</span>'
+								+ '</div>';
+				$j( '#bookacti-delete-booking-dialog' ).append( loading_div );
+				
+				$j.ajax({
+					url: bookacti_localized.ajaxurl,
+					type: 'POST',
+					data: data,
+					dataType: 'json',
+					success: function( response ){
+
+						if( response.status === 'success' ) {
+							// Close the modal dialog
+							$j( '#bookacti-delete-booking-dialog' ).dialog( 'close' );
+							
+							// Remove grouped bookings row
+							if( booking_type === 'group' && $j( '.bookacti-booking-group-id-' + booking_id ).length ) {
+								var group_rows = $j( '.bookacti-booking-group-id-' + booking_id );
+								group_rows.removeClass( 'bookacti-gouped-booking' ).animate( {'opacity': 0}, function() { group_rows.children('td, th').animate({ 'padding': 0 }).wrapInner('<div />').children().slideUp( function() { group_rows.remove(); } ); });
+							}
+							
+							// Remove the booking row
+							row.animate( {'opacity': 0}, function() { row.children('td, th').animate({ 'padding': 0 }).wrapInner('<div />').children().slideUp(function() { row.remove(); }); });
+							
+						} else if( response.status === 'failed' ) {
+							var error_message = typeof response.message !== 'undefined' ? response.message : '';
+							if( ! error_message ) {
+								error_message += bookacti_localized.error_delete_booking;
+								var error_code = typeof response.error !== 'undefined' ? response.error : '';
+								if( error_code ) {
+									error_message += ' (' + error_code + ')';
+								}
+							}
+							
+							$j( '#bookacti-delete-booking-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + error_message + '</li></ul></div>' );
+							console.log( error_message );
+							console.log( response );
+						}
+
+					},
+					error: function( e ){
+						$j( '#bookacti-delete-booking-dialog' ).append( '<div class="bookacti-notices"><ul class="bookacti-error-list"><li>' + 'AJAX ' + bookacti_localized.error_delete_booking + '</li></ul></div>' );
+						console.log( 'AJAX ' + bookacti_localized.error_delete_booking );
+						console.log( e );
+					},
+					complete: function() {
+						$j( '#bookacti-delete-booking-dialog .bookacti-notices' ).show();
+						$j( '#bookacti-delete-booking-dialog .bookacti-loading-alt' ).remove();
+						bookacti_booking_row_exit_loading_state( row );
+					}
+				});
+			}
+		},
+		// Cancel button
+		{
+            text: bookacti_localized.dialog_button_cancel,
+            'class': 'bookacti-dialog-left-button',
+            // On click on the OK Button, new values are send to a script that update the database
+            click: function() {
+				// Close the modal dialog
+				$j( this ).dialog( 'close' );
+            }
+        }
+		]
+    );
+	
+	// Open the modal dialog
+    $j( '#bookacti-delete-booking-dialog' ).dialog( 'open' );
 }

@@ -3,7 +3,11 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
-// GET WOOCOMMERCE PRODUCTS
+/**
+ * Get woocommerce products
+ * @global wpdb $wpdb
+ * @return array
+ */
 function bookacti_fetch_woo_products() {
 	global $wpdb;
 
@@ -60,7 +64,12 @@ function bookacti_get_booking_event_data( $booking_id ){
 }
 
 
-// Get booking order id
+/**
+ * Get booking order id
+ * @global wpdb $wpdb
+ * @param int $booking_id
+ * @return string|null
+ */
 function bookacti_get_booking_order_id( $booking_id ) {
 	global $wpdb;
 
@@ -72,7 +81,12 @@ function bookacti_get_booking_order_id( $booking_id ) {
 }
 
 
-// Get booking expiration date
+/**
+ * Get booking expiration date
+ * @global wpdb $wpdb
+ * @param int $booking_id
+ * @return string|null
+ */
 function bookacti_get_booking_expiration_date( $booking_id ) {
 	global $wpdb;
 
@@ -84,16 +98,22 @@ function bookacti_get_booking_expiration_date( $booking_id ) {
 }
 
 
-// Check if the booking has expired
+/**
+ * Check if the booking has expired
+ * @version 1.5.0
+ * @global wpdb $wpdb
+ * @param type $booking_id
+ * @return boolean
+ */
 function bookacti_is_expired_booking( $booking_id ) {
 	global $wpdb;
 
-	$query_expired	= 'SELECT * '
-					. ' FROM ' . BOOKACTI_TABLE_BOOKINGS 
-					. ' WHERE id = %d ';
+	$query_expired	= 'SELECT * FROM ' . BOOKACTI_TABLE_BOOKINGS . ' WHERE id = %d ';
 	$prep_expired	= $wpdb->prepare( $query_expired, $booking_id );
 	$booking		= $wpdb->get_row( $prep_expired, OBJECT );
-
+	
+	if( ! $booking ) { return true; }
+	
 	$expired = false;
 	if( $booking->state === 'in_cart' && ( strtotime( $booking->expiration_date ) <= time() ) ) { 
 		$expired = true;
@@ -106,7 +126,14 @@ function bookacti_is_expired_booking( $booking_id ) {
 }
 
 
-// Reset bookings expiration dates that are currently in cart
+/**
+ * Reset bookings expiration dates that are currently in cart
+ * @global wpdb $wpdb
+ * @param string $user_id
+ * @param array $booking_id_array
+ * @param string $expiration_date
+ * @return int|false
+ */
 function bookacti_update_in_cart_bookings_expiration_date( $user_id, $booking_id_array, $expiration_date ) {
 	global $wpdb;
 
@@ -137,7 +164,12 @@ function bookacti_update_in_cart_bookings_expiration_date( $user_id, $booking_id
 }
 
 
-// Get cart expiration of a specified user. Return null if there is no activity in cart
+/**
+ * Get cart expiration of a specified user. Return null if there is no activity in cart
+ * @global wpdb $wpdb
+ * @param string $user_id
+ * @return string|null
+ */
 function bookacti_get_cart_expiration_date_per_user( $user_id ) {
 	global $wpdb;
 
@@ -156,7 +188,7 @@ function bookacti_get_cart_expiration_date_per_user( $user_id ) {
 /**
  * Change bookings state and fill user and order id
  * 
- * @version 1.3.0
+ * @version 1.5.6
  * @global wpdb $wpdb
  * @param int $user_id
  * @param int $order_id
@@ -187,21 +219,22 @@ function bookacti_change_order_bookings_state( $user_id = NULL, $order_id = NULL
 
 	$array_of_variables = array( 'state' => $state, 'active' => $active );
 
-	// Check user id
+	// Update payment status
 	if( $payment_status ){
-		$query .= ' payment_status = %s ';
+		$query .= ' payment_status = CASE WHEN ( payment_status = "none" AND %s = "paid" ) THEN payment_status ELSE %s END ';
 		if( $user_id || $order_id ) { $query .= ', '; }
+		$array_of_variables[] = $payment_status;
 		$array_of_variables[] = $payment_status;
 	}
 
-	// Check user id
+	// Update user id
 	if( $user_id ){
 		$query .= ' user_id = %s ';
 		if( $order_id ) { $query .= ', '; }
 		$array_of_variables[] = $user_id;
 	}
 
-	// Check order id
+	// Update order id
 	if( $order_id ){
 		$query .= ' order_id = %d ';
 		$array_of_variables[] = $order_id;
@@ -220,11 +253,10 @@ function bookacti_change_order_bookings_state( $user_id = NULL, $order_id = NULL
 
 	if( $states_in && is_array( $states_in ) ) {
 		$query  .= ' AND state IN ( ';
-		$i = 0;
-		foreach( $states_in as $state_in ) {
-			++$i;
+		$len = count( $states_in );
+		for( $i=1; $i <= $len; ++$i ) {
 			$query  .= '%s';
-			if( $i < count( $states_in ) ) { $query  .= ', '; }
+			if( $i < $len ) { $query  .= ', '; }
 		}
 		$query  .= ' ) ';
 		$array_of_variables = array_merge( $array_of_variables, $states_in );
@@ -359,10 +391,7 @@ function bookacti_update_bookings_user_id( $user_id, $customer_id ) {
 
 /**
  * Deactivate expired bookings
- *
- * @since	1.0.0
- * @version	1.2.0
- * 
+ * @version	1.5.8
  * @global type $wpdb
  * @return array|0|false
  */
@@ -421,11 +450,11 @@ function bookacti_deactivate_expired_bookings() {
 		foreach( $deactivated_bookings as $deactivated_booking ) {
 			$return[] = $deactivated_booking->id;
 			if( ! $deactivated_booking->group_id ) {
-				do_action( 'bookacti_booking_expired', $deactivated_booking->id, 'expired', array() );
+				do_action( 'bookacti_booking_expired', $deactivated_booking->id );
 			}
 		}
 		foreach( $expired_group_ids as $expired_group_id ) {
-			do_action( 'bookacti_booking_group_expired', $expired_group_id, 'expired', array() );
+			do_action( 'bookacti_booking_group_expired', $expired_group_id );
 		}
 	}
 	
@@ -433,9 +462,12 @@ function bookacti_deactivate_expired_bookings() {
 }
 
 
-// Cancel all 'in_cart' bookings
+/**
+ * Cancel all 'in_cart' bookings
+ * @global wpdb $wpdb
+ * @return int|false
+ */
 function bookacti_cancel_in_cart_bookings() {
-
 	global $wpdb;
 
 	$query_cancel_in_cart = 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' SET active = 0, state = "cancelled" WHERE state = "in_cart" AND active = 1';
