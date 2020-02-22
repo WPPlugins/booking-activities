@@ -47,10 +47,16 @@ function bookacti_init_form_editor_actions() {
 /**
  * Update Form Meta
  * @since 1.5.0
+ * @version 1.7.15
  */
 function bookacti_dialog_update_form_meta() {
-	
 	var form_id	= $j( '#bookacti-form-id' ).val();
+	
+	// Set the dialog title
+	var dialog_title_raw = $j.trim( $j( '#bookacti-form-meta-dialog' ).dialog( 'option', 'title' ).replace( /\(.*?\)/, '' ) );
+	$j( '#bookacti-form-meta-dialog' ).dialog({ 
+		title: dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + form_id + ')'
+	});
 	
 	// Fill field id
 	$j( 'form#bookacti-update-form-meta-form input[name="action"]' ).val( 'bookactiUpdateFormMeta' );
@@ -58,6 +64,8 @@ function bookacti_dialog_update_form_meta() {
 	
 	// Fill the fields with current data
 	bookacti_fill_fields_from_array( bookacti.form_editor.form, '', 'form#bookacti-update-form-meta-form' );
+	
+	$j( '#bookacti-form-meta-dialog' ).trigger( 'bookacti_form_meta_update_dialog', [ form_id ] );
 	
 	// Refresh qtranslate fields to make a correct display of multilingual fields
 	if( bookacti_localized.is_qtranslate ) {
@@ -77,7 +85,9 @@ function bookacti_dialog_update_form_meta() {
 			'click': function() { 
 				
 				// Save tineMCE editors content 
-				if( tinyMCE ) { tinyMCE.triggerSave(); }
+				if( typeof tinyMCE !== 'undefined' ) { 
+					if( tinyMCE ) { tinyMCE.triggerSave(); }
+				}
 				
 				var data = $j( 'form#bookacti-update-form-meta-form' ).serializeObject();
 				
@@ -214,10 +224,16 @@ function bookacti_dialog_insert_form_field() {
 /**
  * Remove form field
  * @since 1.5.0
+ * @version 1.7.15
  * @param {int} field_id
  * @param {string} field_name
  */
 function bookacti_dialog_remove_form_field( field_id, field_name ) {
+	// Set the dialog title
+	var dialog_title_raw = $j.trim( $j( '#bookacti-remove-form-field-dialog' ).dialog( 'option', 'title' ).replace( /\(.*?\)/, '' ) );
+	$j( '#bookacti-remove-form-field-dialog' ).dialog({ 
+		title: dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + field_id + ')'
+	});
 	
 	// Open the modal dialog
     $j( '#bookacti-remove-form-field-dialog' ).dialog( 'open' );
@@ -288,32 +304,26 @@ function bookacti_dialog_remove_form_field( field_id, field_name ) {
 /**
  * Update Form Field
  * @since 1.5.0
+ * @version 1.7.17
  * @param {int} field_id
  * @param {string} field_name
  */
 function bookacti_dialog_update_form_field( field_id, field_name ) {
+	// Set the dialog title
+	if( $j( '#bookacti-form-field-dialog-' + field_name ).length ) {
+		var dialog_title_current = $j( '#bookacti-form-field-dialog-' + field_name ).dialog( 'option', 'title' );
+		var dialog_title_raw = $j.type( dialog_title_current ) === 'string' ? $j.trim( dialog_title_current.replace( /\(.*?\)/, '' ) ) : '';
+		if( dialog_title_raw ) {
+			$j( '#bookacti-form-field-dialog-' + field_name ).dialog({ 
+				title: dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + field_id + ')'
+			});
+		}
+	}
 	
 	// Fill field id
 	$j( 'form#bookacti-form-field-form-' + field_name + ' input[name="action"]' ).val( 'bookactiUpdateFormField' );
 	$j( 'form#bookacti-form-field-form-' + field_name + ' input[name="field_id"]' ).val( field_id );
-	
-	// Transform multiple select
-	if( $j( 'form#bookacti-form-field-form-' + field_name + ' .bookacti-multiple-select' ).length ) {
-		$j( 'form#bookacti-form-field-form-' + field_name + ' .bookacti-multiple-select' ).each( function(){
-			var select_id = $j( this ).data( 'select-id' );
-			var select_name = $j( '#' + select_id ).attr( 'name' );
-			if( ! ( select_name in bookacti.form_editor.fields[ field_id ] ) ) { return; }
-			if( $j.isPlainObject( bookacti.form_editor.fields[ field_id ][ select_name ] )
-			 || (  $j.isArray( bookacti.form_editor.fields[ field_id ][ select_name ] ) 
-				&& bookacti.form_editor.fields[ field_id ][ select_name ].length > 1 ) ) {
-				$j( this ).prop( 'checked', true );
-			} else {
-				$j( this ).prop( 'checked', false );
-			}
-			bookacti_switch_select_to_multiple( this );
-		});
-	}
-	
+		
 	// Fill the fields with current data
 	bookacti_fill_fields_from_array( bookacti.form_editor.fields[ field_id ], '', 'form#bookacti-form-field-form-' + field_name );
 	
@@ -339,7 +349,9 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 				$j( '#bookacti-form-field-dialog-' + field_name ).find( '.bookacti-loading-alt,.bookacti-notices' ).remove();
 				
 				// Save tineMCE editors content 
-				if( tinyMCE ) { tinyMCE.triggerSave(); }
+				if( typeof tinyMCE !== 'undefined' ) { 
+					if( tinyMCE ) { tinyMCE.triggerSave(); }
+				}
 				
 				// Prepare the fields
 				$j( 'form#bookacti-form-field-form-' + field_name + ' select[multiple].bookacti-items-select-box option' ).prop( 'selected', true );
@@ -409,7 +421,9 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 			'click': function() {
 				
 				// Save tineMCE editors content 
-				if( tinyMCE ) { tinyMCE.triggerSave(); }
+				if( typeof tinyMCE !== 'undefined' ) { 
+					if( tinyMCE ) { tinyMCE.triggerSave(); }
+				}
 				
 				$j( 'form#bookacti-form-field-form-' + field_name + ' input[name="action"]' ).val( 'bookactiResetFormField' );
 				var data = $j( 'form#bookacti-form-field-form-' + field_name ).serializeObject();

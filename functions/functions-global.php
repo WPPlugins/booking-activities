@@ -19,6 +19,22 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 	/**
+	 * Display an admin notice
+	 * @since 1.7.18
+	 * @param array $array composed of a type and a message
+	 * @param string $action Name of the filter to allow third-party modifications
+	 */
+	function bookacti_display_admin_notice( $array, $action = '' ) {
+		if( empty( $array[ 'type' ] ) )		{ $array[ 'type' ] = 'error'; }
+		if( empty( $array[ 'message' ] ) )	{ $array[ 'message' ] = esc_html__( 'An error occurred, please try again.', 'booking-activities' ); }
+		$notice = apply_filters( 'bookacti_display_admin_notice_' . $action, $array );
+		?>
+			<div class='notice is-dismissible bookacti-form-notice notice-<?php echo $notice[ 'type' ]; ?>' ><p><?php echo $notice[ 'message' ]; ?></p></div>
+		<?php
+	}
+	
+	
+	/**
 	 * Send a filtered array via json during an ajax process
 	 * @since 1.5.0
 	 * @version 1.5.3
@@ -42,7 +58,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$return_array = array( 
 			'status'	=> 'failed', 
 			'error'		=> 'invalid_nonce', 
-			'message'	=> esc_html__( 'Invalid nonce.', BOOKACTI_PLUGIN_NAME ) . ' ' . __( 'Please reload the page and try again.', BOOKACTI_PLUGIN_NAME )
+			'message'	=> esc_html__( 'Invalid nonce.', 'booking-activities' ) . ' ' . __( 'Please reload the page and try again.', 'booking-activities' )
 		);
 		bookacti_send_json( $return_array, $action );
 	}
@@ -58,7 +74,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$return_array = array( 
 			'status'	=> 'failed', 
 			'error'		=> 'not_allowed', 
-			'message'	=> esc_html__( 'You are not allowed to do that.', BOOKACTI_PLUGIN_NAME )
+			'message'	=> esc_html__( 'You are not allowed to do that.', 'booking-activities' )
 		);
 		bookacti_send_json( $return_array, $action );
 	}
@@ -66,12 +82,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Write logs to log files
-	 * 
+	 * @version 1.7.6
 	 * @param string $message
 	 * @param string $filename
 	 * @return int
 	 */
-	function bookacti_log( $message, $filename = 'debug' ) {
+	function bookacti_log( $message = '', $filename = 'debug' ) {
 
 		if( is_array( $message ) || is_object( $message ) ) {
 			$message = print_r( $message, true );
@@ -98,8 +114,288 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
 	
+	/**
+	 * Increase the max_execution_time and the memory_limit, and remove the maximum execution time limit
+	 * @since 1.7.0
+	 * @param int $time
+	 * @param string $memory
+	 */
+	function bookacti_increase_max_execution_time( $time = 600, $memory = '512M' ) {
+		ini_set( 'max_execution_time', $time );
+		ini_set( 'memory_limit', $memory );
+		set_time_limit( 0 );
+	}
 	
 	
+	/**
+	 * Create a zip
+	 * @since 1.7.0
+	 * @param array $files
+	 * @param string $destination
+	 * @param boolean $overwrite
+	 * @param boolean $remove_files
+	 * @return boolean
+	 */
+	function bookacti_create_zip( $files = array(), $destination = '', $overwrite = true, $remove_files = false ) {
+		// If the zip file already exists and overwrite is false, return false
+		if( file_exists( $destination ) ) { 
+			if( ! $overwrite ) { return false; }
+			unlink( $destination );
+		}
+
+		$valid_files = array();
+		// Validate files
+		if( is_array( $files ) ) {
+			foreach( $files as $file) {
+				if( file_exists( $file ) ) { $valid_files[] = $file; }
+			}
+		}
+
+		if( empty( $valid_files ) ) { return false; }
+
+		// Create the archive
+		$zip = new ZipArchive();
+		$opened = $zip->open( $destination, ZIPARCHIVE::CREATE );
+		if( $opened !== true ) { return false; }
+
+		// Add the files
+		foreach( $valid_files as $file ) { $zip->addFile( $file, basename( $file ) ); }
+		$zip->close();
+
+		// Check to make sure the zip file exists
+		$zip_success = file_exists( $destination );
+
+		// Remove the original files
+		if( $zip_success && $remove_files ) {
+			foreach( $valid_files as $file ) { unlink( $file ); }
+		}
+
+		return $zip_success;
+	}
+
+	
+	/**
+	 * Extract a zip file to specific directory
+	 * @since 1.7.0
+	 * @param string $zip_file
+	 * @param string $destination Must be an existing folder
+	 * @return array|false
+	 */
+	function bookacti_extract_zip( $zip_file, $destination = '' ) {
+		// Make sure that the extract directory exists
+		if( ! is_dir( $destination ) ) {
+			$uploads_dir = wp_upload_dir();
+			$destination = str_replace( '\\', '/', $uploads_dir[ 'basedir' ] );
+		}
+		$extract_dir = trailingslashit( $destination ) . basename( $zip_file, '.zip' );
+		
+		// Make sure that the extract directory is empty
+		$base_extract_dir = rtrim( $extract_dir, '/' );
+		while( is_dir( $extract_dir ) && count( scandir( $extract_dir ) ) > 2 ) {
+			$extract_dir = trailingslashit( $base_extract_dir . '-' . md5( microtime().rand() ) );
+		}
+		
+		// Check if the zip file can be opened
+		$zip = new ZipArchive;
+		if( $zip->open( $zip_file ) !== true ) { return false; }
+		
+		// Extract the files
+		$zip->extractTo( $extract_dir );
+		$zip->close();
+		
+		$archives_handle = opendir( $extract_dir );
+		if( ! $archives_handle ) { return false; }
+		
+		// Build an array of extracted file
+		$files = array();
+		while( false !== ( $filename = readdir( $archives_handle ) ) ) {
+			if( $filename == '.' || $filename == '..' ) { continue; }
+			$files[] = trailingslashit( $extract_dir ) . $filename;
+		}
+		
+		return $files;
+	}
+	
+	
+	/**
+	 * Get a substring between two specific strings
+	 * @since 1.7.10
+	 * @param string $string
+	 * @param string $start
+	 * @param string $end
+	 * @return string
+	 */
+	function bookacti_get_string_between( $string, $start, $end ) {
+		$string	= ' ' . $string;
+		$ini	= strpos( $string, $start );
+		
+		if( $ini == 0 ) { return ''; }
+		
+		$ini += strlen( $start );
+		$len = strpos( $string, $end, $ini ) - $ini;
+		
+		return substr( $string, $ini, $len );
+	}
+
+
+	/**
+	 * Recursively remove values in an associative array by keys
+	 * @since 1.7.10
+	 * @param array $array
+	 * @param array $recursive_keys
+	 * @return array
+	 */
+	function bookacti_recursive_unset( $array, $recursive_keys ) {
+		foreach( $recursive_keys as $key => $value ) {
+			if( is_array( $value ) && isset( $array[ $key ] ) && is_array( $array[ $key ] ) ) {
+				$array[ $key ] = bookacti_recursive_unset( $array[ $key ], $value );
+			}
+			else if( is_string( $value ) && isset( $array[ $value ] ) ) {
+				unset( $array[ $value ] );
+			}
+		}
+		return $array;
+	}
+
+	
+	/**
+	 * Encrypt a string
+	 * @since 1.7.15
+	 * @param string $string
+	 * @return string
+	 */
+	function bookacti_encrypt( $string ) {
+		$secret_key = get_option( 'bookacti_secret_key' );
+		$secret_iv = get_option( 'bookacti_secret_iv' );
+		
+		if( ! $secret_key ) { update_option( 'bookacti_secret_key', md5( microtime().rand() ) ); }
+		if( ! $secret_iv )	{ update_option( 'bookacti_secret_iv', md5( microtime().rand() ) ); }
+		
+		$output = $string;
+		$encrypt_method = 'AES-256-CBC';
+		$key = hash( 'sha256', $secret_key );
+		$iv = substr( hash( 'sha256', $secret_iv ), 0, 16 );
+		
+		if( function_exists( 'openssl_encrypt' ) && version_compare( phpversion(), '5.3.3', '>=' ) ) {
+			$output = base64_encode( openssl_encrypt( $string, $encrypt_method, $key, 0, $iv ) );
+		}
+		
+		if( ! $output ) { return $string; }
+		
+		return $output;
+	}
+	
+	
+	/**
+	 * Dencrypt a string
+	 * @since 1.7.15
+	 * @param string $string
+	 * @return string
+	 */
+	function bookacti_decrypt( $string ) {
+		$secret_key = get_option( 'bookacti_secret_key' );
+		$secret_iv = get_option( 'bookacti_secret_iv' );
+		
+		if( ! $secret_key || ! $secret_iv ) { return $string; }
+		
+		$output = $string;
+		$encrypt_method = 'AES-256-CBC';
+		$key = hash( 'sha256', $secret_key );
+		$iv = substr( hash( 'sha256', $secret_iv ), 0, 16 );
+		
+		if( function_exists( 'openssl_decrypt' ) && version_compare( phpversion(), '5.3.3', '>=' ) ) {
+			$output = openssl_decrypt( base64_decode( $string ), $encrypt_method, $key, 0, $iv );
+		}
+		
+		if( ! $output ) { return $string; }
+		
+		return $output;
+	}
+
+
+
+
+// ADD-ONS
+
+	/**
+	 * Get the active Booking Activities add-ons
+	 * @since 1.7.14
+	 */
+	function bookacti_get_active_add_ons() {
+		$add_ons_data = bookacti_get_add_ons_data();
+		
+		$active_add_ons = array();
+		foreach( $add_ons_data as $prefix => $add_on_data ) {
+			$add_on_path = $add_on_data[ 'plugin_name' ] . '/' . $add_on_data[ 'plugin_name' ] . '.php';
+			if( bookacti_is_plugin_active( $add_on_path ) ) {
+				$active_add_ons[ $prefix ] = $add_on_data;
+			}
+		}
+		
+		return $active_add_ons;
+	}
+	
+	
+	/**
+	 * Get add-on data by prefix
+	 * @since 1.7.14
+	 * @param string $prefix
+	 * @return string|array
+	 */
+	function bookacti_get_add_ons_data( $prefix = '' ) {
+		$addons_data = array( 
+			'badp'	=> array( 
+				'title'			=> 'Display Pack', 
+				'slug'			=> 'display-pack', 
+				'plugin_name'	=> 'ba-display-pack', 
+				'download_id'	=> 482
+			),
+			'banp'	=> array( 
+				'title'			=> 'Notification Pack', 
+				'slug'			=> 'notification-pack', 
+				'plugin_name'	=> 'ba-notification-pack', 
+				'download_id'	=> 1393
+			),
+			'bapap' => array( 
+				'title'			=> 'Prices and Credits', 
+				'slug'			=> 'prices-and-credits', 
+				'plugin_name'	=> 'ba-prices-and-credits', 
+				'download_id'	=> 438
+			),
+			'baaf' => array( 
+				'title'			=> 'Advanced Forms', 
+				'slug'			=> 'advanced-forms', 
+				'plugin_name'	=> 'ba-advanced-forms', 
+				'download_id'	=> 2705
+			),
+			'baofc'	=> array( 
+				'title'			=> 'Order for Customers', 
+				'slug'			=> 'order-for-customers', 
+				'plugin_name'	=> 'ba-order-for-customers', 
+				'download_id'	=> 436
+			),
+			'bapos' => array( 
+				'title'			=> 'Points of Sale', 
+				'slug'			=> 'points-of-sale', 
+				'plugin_name'	=> 'ba-points-of-sale', 
+				'download_id'	=> 416
+			),
+			'batest' => array( 
+				'title'			=> 'Test add-on', 
+				'slug'			=> 'test', 
+				'plugin_name'	=> 'ba-test', 
+				'download_id'	=> 3011
+			)
+		);
+
+		if( ! $prefix ) { return $addons_data; }
+
+		return isset( $addons_data[ $prefix ] ) ? $addons_data[ $prefix ] : '';
+	}
+
+
+
+
 // LOCALE
 
 	/**
@@ -156,8 +452,20 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		return $translation_plugin;
 	}
-
-
+	
+	
+	/**
+	 * Apply bookacti_translate_text filters to a text
+	 * @since 1.7.0
+	 * @param string $text
+	 * @param string $lang
+	 * @return string
+	 */
+	function bookacti_translate_text( $text, $lang = '' ) {
+		return apply_filters( 'bookacti_translate_text', $text, $lang );
+	}
+	
+	
 	// Translate text with QTranslate
 	$is_qtranslate	= bookacti_is_plugin_active( 'qtranslate-x/qtranslate.php' );
 	if( $is_qtranslate ) {
@@ -258,11 +566,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Switch Booking Activities locale
-	 * 
 	 * @since 1.2.0
 	 */
 	function bookacti_switch_locale( $locale ) {
-		if ( function_exists( 'switch_to_locale' ) ) {
+		if( function_exists( 'switch_to_locale' ) ) {
 			switch_to_locale( $locale );
 			
 			// Filter on plugin_locale so load_plugin_textdomain loads the correct locale.
@@ -277,12 +584,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Switch Booking Activities locale back to the original
-	 * 
 	 * @since 1.2.0
-	 * @param string $locale
 	 */
 	function bookacti_restore_locale() {
-		if ( function_exists( 'restore_previous_locale' ) ) {
+		if( function_exists( 'restore_previous_locale' ) ) {
 			restore_previous_locale();
 
 			// Filter on plugin_locale so load_plugin_textdomain loads the correct locale.
@@ -352,6 +657,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Display fields
 	 * @since 1.5.0
+	 * @version 1.7.4
 	 * @param array $args
 	 */
 	function bookacti_display_fields( $fields, $args = array() ) {
@@ -382,7 +688,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// Display field title
 			if( ! empty( $field[ 'title' ] ) ) { 
 			?>
-				<label for='<?php echo $field[ 'id' ]; ?>' class='<?php if( $field[ 'type' ] === 'checkboxes' ) { echo 'bookacti-fullwidth-label'; } ?>' >
+				<label for='<?php echo esc_attr( sanitize_title_with_dashes( $field[ 'id' ] ) ); ?>' class='<?php if( $field[ 'type' ] === 'checkboxes' ) { echo 'bookacti-fullwidth-label'; } ?>' >
 				<?php 
 					echo $field[ 'title' ];
 					if( $field[ 'type' ] === 'checkboxes' ) { bookacti_help_tip( $field[ 'tip' ] ); unset( $field[ 'tip' ] ); }
@@ -400,9 +706,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Display various fields
-	 * 
 	 * @since 1.2.0
-	 * @version 1.5.8
+	 * @version 1.7.10
 	 * @param array $args ['type', 'name', 'label', 'id', 'class', 'placeholder', 'options', 'attr', 'value', 'tip', 'required']
 	 */
 	function bookacti_display_field( $args ) {
@@ -475,9 +780,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					type='hidden' 
 					value='none' />
 			<?php
+			$count = count( $args[ 'options' ] );
+			$i = 1;
 			foreach( $args[ 'options' ] as $option ) {
 			?>
-				<div class='bookacti_checkbox'>
+				<div class='bookacti_checkbox <?php if( $i === $count ) { echo 'bookacti_checkbox_last'; } ?>'>
 					<input	name='<?php echo esc_attr( $args[ 'name' ] ) . '[]'; ?>' 
 							id='<?php echo esc_attr( $args[ 'id' ] ) . '_' . esc_attr( $option[ 'id' ] ); ?>' 
 							class='bookacti-input <?php echo esc_attr( $args[ 'class' ] ); ?>' 
@@ -500,14 +807,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				?>
 				</div>
 			<?php
+				++$i;
 			}
 		}
 
 		// RADIO
 		else if( $args[ 'type' ] === 'radio' ) {
+			$count = count( $args[ 'options' ] );
+			$i = 1;
 			foreach( $args[ 'options' ] as $option ) {
 			?>
-				<div class='bookacti_radio'>
+				<div class='bookacti_radio <?php if( $i === $count ) { echo 'bookacti_radio_last'; } ?>'>
 					<input	name='<?php echo esc_attr( $args[ 'name' ] ); ?>' 
 							id='<?php echo esc_attr( $args[ 'id' ] ) . '_' . esc_attr( $option[ 'id' ] ); ?>' 
 							class='bookacti-input <?php echo esc_attr( $args[ 'class' ] ); ?>' 
@@ -531,6 +841,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				?>
 				</div>
 			<?php
+				++$i;
 			}
 		}
 
@@ -546,7 +857,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			>
 			<?php foreach( $args[ 'options' ] as $option_id => $option_value ) { ?>
 				<option value='<?php echo esc_attr( $option_id ); ?>'
-						id='<?php echo esc_attr( $args[ 'id' ] ) . '_' . esc_attr( $option_id ); ?>'
+						id='<?php echo esc_attr( $args[ 'id' ] ) . '_' . esc_attr( $option_id ); ?>' 
+						<?php if( $args[ 'multiple' ] ) { ?> 
+						title='<?php echo esc_html( $option_value ); ?>' 
+						<?php } ?>
 						<?php if( ! empty( $args[ 'attr' ][ $option_id ] ) ) { echo $args[ 'attr' ][ $option_id ]; } ?>
 						<?php	if( $args[ 'multiple' ] ) { selected( true, in_array( $option_id, $args[ 'value' ], true ) ); }
 								else { selected( $args[ 'value' ], $option_id ); }?>
@@ -558,7 +872,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		<?php 
 			if( $args[ 'multiple' ] === 'maybe' && count( $args[ 'options' ] ) > 1 ) { ?>
 				<span class='bookacti-multiple-select-container' >
-					<label for='bookacti-multiple-select-<?php echo esc_attr( $args[ 'id' ] ); ?>' ><span class='dashicons dashicons-plus' title='<?php esc_attr_e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?>'></span></label>
+					<label for='bookacti-multiple-select-<?php echo esc_attr( $args[ 'id' ] ); ?>' ><span class='dashicons dashicons-plus' title='<?php esc_attr_e( 'Multiple selection', 'booking-activities' ); ?>'></span></label>
 					<input type='checkbox' 
 						   class='bookacti-multiple-select' 
 						   id='bookacti-multiple-select-<?php echo esc_attr( $args[ 'id' ] ); ?>' 
@@ -569,7 +883,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				// Add select multiple values instructions
 				if( $args[ 'tip' ] ) {
 					/* translators: %s is the "+" icon to click on. */
-					$args[ 'tip' ] .= '<br/>' . sprintf( esc_html__( 'To select multiple values, click on %s and use CTRL+Click to pick or unpick a value.', BOOKACTI_PLUGIN_NAME ), '<span class="dashicons dashicons-plus"></span>' );
+					$args[ 'tip' ] .= '<br/>' . sprintf( esc_html__( 'To select multiple values, click on %s and use CTRL+Click to pick or unpick a value.', 'booking-activities' ), '<span class="dashicons dashicons-plus"></span>' );
 				}
 			} 
 			if( $args[ 'label' ] ) { ?>
@@ -709,15 +1023,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Display help toolbox
-	 * 
-	 * @version 1.5.0
+	 * @version 1.7.12
 	 * @param string $tip
 	 */
 	function bookacti_help_tip( $tip, $echo = true ){
-		$tip = "<span class='dashicons dashicons-editor-help bookacti-tip' data-tip='" . esc_attr( $tip ) . "'></span>";
-		
+		$tip = "<span class='bookacti-tip-icon bookacti-tip' data-tip='" . esc_attr( $tip ) . "'></span>";
 		if( $echo ) { echo $tip; }
-		
 		return $tip;
 	}
 
@@ -762,74 +1073,89 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Create a user selectbox
 	 * @since 1.3.0
-	 * @version 1.6.0
-	 * @param array $args
+	 * @version 1.7.19
+	 * @param array $raw_args
 	 * @return string|void
 	 */
-	function bookacti_display_user_selectbox( $args ) {
-		
+	function bookacti_display_user_selectbox( $raw_args ) {
 		$defaults = array(
-			'show_option_all' => '', 'show_option_none' => '', 'option_none_value' => -1,
-			'show_option_current' => '', 'option_current_value' => 'current',
-			'option_label' => array( 'display_name' ), 'echo' => 1,
+			'allow_tags' => 0, 'allow_clear' => 1, 'allow_current' => 0,
+			'option_label' => array( 'display_name' ), 'ajax' => 1, 'echo' => 1,
 			'selected' => 0, 'name' => 'user_id', 'class' => '', 'id' => '',
 			'include' => array(), 'exclude' => array(),
 			'role' => array(), 'role__in' => array(), 'role__not_in' => array(),
 			'orderby' => 'display_name', 'order' => 'ASC'
 		);
 		
-		$args	= apply_filters( 'bookacti_user_selectbox_args', wp_parse_args( $args, $defaults ), $args );
-		$users	= get_users( $args );
+		$args = apply_filters( 'bookacti_user_selectbox_args', wp_parse_args( $raw_args, $defaults ), $raw_args );
+		
+		$users = ! $args[ 'ajax' ] ? bookacti_get_users_data( $args ) : array();
+		$args[ 'class' ] = $args[ 'ajax' ] ? 'bookacti-select2-ajax ' . trim( $args[ 'class' ] ) : 'bookacti-select2-no-ajax ' . trim( $args[ 'class' ] );
+		
+		if( $args[ 'ajax' ] && $args[ 'selected' ] ) {
+			$user = get_user_by( 'id', $args[ 'selected' ] );
+			if( $user ) { $users[] = $user; }
+		}
 		
 		ob_start();
 		?>
-		
-		<select <?php if( $args[ 'id' ] ) { echo 'id="' . $args[ 'id' ] . '"'; } ?> name='<?php echo $args[ 'name' ]; ?>' class='bookacti-user-selectbox <?php echo $args[ 'class' ]; ?>' >
-			<option value='' ><?php echo esc_html__( 'Search for a customer', BOOKACTI_PLUGIN_NAME ); ?></option>
+		<input type='hidden' name='<?php echo $args[ 'name' ]; ?>' value='' />
+		<select <?php if( $args[ 'id' ] ) { echo 'id="' . $args[ 'id' ] . '"'; } ?> 
+			name='<?php echo $args[ 'name' ]; ?>' 
+			class='bookacti-user-selectbox <?php echo $args[ 'class' ]; ?>'
+			data-tags='<?php echo ! empty( $args[ 'allow_tags' ] ) ? 1 : 0; ?>'
+			data-allow-clear='<?php echo ! empty( $args[ 'allow_clear' ] ) ? 1 : 0; ?>'
+			data-placeholder='<?php esc_html_e( 'Search for a customer', 'booking-activities' ); ?>'
+			data-type='users' >
+			<option><!-- Used for the placeholder --></option>
 			<?php
-				if( $args[ 'show_option_all' ] ) {
-					$_selected = selected( 0, $args[ 'selected' ], false );
-					?><option value='0' <?php echo $_selected ?> ><?php echo $args[ 'show_option_all' ]; ?></option><?php
+				if( $args[ 'allow_current' ] ) {
+					$_selected = selected( 'current', $args[ 'selected' ], false );
+					?><option value='current' <?php echo $_selected ?> ><?php esc_html_e( 'Current user', 'booking-activities' ); ?></option><?php
 				}
 
-				if( $args[ 'show_option_none' ] ) {
-					$_selected = selected( $args[ 'option_none_value' ], $args[ 'selected' ], false );
-					?><option value='<?php echo esc_attr( $args[ 'option_none_value' ] ); ?>' <?php echo $_selected ?> ><?php echo $args[ 'show_option_none' ]; ?></option><?php
-				}
-
-				if( $args[ 'show_option_current' ] ) {
-					$_selected = selected( $args[ 'option_current_value' ], $args[ 'selected' ], false );
-					?><option value='<?php echo esc_attr( $args[ 'option_current_value' ] ); ?>' <?php echo $_selected ?> ><?php echo $args[ 'show_option_current' ]; ?></option><?php
-				}
-			
 				do_action( 'bookacti_add_user_selectbox_options', $args, $users );
+				
+				$is_selected = false;
+				if( $users ) {
+					foreach( $users as $user ) {
+						$_selected = selected( $user->ID, $args[ 'selected' ], false );
+						if( $_selected ) { $is_selected = true; }
+						
+						// Build the option label based on the array
+						$label = '';
+						foreach( $args[ 'option_label' ] as $show ) {
+							// If the key contain "||" display the first not empty value
+							if( strpos( $show, '||' ) !== false ) {
+								$keys = explode( '||', $show );
+								$show = $keys[ 0 ];
+								foreach( $keys as $key ) {
+									if( ! empty( $user->{ $key } ) ) { $show = $key; break; }
+								}
+							}
 
-				foreach( $users as $user ){
-					$_selected = selected( $user->ID, $args[ 'selected' ], false );
-					
-					// Build the option label based on the array
-					$label = '';
-					foreach( $args[ 'option_label' ] as $show ) {
-						if( isset( $user->{ $show } ) ) {
-							$label .= $user->{ $show };
-						} else {
-							$label .= $show;
+							// Display the value if the key exists, else display the key as is, as a separator
+							if( isset( $user->{ $show } ) ) {
+								$label .= $user->{ $show };
+							} else {
+								$label .= $show;
+							}
 						}
+					?>
+						<option value='<?php echo $user->ID; ?>' <?php echo $_selected ?> ><?php echo esc_html( $label ); ?></option>
+					<?php
 					}
-			?>
-					<option value='<?php echo $user->ID; ?>' <?php echo $_selected ?> ><?php echo esc_html( $label ); ?></option>
-			<?php
+				}
+				
+				if( $args[ 'allow_tags' ] && $args[ 'selected' ] !== '' && ! $is_selected ) {
+					?><option value='<?php echo esc_attr( $args[ 'selected' ] ); ?>' selected="selected"><?php echo esc_html( $args[ 'selected' ] ); ?></option><?php
 				}
 			?>
 		</select>
-
 		<?php
 		$output = ob_get_clean();
 		
-		// Return the output...
 		if( ! $args[ 'echo' ] ) { return $output; }
-		
-		// ...or echo
 		echo $output;
 	}
 
@@ -887,8 +1213,55 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
 	
-	
-	
+	/**
+	 * Display a table from a properly formatted array
+	 * @since 1.7.0
+	 * @param array $array
+	 * @return string
+	 */
+	function bookacti_display_table_from_array( $array ) {
+		if( empty( $array[ 'head' ] ) || empty( $array[ 'body' ] ) ) { return ''; }
+		if( ! is_array( $array[ 'head' ] ) || ! is_array( $array[ 'body' ] ) ) { return ''; }
+		
+		$column_ids = array_keys( $array[ 'head' ] );
+		?>
+		<table class='bookacti-options-table'>
+			<thead>
+				<tr>
+				<?php
+				foreach( $array[ 'head' ] as $column_id => $column_label ) {
+				?>
+					<th class='bookacti-column-<?php echo $column_id; ?>'><?php echo is_string( $column_label ) || is_numeric( $column_label ) ? $column_label : $column_id; ?></th>
+				<?php
+				}
+				?>
+				</tr>
+			</thead>
+			<tbody>
+			<?php
+			foreach( $array[ 'body' ] as $row ) {
+			?>
+				<tr>
+					<?php
+					foreach( $column_ids as $column_id ) {
+						$column_content = isset( $row[ $column_id ] ) && ( is_string( $row[ $column_id ] ) || is_numeric( $row[ $column_id ] ) ) ? $row[ $column_id ] : '';
+					?>
+						<td class='bookacti-column-<?php echo $column_id; ?>'><?php echo $column_content; ?></td>
+					<?php
+					}
+				?>
+				</tr>
+			<?php
+			}
+			?>
+			</tbody>
+		</table>
+		<?php
+	}
+
+
+
+
 // FORMATING AND SANITIZING
 	
 	/**
@@ -954,13 +1327,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Sanitize templates ids or activities ids to array
-	 * 
+	 * @version 1.7.17
 	 * @param array|int $ids
 	 * @return array 
 	 */
 	function bookacti_ids_to_array( $ids ) {
 		if( is_array( $ids ) ){
-			return $ids;
+			return array_filter( array_unique( array_map( 'intval', $ids ) ) );
 		} else if( ! empty( $ids ) ){
 			if( is_numeric( $ids ) ) {
 				return array( intval( $ids ) );
@@ -973,10 +1346,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Convert an array to string recursively
 	 * @since 1.6.0
+	 * @version 1.7.10
 	 * @param array $array
-	 * @return array
+	 * @param boolean $display_keys
+	 * @return string
 	 */
-	function bookacti_format_array_for_export( $array ) {
+	function bookacti_format_array_for_export( $array, $display_keys = false ) {
 		if( ! is_array( $array ) ) { return $array; }
 		if( empty( $array ) ) { return ''; }
 		
@@ -985,32 +1360,37 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		foreach( $array as $key => $value ) {
 			if( $i !== 0 ) { $string .= ';'; }
 			$value = bookacti_maybe_decode_json( maybe_unserialize( $value ) );
-			if( is_array( $value ) ) { $string_value = bookacti_format_array_for_export( $value ); }
-			else { $string_value = str_replace( array( '[', ']', ';' ), '', $value ); }
+			if( is_array( $value ) ) { $string_value = bookacti_format_array_for_export( $value, $display_keys ); }
+			else { 
+				$string_value = str_replace( array( '[', ']', ';' ), '', $value );
+			}
+			if( $display_keys ) { $string .= $key . ': '; }
 			$string .= $string_value;
 			++$i;
 		}
 		$string .= ']';
-		return $string;
+		
+		return apply_filters( 'bookacti_format_array_for_export', $string, $array, $display_keys );
 	}
 
 
 	/**
 	 * Format datetime to be displayed in a human comprehensible way
-	 * 
-	 * @version 1.5.7
-	 * @param string $datetime Date format "YYYY-MM-DD HH:mm:ss" is expected
+	 * @version 1.7.13
+	 * @param string $datetime Date format "Y-m-d H:i:s" is expected
 	 * @param string $format 
 	 * @return string
 	 */
 	function bookacti_format_datetime( $datetime, $format = '' ) {
-		if( preg_match( '/\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d/', $datetime ) 
-		||  preg_match( '/\d{4}-[01]\d-[0-3]\d [0-2]\d:[0-5]\d:[0-5]\d/', $datetime ) ) {
-			if( ! $format ) {
-				$format = bookacti_get_message( 'date_format_long' );
-			}
-			$datetime = date_i18n( $format, strtotime( $datetime ) );
-			$datetime = ! bookacti_is_utf8( $datetime ) ? utf8_encode( $datetime ) : $datetime;
+		$datetime = bookacti_sanitize_datetime( $datetime );
+		if( $datetime ) {
+			if( ! $format ) { $format = bookacti_get_message( 'date_format_long' ); }
+			
+			// Force timezone to UTC to avoid offsets because datetimes should be displayed regarless of timezones
+			$datetime = date_i18n( $format, strtotime( $datetime . ' UTC' ) );
+			
+			// Encode to UTF8 to avoid any bad display of special chars
+			if( ! bookacti_is_utf8( $datetime ) ) { $datetime = utf8_encode( $datetime ); }
 		}
 		return $datetime;
 	}
@@ -1018,44 +1398,60 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Check if a string is in a correct datetime format
-	 * 
-	 * @param string $datetime Date format "YYYY-MM-DD HH:mm:ss" is expected
+	 * @version 1.7.13
+	 * @param string $datetime Date format "Y-m-d H:i:s" is expected
 	 * @return string|false
 	 */
 	function bookacti_sanitize_datetime( $datetime ) {
 		if( preg_match( '/\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d/', $datetime ) 
 		||  preg_match( '/\d{4}-[01]\d-[0-3]\d [0-2]\d:[0-5]\d:[0-5]\d/', $datetime ) ) {
-			return $datetime;
+			$datetime_object = new DateTime( $datetime );
+			
+			// Do not allow to set a date after 2037 because of the year 2038 problem
+			$datetime_2038 = new DateTime( '2038-01-01' );
+			if( $datetime_object > $datetime_2038 ) {
+				return '2037-12-31 ' . $datetime_object->format( 'H:i:s' );
+			}
+			
+			return $datetime_object->format( 'Y-m-d H:i:s' );
 		}
-		return false;
+		return '';
 	}
 
 
 	/**
 	 * Check if a string is in a correct date format
-	 * 
-	 * @param string $date Date format YYYY-MM-DD is expected
-	 * @return string|false 
+	 * @version 1.7.13
+	 * @param string $date Date format Y-m-d is expected
+	 * @return string 
 	 */
 	function bookacti_sanitize_date( $date ) {
 		if( preg_match( '/\d{4}-[01]\d-[0-3]\d/', $date ) ) {
-			return $date;
+			$datetime_object = new DateTime( $date );
+			
+			// Do not allow to set a date after 2037 because of the year 2038 problem
+			$datetime_2038 = new DateTime( '2038-01-01' );
+			if( $datetime_object > $datetime_2038 ) {
+				return '2037-12-31';
+			}
+			
+			return $datetime_object->format( 'Y-m-d' );
 		}
-		return false;
+		return '';
 	}
 
 
 	/**
 	 * Check if a string is in a correct duration format
-	 * 
+	 * @version 1.7.17
 	 * @param string $duration Duration format "DDD.HH:mm:ss" is expected
-	 * @return string|false
+	 * @return string
 	 */
 	function bookacti_sanitize_duration( $duration ) {
 		if( preg_match( '/\d{3}\.[0-2]\d:[0-5]\d:[0-5]\d/', $duration ) ) {
 			return $duration;
 		}
-		return false;
+		return '';
 	}
 	
 	
@@ -1079,9 +1475,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Sanitize array of dates
-	 * 
 	 * @since 1.2.0 (replace bookacti_sanitize_exceptions)
-	 * @param array|string $exceptions Date array expected (format "YYYY-MM-DD")
+	 * @version 1.7.13
+	 * @param array|string $exceptions Date array expected (format "Y-m-d")
 	 * @return array
 	 */
 	function bookacti_sanitize_date_array( $exceptions ) {
@@ -1089,13 +1485,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			if( is_array( $exceptions ) ) {
 				// Remove entries that do not correspond to a date
 				foreach( $exceptions as $i => $exception ) {
-					if( ! preg_match( '/\d{4}-[01]\d-[0-3]\d/', $exception ) ) {
-						unset( $exceptions[ $i ] );
-					}
+					$exceptions[ $i ] = bookacti_sanitize_date( $exception );
+					if( ! $exceptions[ $i ] ) { unset( $exceptions[ $i ] ); }
 				}
 				return $exceptions;
-			} else if( preg_match( '/\d{4}-[01]\d-[0-3]\d/', $exceptions ) ) {
-				return array( $exceptions );
+			} else {
+				$exceptions = bookacti_sanitize_date( $exceptions );
+				if( $exceptions ) {
+					return array( $exceptions );
+				}
 			}
 		}
 		return array();
@@ -1133,6 +1531,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Sanitize the values of an array
 	 * @since 1.5.0
+	 * @version 1.7.10
 	 * @param array $default_data
 	 * @param array $raw_data
 	 * @param array $keys_by_type
@@ -1141,7 +1540,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 */
 	function bookacti_sanitize_values( $default_data, $raw_data, $keys_by_type, $sanitized_data = array() ) {
 		// Sanitize the keys-by-type array
-		$allowed_types = array( 'int', 'bool', 'str', 'str_id', 'array', 'datetime' );
+		$allowed_types = array( 'int', 'numeric', 'bool', 'str', 'str_id', 'str_html', 'array', 'datetime' );
 		foreach( $allowed_types as $allowed_type ) {
 			if( ! isset( $keys_by_type[ $allowed_type ] ) ) { $keys_by_type[ $allowed_type ] = array(); }
 		}
@@ -1170,6 +1569,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$sanitized_data[ $key ] = is_numeric( $raw_data[ $key ] ) ? intval( $raw_data[ $key ] ) : $default_value;
 			}
 
+			// Sanitize numeric
+			if( in_array( $key, $keys_by_type[ 'numeric' ], true ) ) { 
+				$sanitized_data[ $key ] = is_numeric( $raw_data[ $key ] ) ? $raw_data[ $key ] : $default_value;
+			}
+
 			// Sanitize string identifiers
 			else if( in_array( $key, $keys_by_type[ 'str_id' ], true ) ) { 
 				$sanitized_data[ $key ] = is_string( $raw_data[ $key ] ) ? sanitize_title_with_dashes( stripslashes( $raw_data[ $key ] ) ) : $default_value;
@@ -1178,6 +1582,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// Sanitize text
 			else if( in_array( $key, $keys_by_type[ 'str' ], true ) ) { 
 				$sanitized_data[ $key ] = is_string( $raw_data[ $key ] ) ? sanitize_text_field( stripslashes( $raw_data[ $key ] ) ) : $default_value;
+			}
+
+			// Sanitize text with html
+			else if( in_array( $key, $keys_by_type[ 'str_html' ], true ) ) { 
+				$sanitized_data[ $key ] = is_string( $raw_data[ $key ] ) ? wp_kses_post( stripslashes( $raw_data[ $key ] ) ) : $default_value;
 			}
 
 			// Sanitize array
@@ -1246,6 +1655,39 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // USERS
 	
 	/**
+	 * Get users metadata
+	 * @version 1.7.19
+	 * @param array $args
+	 * @return array
+	 */
+	function bookacti_get_users_data( $args = array() ) {
+		$defaults = array(
+			'blog_id' => $GLOBALS['blog_id'],
+			'include' => array(), 'exclude' => array(),
+			'role' => '', 'role__in' => array(), 'role__not_in' => array(), 'who' => '',
+			'meta_key' => '', 'meta_value' => '', 'meta_compare' => '', 'meta_query' => array(),
+			'date_query' => array(),
+			'orderby' => 'login', 'order' => 'ASC', 'offset' => '',
+			'number' => '', 'paged' => '', 'count_total' => false,
+			'search' => '', 'search_columns' => array(), 'fields' => 'all'
+		 ); 
+		
+		$args = apply_filters( 'bookacti_users_data_args', wp_parse_args( $args, $defaults ), $args );
+		
+		$users = get_users( $args );
+		if( ! $users ) { return $users; }
+
+		// Index the array by user ID
+		$sorted_users = array();
+		foreach( $users as $user ) {
+			$sorted_users[ $user->ID ] = $user;
+		}
+
+		return $sorted_users;
+	}
+	
+	
+	/**
 	 * Programmatically logs a user in
 	 * @since 1.5.0
 	 * @param string $username
@@ -1283,3 +1725,43 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	function bookacti_allow_to_log_user_in_programmatically( $user, $username, $password ) {
 		return get_user_by( 'login', $username );
 	}
+
+
+
+
+// FILES AND FOLDERS
+
+/**
+ * Delete a directory and all its files
+ * @since 1.7.0
+ * @param string $dir_path Initial directory Path
+ * @param boolean $delete_init_dir TRUE = delete content and self. FALSE = delete content only.
+ * @return boolean TRUE if everything is deleted, FALSE if a single file or directory hasn't been deleted
+ */
+function bookacti_delete_files( $dir_path, $delete_init_dir = false ) {
+	if( ! is_dir( $dir_path ) ) { return false; }
+	
+	$iter = new RecursiveIteratorIterator(
+		new RecursiveDirectoryIterator( $dir_path, RecursiveDirectoryIterator::SKIP_DOTS ),
+		RecursiveIteratorIterator::CHILD_FIRST,
+		RecursiveIteratorIterator::CATCH_GET_CHILD // Ignore "Permission denied"
+	);
+
+	$files = array();
+	foreach ( $iter as $path => $dir ) {
+		$files[] = $path;
+	}
+	if( $delete_init_dir ) { $files[] = $dir_path; }
+	
+	$all_deleted = true;
+	foreach( $files as $file ) {
+		if( is_dir( $file ) ){
+			$deleted = rmdir( $file );
+		} elseif( is_file( $file ) ) {
+			$deleted  = unlink( $file );
+		}
+		if( ! $deleted ) { $all_deleted = false; }
+	}
+	
+	return $all_deleted;
+}

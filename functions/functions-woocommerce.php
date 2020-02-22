@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Insert or update a booking in cart
 	 * @since 1.1.0 (replace bookacti_insert_booking_in_cart)
-	 * @version 1.5.7
+	 * @version 1.7.10
 	 * @param int $product_id
 	 * @param int $variation_id
 	 * @param int|string $user_id
@@ -19,11 +19,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return array
 	 */
 	function bookacti_add_booking_to_cart( $product_id, $variation_id, $user_id, $event_id, $event_start, $event_end, $quantity, $form_id = NULL ) {
-
 		$return_array = array( 'status' => 'failed' );
 
 		// Check if the booking already exists 
-		$booking_ids = bookacti_booking_exists( $user_id, $event_id, $event_start, $event_end, 'in_cart' );
+		$booking_ids = bookacti_get_in_cart_bookings_ids( $user_id, $event_id, $event_start, $event_end );
 		
 		// If booking already exist in cart, just update its quantity and expiration date
 		$booking_id = 0;
@@ -31,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// Find the booking id
 			global $woocommerce;
 			$cart_contents = $woocommerce->cart->get_cart();
-			foreach( $cart_contents as $cart_item_id => $cart_item ) {
+			foreach( $cart_contents as $cart_item_key => $cart_item ) {
 				// Same product
 				if( $product_id !== $cart_item[ 'product_id' ] ) { continue; }
 				// Same variation
@@ -43,6 +42,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				if( ! apply_filters( 'bookacti_merge_cart_item', true, $cart_item, $product_id, $variation_id, $quantity ) ) { continue; }
 				
 				$booking_id = $cart_item[ '_bookacti_options' ][ 'bookacti_booking_id' ];
+				$return_array[ 'merged_cart_item_key' ] = $cart_item_key;
 				break;
 			}
 		}
@@ -79,7 +79,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$return_array[ 'action' ] = 'inserted';
 				$return_array[ 'id' ] = $booking_id;
 			} else {
-				$return_array[ 'message' ]= __( 'Error occurs when trying to temporarily book your event. Please try later.', BOOKACTI_PLUGIN_NAME );
+				$return_array[ 'message' ]= __( 'Error occurs when trying to temporarily book your event. Please try later.', 'booking-activities' );
 			}
 		}
 		
@@ -89,9 +89,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Insert or update a booking group in cart
-	 * 
 	 * @since 1.1.0
-	 * @version 1.5.7
+	 * @version 1.7.10
 	 * @param int $product_id
 	 * @param int $variation_id
 	 * @param int|string $user_id
@@ -101,11 +100,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return array
 	 */
 	function bookacti_add_booking_group_to_cart( $product_id, $variation_id, $user_id, $event_group_id, $quantity, $form_id = NULL ) {
-
 		$return_array = array( 'status' => 'failed' );
 
 		// Check if the booking already exists 
-		$booking_group_ids = bookacti_booking_group_exists( $user_id, $event_group_id, 'in_cart' );
+		$booking_group_ids = bookacti_get_in_cart_booking_groups_ids( $user_id, $event_group_id );
 
 		// If booking group already exist in cart, just update its bookings quantity and expiration date
 		$booking_group_id = 0;
@@ -113,7 +111,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// Find the booking id
 			global $woocommerce;
 			$cart_contents = $woocommerce->cart->get_cart();
-			foreach( $cart_contents as $cart_item ) {
+			foreach( $cart_contents as $cart_item_key => $cart_item ) {
 				// Same product
 				if( $product_id !== $cart_item[ 'product_id' ] ) { continue; }
 				// Same variation
@@ -125,6 +123,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				if( ! apply_filters( 'bookacti_merge_cart_item', true, $cart_item, $product_id, $variation_id, $quantity ) ) { continue; }
 				
 				$booking_group_id = $cart_item[ '_bookacti_options' ][ 'bookacti_booking_group_id' ];
+				$return_array[ 'merged_cart_item_key' ] = $cart_item_key;
 				break;
 			}
 		}
@@ -154,7 +153,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$return_array['action'] = 'inserted';
 				$return_array['id']		= $booking_group_id;
 			} else if( isset( $group_updated[ 'message' ] ) ) {
-				$return_array['message'] = __( 'Error occurs when trying to temporarily book the group of events. Please try later.', BOOKACTI_PLUGIN_NAME );
+				$return_array['message'] = __( 'Error occurs when trying to temporarily book the group of events. Please try later.', 'booking-activities' );
 			}
 		}
 
@@ -163,8 +162,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 	/**
-	 * Update quantity, control the results ans display feedback accordingly
-	 * @version 1.5.7
+	 * Update quantity, control the results and display feedback accordingly
+	 * @version 1.7.8
 	 * @global woocommerce $woocommerce
 	 * @param int $booking_id
 	 * @param int $new_quantity
@@ -278,48 +277,40 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			} else if( $response[ 'status' ] === 'failed' ) {
 				$message = '';
 				if( $response[ 'error' ] === 'qty_sup_to_avail' ) {
-					$message = /* translators: %1$s is a variable number of bookings. This sentence is followed by two others : 'but only %1$s is available on this time slot.' and 'Please choose another event or decrease the quantity.' */
-								sprintf( _n( 'You want to add %1$s booking to your cart', 'You want to add %1$s bookings to your cart', $new_quantity, BOOKACTI_PLUGIN_NAME ), $new_quantity )
-								/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to add %1$s booking to your cart' and followed by 'Please choose another event or decrease the quantity.' */
-						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], BOOKACTI_PLUGIN_NAME ), $response[ 'availability' ] )
-								/* translators: This sentence is preceded by two others : 'You want to add %1$s booking to your cart' and 'but only %1$s is available on this time slot.' */
-						. ' ' . __( 'Please choose another event or decrease the quantity.', BOOKACTI_PLUGIN_NAME );
+					$message =  sprintf( _n( 'You want to add %1$s booking to your cart', 'You want to add %1$s bookings to your cart', $new_quantity, 'booking-activities' ), $new_quantity )
+						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], 'booking-activities' ), $response[ 'availability' ] )
+						. ' ' . __( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 					
 				} else if( $response[ 'error' ] === 'qty_inf_to_min' ) {
-					 /* translators: %1$s is a variable number of bookings, %2$s is the event title. This sentence is followed by two others : 'but the minimum number of reservations required per user is %1$s.' and 'Please choose another event or increase the quantity.' */
-					$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, BOOKACTI_PLUGIN_NAME ), $new_quantity, $title );
+					$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, 'booking-activities' ), $new_quantity, $title );
 					if( $quantity_already_booked ) {
-						/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
-						$message .= ' ' . sprintf( _n( 'and you have already booked %1$s place, but the minimum number of reservations required per user is %2$s.', 'and you have already booked %1$s places, but the minimum number of reservations required per user is %2$s.', $quantity_already_booked, BOOKACTI_PLUGIN_NAME ), $quantity_already_booked, $min_quantity );
+						$message .= ' ' . sprintf( _n( 'and you have already booked %1$s place, but the minimum number of reservations required per user is %2$s.', 'and you have already booked %1$s places, but the minimum number of reservations required per user is %2$s.', $quantity_already_booked, 'booking-activities' ), $quantity_already_booked, $min_quantity );
 					} else {
-						/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
-						$message .= ' ' . sprintf( __( 'but the minimum number of reservations required per user is %1$s.', BOOKACTI_PLUGIN_NAME ), $min_quantity );
+						$message .= ' ' . sprintf( __( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
 					}
-					/* translators: %1$s is a variable quantity. This sentence is preceded by two others : 'You want to make %1$s booking of "%2$s"' and 'but the minimum number of reservations required per user is %1$s.' */
-					$message .=	$min_quantity - $current_quantity > 0  ? ' ' . sprintf( __( 'Please choose another event or increase the quantity to %1$s.', BOOKACTI_PLUGIN_NAME ), $min_quantity - $current_quantity ) : ' ' . __( 'Please choose another event', BOOKACTI_PLUGIN_NAME );
+					$message .=	$min_quantity - $current_quantity > 0  ? ' ' . sprintf( __( 'Please choose another event or increase the quantity to %1$s.', 'booking-activities' ), $min_quantity - $current_quantity ) : ' ' . __( 'Please choose another event', 'booking-activities' );
 				
 				} else if( $response[ 'error' ] === 'qty_sup_to_max' ) {
-					/* translators: %1$s is a variable number of bookings, %2$s is the event title. This sentence is followed by two others : 'but the maximum number of reservations allowed per user is %1$s.' and 'Please choose another event or decrease the quantity.' */
-					$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, BOOKACTI_PLUGIN_NAME ), $new_quantity, $title );
+					$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, 'booking-activities' ), $new_quantity, $title );
 					if( $quantity_already_booked ) {
-						/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
-						$message .= ' ' . sprintf( _n( 'but you have already booked %1$s place and the maximum number of reservations allowed per user is %2$s.', 'but you have already booked %1$s places and the maximum number of reservations allowed per user is %2$s.', $quantity_already_booked, BOOKACTI_PLUGIN_NAME ), $quantity_already_booked, $max_quantity );
+						$message .= ' ' . sprintf( _n( 'but you have already booked %1$s place and the maximum number of reservations allowed per user is %2$s.', 'but you have already booked %1$s places and the maximum number of reservations allowed per user is %2$s.', $quantity_already_booked, 'booking-activities' ), $quantity_already_booked, $max_quantity );
 					} else {
-						/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
-						$message .= ' ' . sprintf( __( 'but the maximum number of reservations allowed per user is %1$s.', BOOKACTI_PLUGIN_NAME ), $max_quantity );
+						$message .= ' ' . sprintf( __( 'but the maximum number of reservations allowed per user is %1$s.', 'booking-activities' ), $max_quantity );
 					}
-					/* translators: %1$s is a variable quantity. This sentence is preceded by two others : 'You want to make %1$s booking of "%2$s"' and 'but the maximum number of reservations allowed per user is %1$s.' */
-					$message .= $max_quantity - $current_quantity > 0 ? ' ' . sprintf( __( 'Please choose another event or decrease the quantity to %1$s.', BOOKACTI_PLUGIN_NAME ), $max_quantity - $current_quantity ) : ' ' . __( 'Please choose another event', BOOKACTI_PLUGIN_NAME );
+					if( empty( $_POST[ 'update_cart' ] ) ) {
+						$message .= $max_quantity - $current_quantity > 0 ? ' ' . sprintf( __( 'Please choose another event or decrease the quantity to %1$s.', 'booking-activities' ), $max_quantity - $current_quantity ) : ' ' . __( 'Please choose another event', 'booking-activities' );
+					}
+					
 				} else if( $response[ 'error' ] === 'users_sup_to_max' ) {
-					$message = __( 'This event has reached the maximum number of users allowed. Bookings from other users are no longer accepted. Please choose another event.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'This event has reached the maximum number of users allowed. Bookings from other users are no longer accepted. Please choose another event.', 'booking-activities' );
 
 				} else if( $response[ 'error' ] === 'no_availability' ) {
 					// If the event is no longer available, notify the user
-					$message = __( 'This event is no longer available. Please choose another event.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'This event is no longer available. Please choose another event.', 'booking-activities' );
 
 				} else if( $response[ 'error' ] === 'failed' ) {
 					// If an unknown error has occured during the database operation
-					$message = __( 'An error occurs while trying to change a product quantity. Please try again later.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'An error occurs while trying to change a product quantity. Please try again later.', 'booking-activities' );
 				}
 				
 				if( $message && ! wc_has_notice( $message, 'error' ) ) { wc_add_notice( $message, 'error' ); }
@@ -331,9 +322,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 	/**
-	 * Update booking group quantity, control the results ans display feedback accordingly
+	 * Update booking group quantity, control the results and display feedback accordingly
 	 * @since 1.1.0
-	 * @version 1.5.8
+	 * @version 1.7.8
 	 * @param int $booking_group_id
 	 * @param int $quantity
 	 * @param boolean $add_quantity
@@ -341,7 +332,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return boolean
 	 */
 	function bookacti_controller_update_booking_group_quantity( $booking_group_id, $quantity, $add_quantity = false, $context = 'frontend' ) {
-		
 		// Sanitize
 		$quantity		= intval( $quantity );
 		$add_quantity	= $add_quantity ? true : false;
@@ -376,14 +366,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			if( $context === 'frontend' ) {
 				if( $response[ 'availability' ] > 0 ) {
-					$message =	/* translators: %1$s is a variable number of bookings. This sentence is followed by two others : 'but only %1$s is available on this time slot.' and 'Please choose another event or decrease the quantity.' */
-								sprintf( _n( 'You want to add %1$s booking to your cart', 'You want to add %1$s bookings to your cart', $quantity, BOOKACTI_PLUGIN_NAME ), $quantity )
-								/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to add %1$s booking to your cart' and followed by 'Please choose another event or decrease the quantity.' */
-						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], BOOKACTI_PLUGIN_NAME ), $response[ 'availability' ] )
-								/* translators: This sentence is preceded by two others : 'You want to add %1$s booking to your cart' and 'but only %1$s is available on this time slot.' */
-						. ' ' . __( 'Please choose another event or decrease the quantity.', BOOKACTI_PLUGIN_NAME );
+					$message =	sprintf( _n( 'You want to add %1$s booking to your cart', 'You want to add %1$s bookings to your cart', $quantity, 'booking-activities' ), $quantity )
+						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], 'booking-activities' ), $response[ 'availability' ] )
+						. ' ' . __( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 				} else {
-					$message = __( 'This event is no longer available. Please choose another event.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'This event is no longer available. Please choose another event.', 'booking-activities' );
 				}
 				if( $message && ! wc_has_notice( $message, 'error' ) ) { wc_add_notice( $message, 'error' ); }
 			}
@@ -422,39 +409,33 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			if( $min_quantity !== 0 && ( $booking_max_new_quantity + $quantity_already_booked ) < $min_quantity ) {
 				$response[ 'status' ] = 'failed';
 				$response[ 'error' ] = 'qty_inf_to_min';
-				/* translators: %1$s is a variable number of bookings, %2$s is the event title. This sentence is followed by two others : 'but the minimum number of reservations required per user is %1$s.' and 'Please choose another event or increase the quantity.' */
-				$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $booking_max_new_quantity, BOOKACTI_PLUGIN_NAME ), $booking_max_new_quantity, $title );
+				$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $booking_max_new_quantity, 'booking-activities' ), $booking_max_new_quantity, $title );
 				if( $quantity_already_booked ) {
-					/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
-					$message .= ' ' . sprintf( _n( 'and you have already booked %1$s place, but the minimum number of reservations required per user is %2$s.', 'and you have already booked %1$s places, but the minimum number of reservations required per user is %2$s.', $quantity_already_booked, BOOKACTI_PLUGIN_NAME ), $quantity_already_booked, $min_quantity );
+					$message .= ' ' . sprintf( _n( 'and you have already booked %1$s place, but the minimum number of reservations required per user is %2$s.', 'and you have already booked %1$s places, but the minimum number of reservations required per user is %2$s.', $quantity_already_booked, 'booking-activities' ), $quantity_already_booked, $min_quantity );
 				} else {
-					/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
-					$message .= ' ' . sprintf( __( 'but the minimum number of reservations required per user is %1$s.', BOOKACTI_PLUGIN_NAME ), $min_quantity );
+					$message .= ' ' . sprintf( __( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
 				}
-				/* translators: %1$s is a variable quantity. This sentence is preceded by two others : 'You want to make %1$s booking of "%2$s"' and 'but the minimum number of reservations required per user is %1$s.' */
-				$message .= $min_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( __( 'Please choose another event or increase the quantity to %1$s.', BOOKACTI_PLUGIN_NAME ), $min_quantity - $quantity_already_booked ) : ' ' . __( 'Please choose another event', BOOKACTI_PLUGIN_NAME );
+				$message .= $min_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( __( 'Please choose another event or increase the quantity to %1$s.', 'booking-activities' ), $min_quantity - $quantity_already_booked ) : ' ' . __( 'Please choose another event', 'booking-activities' );
 			}
 			
 			if( $max_quantity !== 0 && $booking_max_new_quantity > ( $max_quantity - $quantity_already_booked ) ) {
 				$response[ 'status' ] = 'failed';
 				$response[ 'error' ] = 'qty_sup_to_max';
-				/* translators: %1$s is a variable number of bookings, %2$s is the event title. This sentence is followed by two others : 'but the maximum number of reservations allowed per user is %1$s.' and 'Please choose another event or decrease the quantity.' */
-				$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $booking_max_new_quantity, BOOKACTI_PLUGIN_NAME ), $booking_max_new_quantity, $title );
+				$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $booking_max_new_quantity, 'booking-activities' ), $booking_max_new_quantity, $title );
 				if( $quantity_already_booked ) {
-					/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
-					$message .= ' ' . sprintf( _n( 'but you have already booked %1$s place and the maximum number of reservations allowed per user is %2$s.', 'but you have already booked %1$s places and the maximum number of reservations allowed per user is %2$s.', $quantity_already_booked, BOOKACTI_PLUGIN_NAME ), $quantity_already_booked, $max_quantity );
+					$message .= ' ' . sprintf( _n( 'but you have already booked %1$s place and the maximum number of reservations allowed per user is %2$s.', 'but you have already booked %1$s places and the maximum number of reservations allowed per user is %2$s.', $quantity_already_booked, 'booking-activities' ), $quantity_already_booked, $max_quantity );
 				} else {
-					/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
-					$message .= ' ' . sprintf( __( 'but the maximum number of reservations allowed per user is %1$s.', BOOKACTI_PLUGIN_NAME ), $max_quantity );
+					$message .= ' ' . sprintf( __( 'but the maximum number of reservations allowed per user is %1$s.', 'booking-activities' ), $max_quantity );
 				}
-				/* translators: %1$s is a variable quantity. This sentence is preceded by two others : 'You want to make %1$s booking of "%2$s"' and 'but the maximum number of reservations allowed per user is %1$s.' */
-				$message .= $max_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( __( 'Please choose another event or decrease the quantity to %1$s.', BOOKACTI_PLUGIN_NAME ), $max_quantity - $quantity_already_booked ) : ' ' . __( 'Please choose another event', BOOKACTI_PLUGIN_NAME );
+				if( empty( $_POST[ 'update_cart' ] ) ) {
+					$message .= $max_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( __( 'Please choose another event or decrease the quantity to %1$s.', 'booking-activities' ), $max_quantity - $quantity_already_booked ) : ' ' . __( 'Please choose another event', 'booking-activities' );
+				}
 			}
 			
 			if( $max_users !== 0 && $current_quantity === 0 && $number_of_users >= $max_users ) { 
 				$response[ 'status' ] = 'failed';
 				$response[ 'error' ] = 'users_sup_to_max';
-				$message = __( 'This event has reached the maximum number of users allowed. Bookings from other users are no longer accepted. Please choose another event.', BOOKACTI_PLUGIN_NAME );
+				$message = __( 'This event has reached the maximum number of users allowed. Bookings from other users are no longer accepted. Please choose another event.', 'booking-activities' );
 			}
 			
 			if( $message && ! wc_has_notice( $message, 'error' ) ) { wc_add_notice( $message, 'error' ); }
@@ -545,7 +526,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			if( isset( $updated2 ) && ! $updated2 ) {
 				$response[ 'status' ]	= 'failed';
 				$response[ 'error' ]	= 'update_booking_group_state';
-				$response[ 'message' ]	= __( 'An error occurs while trying to update booking group state. Please try again later.', BOOKACTI_PLUGIN_NAME );
+				$response[ 'message' ]	= __( 'An error occurs while trying to update booking group state. Please try again later.', 'booking-activities' );
 			}
 		}
 		
@@ -739,7 +720,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @version 1.1.0
 	 * 
 	 * @global woocommerce $woocommerce
-	 * @param type $cart_item_key
+	 * @param string $cart_item_key
 	 * @return string
 	 */
 	function bookacti_get_cart_item_timeout( $cart_item_key ) {
@@ -780,7 +761,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		} else if( $state === 'pending' ) {
 
-			$state_text = __( 'Pending payment', BOOKACTI_PLUGIN_NAME );
+			$state_text = __( 'Pending payment', 'booking-activities' );
 			$timeout = '<div class="bookacti-cart-item-state bookacti-cart-item-state-pending">' . esc_html( $state_text ) . '</div>';
 		}
 
@@ -843,17 +824,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		if( intval( $time['days'] ) > 0 ) { 
 			/* translators: %d is a variable number of days */
-			$days_formated = sprintf( _n( '%d day', '%d days', $time['days'], BOOKACTI_PLUGIN_NAME ), $time['days'] );
+			$days_formated = sprintf( _n( '%d day', '%d days', $time['days'], 'booking-activities' ), $time['days'] );
 			$remaining_time .= $days_formated;
 		}
 		if( intval( $time['hours'] ) > 0 ) { 
 			/* translators: %d is a variable number of hours */
-			$hours_formated = sprintf( _n( '%d hour', '%d hours', $time['hours'], BOOKACTI_PLUGIN_NAME ), $time['hours'] );
+			$hours_formated = sprintf( _n( '%d hour', '%d hours', $time['hours'], 'booking-activities' ), $time['hours'] );
 			$remaining_time .= ' ' . $hours_formated;
 		}
 		if( intval( $time['minutes'] ) > 0 ) { 
 			/* translators: %d is a variable number of minutes */
-			$minutes_formated = sprintf( _n( '%d minute', '%d minutes', $time['minutes'], BOOKACTI_PLUGIN_NAME ), $time['minutes'] );
+			$minutes_formated = sprintf( _n( '%d minute', '%d minutes', $time['minutes'], 'booking-activities' ), $time['minutes'] );
 			$remaining_time .= ' ' . $minutes_formated;
 		}
 		
@@ -865,12 +846,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Change cart item quantity to make them respect the booking restrictions (min booking per user, max...)
 	 * 
 	 * @since 1.4.0
+	 * @version 1.7.14
 	 * @global woocommerce $woocommerce
 	 * @param int $user_id
 	 * @return void|int
 	 */
 	function bookacti_update_cart_item_quantity_according_to_booking_restrictions( $user_id = 0 ) {
-		
 		global $woocommerce;
 		if( ! $woocommerce ) { return; }
 		if( ! $woocommerce->cart ) { return; }
@@ -955,48 +936,49 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				if( $min_quantity !== 0 && ( $quantity + $quantity_already_booked ) < $min_quantity ) { 
 					$restricted_quantity = $min_quantity - $quantity_already_booked;
 					
-					/* translators: %1$s is a variable number of bookings, %2$s is the event title. This sentence is followed by two others : 'but the minimum number of reservations required per user is %1$s.' and 'The quantity has been automatically increased to %1$s.' */
-					$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $quantity, BOOKACTI_PLUGIN_NAME ), $quantity, $title );
+					$message = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $quantity, 'booking-activities' ) ), $quantity, $title );
 					if( $quantity_already_booked ) {
-						/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s bookings of "%2$s"' and followed by 'The quantity has been automatically increased to %1$s.' */
-						$message .= ' ' . sprintf( _n( 'and you have already booked %1$s place, but the minimum number of reservations required per user is %2$s.', 'and you have already booked %1$s places, but the minimum number of reservations required per user is %2$s.', $quantity_already_booked, BOOKACTI_PLUGIN_NAME ), $quantity_already_booked, $min_quantity );
+						$message .= ' ' . sprintf( esc_html( _n( 'and you have already booked %1$s place, but the minimum number of reservations required per user is %2$s.', 'and you have already booked %1$s places, but the minimum number of reservations required per user is %2$s.', $quantity_already_booked, 'booking-activities' ) ), $quantity_already_booked, $min_quantity );
 					} else {
-						/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s bookings of "%2$s"' and followed by 'The quantity has been automatically increased to %1$s.' */
-						$message .= ' ' . sprintf( __( 'but the minimum number of reservations required per user is %1$s.', BOOKACTI_PLUGIN_NAME ), $min_quantity );
+						$message .= ' ' . sprintf( esc_html__( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
 					}
 					/* translators: %1$s is a variable number of bookings. This sentence is preceded by two others : 'You want to make %1$s bookings of "%2$s"' and 'but the minimum number of reservations required per user is %1$s.' */
-					$message .= ' ' . sprintf( __( 'The quantity has been automatically increased to %1$s.', BOOKACTI_PLUGIN_NAME ), $restricted_quantity );
+					$message .= ' ' . sprintf( esc_html__( 'The quantity has been automatically increased to %1$s.', 'booking-activities' ), $restricted_quantity );
 				}
 				
 				if( $max_quantity !== 0 && $quantity > ( $max_quantity - $quantity_already_booked ) ) { 
 					$restricted_quantity = $max_quantity - $quantity_already_booked;
 					
-					/* translators: %1$s is a variable number of bookings, %2$s is the event title. This sentence is followed by two others : 'but the maximum number of reservations allowed per user is %1$s.' and 'The quantity has been automatically decreased to %1$s.' */
-					$message = sprintf( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $quantity, BOOKACTI_PLUGIN_NAME ), $quantity, $title );
+					$message = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $quantity, 'booking-activities' ) ), $quantity, $title );
 					if( $quantity_already_booked ) {
-						/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s bookings of "%2$s"' and followed by 'The quantity has been automatically decreased to %1$s.' */
-						$message .= ' ' . sprintf( _n( 'but you have already booked %1$s place and the maximum number of reservations allowed per user is %2$s.', 'but you have already booked %1$s places and the maximum number of reservations allowed per user is %2$s.', $quantity_already_booked, BOOKACTI_PLUGIN_NAME ), $quantity_already_booked, $max_quantity );
+						$message .= ' ' . sprintf( esc_html( _n( 'but you have already booked %1$s place and the maximum number of reservations allowed per user is %2$s.', 'but you have already booked %1$s places and the maximum number of reservations allowed per user is %2$s.', $quantity_already_booked, 'booking-activities' ) ), $quantity_already_booked, $max_quantity );
 					} else {
-						/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s bookings of "%2$s"' and followed by 'The quantity has been automatically decreased to %1$s.' */
-						$message .= ' ' . sprintf( __( 'but the maximum number of reservations allowed per user is %1$s.', BOOKACTI_PLUGIN_NAME ), $max_quantity );
+						$message .= ' ' . sprintf( esc_html__( 'but the maximum number of reservations allowed per user is %1$s.', 'booking-activities' ), $max_quantity );
 					}
 					/* translators: %1$s is a variable quantity of bookings. This sentence is preceded by two others : 'You want to make %1$s bookings of "%2$s"' and 'but the maximum number of reservations allowed per user is %1$s.' */
-					$message .= ' ' . sprintf( __( 'The quantity has been automatically decreased to %1$s.', BOOKACTI_PLUGIN_NAME ), $restricted_quantity );
+					$message .= ' ' . sprintf( esc_html__( 'The quantity has been automatically decreased to %1$s.', 'booking-activities' ), $restricted_quantity );
 				}
 				
 				// Check if the product has to be removed
-				if( $allowed_roles && ! apply_filters( 'bookacti_bypass_roles_check', false ) ) {
+				if( $allowed_roles && ! in_array( 'all', $allowed_roles, true ) && ! apply_filters( 'bookacti_bypass_roles_check', false ) ) {
 					$is_allowed		= false;
 					$current_user	= $user_id ? get_user_by( 'id', $user_id ) : wp_get_current_user();
-					if( $current_user ) {
-						$roles			= $current_user->roles;
-						$is_allowed		= array_intersect( $roles, $allowed_roles );
+					
+					if( $current_user && ! empty( $current_user->roles ) ) {
+						$is_allowed = array_intersect( $current_user->roles, $allowed_roles );
 					}
+					
 					if( ! $is_allowed ) { 
 						$restricted_quantity = 0;
-						/* translators: %1$s is the event title. This sentence is followed by: 'This event has been automatically removed from your cart.' */
-						$message = ' ' . sprintf( __( 'The event "%1$s" is not available in your user category.', BOOKACTI_PLUGIN_NAME ), $title );
-						$message .= ' ' . __( 'This event has been automatically removed from your cart.', BOOKACTI_PLUGIN_NAME );
+						$message = '';
+						if( is_user_logged_in() ) {
+							/* translators: %1$s is the event title. This sentence is followed by: 'This event has been automatically removed from your cart.' */
+							$message .= ' ' . sprintf( esc_html__( 'The event "%1$s" is not available in your user category.', 'booking-activities' ), $title );
+						} else {
+							/* translators: %1$s is the event title. This sentence is followed by: 'This event has been automatically removed from your cart.' */
+							$message .= ' ' . sprintf( esc_html__( 'The event "%1$s" is restricted to certain categories of users. Please log in first.', 'booking-activities' ), $title );
+						}
+						$message .= ' ' . esc_html__( 'This event has been automatically removed from your cart.', 'booking-activities' );
 					}
 				}
 				
@@ -1088,8 +1070,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Turn all bookings of an order to the desired status. 
 	 * Also make sure that bookings are bound to the order and the associated user.
-	 * 
-	 * @version 1.5.8
+	 * @version 1.7.18
 	 * @param WC_Order $order
 	 * @param string $state
 	 * @param string $payment_status
@@ -1098,12 +1079,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return int|false
 	 */
 	function bookacti_turn_order_bookings_to( $order, $state = 'booked', $payment_status = NULL, $alert_if_fails = false, $args = array() ) {
-
 		// Retrieve order data
-		if( is_numeric( $order ) ) {
-			$order = wc_get_order( $order );
-		}		
-		
+		if( is_numeric( $order ) ) { $order = wc_get_order( $order ); }
 		if( ! $order ) { return false; }
 		
 		$states_in = ! empty( $args[ 'states_in' ] ) ? $args[ 'states_in' ] : array();
@@ -1111,15 +1088,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Retrieve bought items and user id
 		$items		= $order->get_items();
 		$user_id	= $order->get_user_id();
-		if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
-			$order_id	= $order->get_id();
-		} else {
-			$order_id	= $order->id;
-		}
+		$order_id	= version_compare( WC_VERSION, '3.0.0', '>=' ) ? $order->get_id() : $order->id;
 		
 		// Create an array with order booking ids
 		$booking_id_array		= array();
 		$booking_group_id_array = array();
+		$in__booking_id			= ! empty( $args[ 'in__booking_id' ] ) ? $args[ 'in__booking_id' ] : array();
+		$in__booking_group_id	= ! empty( $args[ 'in__booking_group_id' ] ) ? $args[ 'in__booking_group_id' ] : array();
 		foreach( $items as $key => $item ) {
 			// Reset item booking id
 			$booking_id = 0;
@@ -1140,12 +1115,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			}
 			
 			// Single event
-			if( ! empty( $booking_id ) ) {				
+			if( $booking_id && ( ! $in__booking_id || in_array( $booking_id, $in__booking_id ) ) ) {				
 				// Add the booking id to the bookings array to change state
-				array_push( $booking_id_array, $booking_id );
+				$booking_id_array[] = $booking_id;
 
 			// Group of events
-			} else if( ! empty( $booking_group_id ) ) {
+			} else if( $booking_group_id && ( ! $in__booking_group_id || in_array( $booking_group_id, $in__booking_group_id ) ) ) {
 				// Add the group booking ids to the bookings array to change state
 				$booking_group_id_array[] = $booking_group_id;
 				
@@ -1172,14 +1147,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		$updated = bookacti_change_order_bookings_state( $user_id, $order_id, $booking_id_array, $state, $payment_status, $states_in );
 
-		$response[ 'status' ]		= 'success';
-		$response[ 'errors' ]		= array();
-		$response[ 'updated' ]		= $updated;
+		$response[ 'status' ]	= 'success';
+		$response[ 'errors' ]	= array();
+		$response[ 'updated' ]	= $updated;
 		
 		// Check if an error occured during booking state update
 		if( $updated === false ) {
 			$response[ 'status' ] = 'failed';
-			array_push( $response[ 'errors' ], 'update_failed' );
+			$response[ 'errors' ][] = 'update_failed';
 		}
 		
 		// If bookings have not updated correctly, send an e-mail to alert the administrator
@@ -1187,10 +1162,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 			$errors_list = '<ul>';
 			foreach( $response[ 'errors' ] as $error ) {
-				if( $error === 'invalid_user_id' )		{ $errors_list .= '<li>' . esc_html__( 'Invalid user ID.', BOOKACTI_PLUGIN_NAME ) . '</li>'; }
-				if( $error === 'invalid_order_id' )		{ $errors_list .= '<li>' . esc_html__( 'Invalid order ID.', BOOKACTI_PLUGIN_NAME ) . '</li>'; }
-				if( $error === 'update_failed' )		{ $errors_list .= '<li>' . esc_html__( 'Database failed to update.', BOOKACTI_PLUGIN_NAME ) . '</li>'; }
-				if( $error === 'no_booking_ids' )		{ $errors_list .= '<li>' . esc_html__( "The order doesn't contains any booking IDs.", BOOKACTI_PLUGIN_NAME ) . '</li>'; }
+				if( $error === 'invalid_user_id' )		{ $errors_list .= '<li>' . esc_html__( 'Invalid user ID.', 'booking-activities' ) . '</li>'; }
+				if( $error === 'invalid_order_id' )		{ $errors_list .= '<li>' . esc_html__( 'Invalid order ID.', 'booking-activities' ) . '</li>'; }
+				if( $error === 'update_failed' )		{ $errors_list .= '<li>' . esc_html__( 'Database failed to update.', 'booking-activities' ) . '</li>'; }
+				if( $error === 'no_booking_ids' )		{ $errors_list .= '<li>' . esc_html__( "The order doesn't contains any booking IDs.", 'booking-activities' ) . '</li>'; }
 			}
 			$errors_list .= '</ul>';
 
@@ -1199,21 +1174,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$to				= array( get_option( 'woocommerce_stock_email_recipient' ), get_option( 'admin_email' ) );
 
 			/* translators: %1$s stands for booking ids and %2$s stands for the order id */
-			$subject		= '/!\\ ' . sprintf( _n( 'Booking %1$s has not been correctly validated for order %2$s', 'Bookings %1$s have not been correctly validated for order %2$s.', count( $booking_id_array ), BOOKACTI_PLUGIN_NAME ), $booking_ids, $order_id );
+			$subject		= '/!\\ ' . sprintf( _n( 'Booking %1$s has not been correctly validated for order %2$s', 'Bookings %1$s have not been correctly validated for order %2$s.', count( $booking_id_array ), 'booking-activities' ), $booking_ids, $order_id );
 
 			/* translators: %1$s stands for booking ids and %2$s stands for the order id */
-			$message		= esc_html( sprintf( _n( 'Booking %1$s has not been correctly validated for order %2$s', 'Bookings %1$s have not been correctly validated for order %2$s.', count( $booking_id_array ), BOOKACTI_PLUGIN_NAME ), $booking_ids, $order_id ) )
-							. ' ' . esc_html__( 'Here is the errors list:', BOOKACTI_PLUGIN_NAME );
+			$message		= esc_html( sprintf( _n( 'Booking %1$s has not been correctly validated for order %2$s', 'Bookings %1$s have not been correctly validated for order %2$s.', count( $booking_id_array ), 'booking-activities' ), $booking_ids, $order_id ) )
+							. ' ' . esc_html__( 'Here is the errors list:', 'booking-activities' );
 			$message	   .= '<br/>' . $errors_list;
-			$message	   .= '<br/>' . esc_html__( 'Please verify the order and its bookings, and validate bookings manually if necessary.', BOOKACTI_PLUGIN_NAME );
+			$message	   .= '<br/>' . esc_html__( 'Please verify the order and its bookings, and validate bookings manually if necessary.', 'booking-activities' );
 
 			$headers		= array( 'Content-Type: text/html; charset=UTF-8' );
 
-			wp_mail( $to, $subject, $message, $headers );
+			bookacti_send_email( $to, $subject, $message, $headers );
 		}
 		
 		if( is_numeric( $response[ 'updated' ] ) && intval( $response[ 'updated' ] ) > 0 ) {
-			do_action( 'bookacti_order_bookings_state_changed', $order, $state, $args );
+			do_action( 'bookacti_order_bookings_state_changed', $order, $state, array_merge( $args, $response ) );
 		}
 		
 		return $response;
@@ -1222,17 +1197,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Update order item booking status meta to new status
-	 *
 	 * @since 1.2.0
-	 * @version 1.5.6
-	 * 
+	 * @version 1.7.18
 	 * @param int $item
 	 * @param string $new_state
 	 * @param WC_Order $order
 	 * @param array $args
 	 */
 	function bookacti_update_order_item_booking_status( $item, $new_state, $order, $args ) {
-		
 		if( ! $item || ( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] ) ) ) { return; }
 		
 		// WOOCOMMERCE 3.0.0 backward compatibility 
@@ -1242,40 +1214,35 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$old_state = wc_get_order_item_meta( $order_item_id, 'bookacti_state', true );
 		$states_in = ! empty( $args[ 'states_in' ] ) ? $args[ 'states_in' ] : array();
 		
-		if( $states_in ) {
-			if( ! in_array( $old_state, $states_in, true ) ) { return; }
-		}
+		if( $states_in && ! in_array( $old_state, $states_in, true ) ) { return; }
 		
 		// Turn meta state to new state
 		wc_update_order_item_meta( $order_item_id, 'bookacti_state', $new_state );
 		
 		// Add refund metadata
 		if( in_array( $new_state, array( 'refunded', 'refund_requested' ), true ) ) {
-			$refund_action = $args[ 'refund_action' ] ? $args[ 'refund_action' ] : 'manual';
+			$refund_action = ! empty( $args[ 'refund_action' ] ) ? $args[ 'refund_action' ] : 'manual';
 			wc_update_order_item_meta( $order_item_id, '_bookacti_refund_method', $refund_action );
 		}
 		
-		if( is_numeric( $order ) ) {
-			$order = wc_get_order( $order );
-		}
-		
+		if( is_numeric( $order ) ) { $order = wc_get_order( $order ); }
 		if( ! $order ) { return; }
 		
 		// Log booking state change
 		if( $old_state !== $new_state ) {
-			
 			// Single event
 			if( isset( $item[ 'bookacti_booking_id' ] ) && $item[ 'bookacti_booking_id' ] ) {				
 				$booking_id		= $item[ 'bookacti_booking_id' ];
 				$booking_owner	= bookacti_get_booking_owner( $booking_id );
 				/* translators: %1$s is booking id, %2$s is old state, %3$s is new state */
-				$message		= __( 'Booking #%1$s state has been updated from %2$s to %3$s.', BOOKACTI_PLUGIN_NAME );
+				$message		= esc_html__( 'Booking #%1$s state has been updated from %2$s to %3$s.', 'booking-activities' );
+				
 			// Group of events
 			} else if( isset( $item[ 'bookacti_booking_group_id' ] ) && $item[ 'bookacti_booking_group_id' ] ) {
 				$booking_id		= $item[ 'bookacti_booking_group_id' ];
 				$booking_owner	= bookacti_get_booking_group_owner( $booking_id );
 				/* translators: %1$s is booking group id, %2$s is old state, %3$s is new state */
-				$message		= __( 'Booking group #%1$s state has been updated from %2$s to %3$s.', BOOKACTI_PLUGIN_NAME );
+				$message		= esc_html__( 'Booking group #%1$s state has been updated from %2$s to %3$s.', 'booking-activities' );
 			}
 			
 			$status_labels		= bookacti_get_booking_state_labels();
@@ -1293,7 +1260,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 		
 		// Turn the order state if it is composed of inactive / pending / booked bookings only
-		if( ! isset( $args[ 'update_order_status' ] ) || $args[ 'update_order_status' ] ) {
+		if( ! empty( $args[ 'update_order_status' ] ) ) {
 			bookacti_change_order_state_based_on_its_bookings_state( $order->get_id() );
 		}
 	}
@@ -1302,17 +1269,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Turn the order state if it is composed of inactive / pending / booked bookings only
 	 * @since 1.1.0
-	 * @version 1.6.0
+	 * @version 1.7.18
 	 * @param int $order_id
 	 */
 	function bookacti_change_order_state_based_on_its_bookings_state( $order_id ) {
-		
 		// Get a fresh instance of WC_Order because some of its items may have changed
 		$order = wc_get_order( $order_id );
 		
 		if( ! $order ) { return; }
 		
-		if( ! in_array( $order->get_status(), array( 'processing', 'on-hold', 'completed' ), true ) ) { return; }
+		$order_status = $order->get_status();
+		if( ! in_array( $order_status, array( 'processing', 'on-hold', 'completed', 'cancelled' ), true ) ) { return; }
 		
 		$items = $order->get_items();
 		
@@ -1322,34 +1289,51 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Determine if the order is only composed of activities
 		$states = array();
 		$only_activities = true;
+		$only_virtual_activities = true;
 		foreach( $items as $item ) {
+			// Is activity
 			if( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] ) ) { 
-				$only_activities = false; 
-				break;
+				$only_activities = false; break;
 			}
+			
+			// Is virtual
+			$product = $item[ 'variation_id' ] ? wc_get_product( $item[ 'variation_id' ] ) : wc_get_product( $item[ 'product_id' ] );
+			if( $product && ! $product->is_virtual() ) {
+				$only_virtual_activities = false;
+			}
+			
 			$states[] = $item[ 'bookacti_state' ];
 		}
 		
-		if( ! $only_activities || empty( $states ) || in_array( 'in_cart', $states, true ) ) {
-			return;	
-		}
+		if( ! $only_activities || empty( $states ) || in_array( 'in_cart', $states, true ) ) { return; }
 		
-		$new_order_status = 'cancelled';
+		sort( $states );
+		$states_length = count( $states );
 		
-		if( in_array( 'pending', $states, true ) ) {
+		$new_order_status = $order_status;
+		$completed_booking_states = array( 'delivered', 'booked' );
+		$cancelled_booking_states = array( 'cancelled', 'refund_requested', 'expired', 'removed' );
+		$has_completed_booking_states = array_intersect( $states, $completed_booking_states );
+		$has_cancelled_booking_states = array_intersect( $states, $cancelled_booking_states );
+		
+		if( $order_status !== 'cancelled' && in_array( 'pending', $states, true ) ) {
 			// Turn order status to processing (or let it on on-hold)
-			$new_order_status = $order->get_status() === 'on-hold' ? 'on-hold' : 'processing';
-		} else if( in_array( 'booked', $states, true ) || in_array( 'delivered', $states, true ) ) {
+			$new_order_status = $order_status === 'on-hold' ? 'on-hold' : 'processing';
+		} else if( $order_status !== 'cancelled' && $order_status !== 'completed' && ! empty( $has_completed_booking_states ) ) {
 			// Turn order status to completed
-			$new_order_status = 'completed';
-		} else if( in_array( 'refunded', $states, true ) && ! in_array( 'refund_requested', $states, true ) ) {
-			// Turn order status to refunded
+			$non_virtual_bookings_order_status = apply_filters( 'bookacti_completed_non_virtual_bookings_order_status', 'processing' );
+			$new_order_status = $only_virtual_activities ? 'completed' : $non_virtual_bookings_order_status;
+		} else if( ! empty( $has_cancelled_booking_states ) ) {
+			// Turn order status to cancelled
+			$new_order_status = 'cancelled';
+		} else if( $states[ 0 ] === 'refunded' && $states[ $states_length-1 ] === 'refunded' ) {
+			// Turn order status to refunded if all bookings are refunded
 			$new_order_status = 'refunded';
 		}
 		
 		$new_order_status = apply_filters( 'bookacti_woocommerce_order_status_automatically_updated', $new_order_status, $order );
 		
-		if( $new_order_status !== $order->get_status() ) {
+		if( $new_order_status !== $order_status ) {
 			$order->update_status( $new_order_status );
 		}
 	}
@@ -1372,7 +1356,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		} else {
 			$order_id = bookacti_get_booking_order_id( $booking_id );
 		}
-
+		
 		if( ! $order_id ) { return false; }
 
 		$order = wc_get_order( $order_id );
@@ -1414,9 +1398,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Get woocommerce order item id by booking group id
 	 * @since 1.1.0
-	 * @version 1.6.0
+	 * @version 1.7.0
 	 * @param int|object $booking_group_id
-	 * @return array|false
+	 * @return WC_Order_Item|array|false
 	 */
 	function bookacti_get_order_item_by_booking_group_id( $booking_group_id ) {
 
@@ -1424,6 +1408,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		if( is_object( $booking_group_id ) && ! empty( $booking_group_id->id ) ) {
 			$booking_group = $booking_group_id;
+			$booking_group_id = $booking_group->id;
 			$order_id = $booking_group->order_id;
 		} else {
 			$order_id = bookacti_get_booking_group_order_id( $booking_group_id );
@@ -1436,7 +1421,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( empty( $order ) ) { return false; }
 
 		$order_items = $order->get_items();
-
+		
 		$item = array();
 		foreach( $order_items as $order_item_id => $order_item ) {
 			// Check if the item is bound to a the desired booking
@@ -1660,10 +1645,126 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
 	
+	/**
+	 * Get WC order items rows
+	 * @since 1.7.4
+	 * @param WC_Order_Item[] $order_items
+	 * @return string
+	 */
+	function bookacti_get_order_items_rows( $order_items = array() ) {
+		ob_start();
+		foreach( $order_items as $item ) {
+			$item_id	= $item->get_id();
+			$order		= $item->get_order();
+			$product	= $item->get_product();
+			?>
+				<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_order_item_class', 'woocommerce-table__line-item order_item', $item, $order ) ); ?>">
+					<td class="woocommerce-table__product-name product-name">
+						<?php
+							$is_visible        = $product && $product->is_visible();
+							$product_permalink = apply_filters( 'woocommerce_order_item_permalink', $is_visible ? $product->get_permalink( $item ) : '', $item, $order );
+
+							echo apply_filters( 'woocommerce_order_item_name', $product_permalink ? sprintf( '<a href="%s">%s</a>', $product_permalink, $item->get_name() ) : $item->get_name(), $item, $is_visible );
+							echo apply_filters( 'woocommerce_order_item_quantity_html', ' <strong class="product-quantity">' . sprintf( '&times; %s', $item->get_quantity() ) . '</strong>', $item );
+
+							do_action( 'woocommerce_order_item_meta_start', $item_id, $item, $order, false );
+
+							wc_display_item_meta( $item );
+
+							do_action( 'woocommerce_order_item_meta_end', $item_id, $item, $order, false );
+						?>
+					</td>
+					<td class="woocommerce-table__product-total product-total">
+						<?php echo $order->get_formatted_line_subtotal( $item ); ?>
+					</td>
+				</tr>
+			<?php
+		}
+		return ob_get_clean();
+	}
+
+
 
 
 // PRODUCT
+	
+	/**
+	 * Display a products selectbox
+	 * @since 1.7.0
+	 * @version 1.7.19
+	 * @param array $raw_args
+	 * @return string
+	 */
+	function bookacti_display_product_selectbox( $raw_args = array() ) {
+		$defaults = array(
+			'field_name'		=> 'product_id',
+			'selected'			=> '',
+			'id'				=> '',
+			'class'				=> '',
+			'allow_tags'		=> 0,
+			'allow_clear'		=> 1,
+			'ajax'				=> 1,
+			'echo'				=> 1
+		);
+		$args = apply_filters( 'bookacti_product_selectbox_args', wp_parse_args( $raw_args, $defaults ), $raw_args );
+		
+		$products_titles = ! $args[ 'ajax' ] ? bookacti_get_products_titles() : ( $args[ 'selected' ] ? bookacti_get_products_titles( $args[ 'selected' ] ) : array() );
+		$args[ 'class' ] = $args[ 'ajax' ] ? 'bookacti-select2-ajax ' . trim( $args[ 'class' ] ) : 'bookacti-select2-no-ajax ' . trim( $args[ 'class' ] );
+		
+		ob_start();
+		?>
+		<select <?php if( $args[ 'id' ] ) { echo 'id="' . $args[ 'id' ] . '"'; } ?> 
+			name='<?php echo $args[ 'field_name' ]; ?>' 
+			class='bookacti-wc-products-selectbox <?php echo $args[ 'class' ]; ?>'
+			data-tags='<?php echo ! empty( $args[ 'allow_tags' ] ) ? 1 : 0; ?>'
+			data-allow-clear='<?php echo ! empty( $args[ 'allow_clear' ] ) ? 1 : 0; ?>'
+			data-placeholder='<?php esc_html_e( 'Search for a product', 'booking-activities' ); ?>'
+			data-type='products' >
+			<option><!-- Used for the placeholder --></option>
+		<?php
+			do_action( 'bookacti_add_product_selectbox_options', $args, $products_titles );
+			
+			$is_selected = false;
+			if( $products_titles ) {
+				foreach( $products_titles as $product_id => $product ) {
+					// Display simple products options
+					if( empty( $product[ 'variations' ] ) ) {
+						$_selected = selected( $product_id, $args[ 'selected' ] );
+						if( $_selected ) { $is_selected = true; }
+						?><option class='bookacti-wc-product-option' value='<?php echo esc_attr( $product_id ); ?>' <?php echo $_selected; ?>><?php echo esc_html( apply_filters( 'bookacti_translate_text', $product[ 'title' ] ) ); ?></option><?php
 
+					// Display variations options
+					} else {
+					?>
+						<optgroup class='bookacti-wc-variable-product-option-group' label='<?php echo esc_attr( apply_filters( 'bookacti_translate_text', $product[ 'title' ] ) ); ?>'>
+						<?php
+							foreach( $product[ 'variations' ] as $variation_id => $variation ) {
+								$_selected = selected( $variation_id, $args[ 'selected' ] );
+								if( $_selected ) { $is_selected = true; }
+								$variation_title = esc_html( apply_filters( 'bookacti_translate_text', $variation[ 'title' ] ) );
+								$formatted_variation_title = trim( preg_replace( '/,[\s\S]+?:/', ',', ',' . $variation_title ), ', ' );
+								?><option class='bookacti-wc-product-variation-option' value='<?php echo esc_attr( $variation_id ); ?>' <?php echo $_selected; ?>><?php echo $formatted_variation_title; ?></option><?php
+							}
+						?>
+						</optgroup>
+					<?php
+					}
+				}
+			}
+			
+			if( $args[ 'allow_tags' ] && $args[ 'selected' ] !== '' && ! $is_selected ) {
+				?><option value='<?php echo esc_attr( $args[ 'selected' ] ); ?>' selected="selected"><?php echo esc_html( $args[ 'selected' ] ); ?></option><?php
+			}
+		?>
+		</select>
+		<?php
+		$output = ob_get_clean();
+		
+		if( empty( $args[ 'echo' ] ) ) { return $output; }
+		echo $output;
+	}
+	
+	
 	/**
 	 * Get the product id bound to a booking
 	 * 
@@ -1740,12 +1841,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Tell if the product is activity or has variations that are activities
-	 * @version 1.5.2
+	 * @version 1.7.8
 	 * @param WC_Product|int $product
 	 * @return boolean
 	 */
 	function bookacti_product_is_activity( $product ) {
-		
 		// Get product or variation from ID
 		if( ! is_object( $product ) ) {
 			$product_id	= intval( $product );
@@ -1772,15 +1872,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			}
 		}
 		
-		if( $is_activity ) { return true; }
-		return false;
+		return apply_filters( 'bookacti_product_is_activity', $is_activity ? true : false, $product );
 	}
 	
 	
 	/**
 	 * Find matching product variation
 	 * @since 1.5.0
-	 * @version 1.5.8
+	 * @version 1.7.17
 	 * @param WC_Product $product
 	 * @param array $attributes
 	 * @return int Matching variation ID or 0.
@@ -1794,25 +1893,38 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			foreach( $product_attributes as $product_attribute_key => $product_attribute ) {
 				if( $key !== apply_filters( 'bookacti_translate_text', $product_attribute_key ) 
 				&&  $key !== $product_attribute_key ) { continue; }
-				$options = version_compare( WC_VERSION, '3.0.0', '>=' ) ? $product_attribute->get_options() : array_map( 'trim', explode( '|', $product_attribute[ 'value' ] ) );
-				foreach( $options as $option_value ) {
-					if( $value !== apply_filters( 'bookacti_translate_text', $option_value ) 
-					&&  $value !== $option_value ) { continue; }
-					$value = $option_value;
+				
+				// WOOCOMMERCE 3.0.0 backward compatibility 
+				$options = version_compare( WC_VERSION, '3.0.0', '>=' ) ? $product_attribute->get_options() : ( ! empty( $product_attribute[ 'value' ] ) ? array_map( 'trim', explode( '|', $product_attribute[ 'value' ] ) ) : array() );
+				// If it failed, try to retrieve it from database (doesn't work with custom attributes)
+				if( ! $options ) { $options = wc_get_product_terms( $product->get_id(), $product_attribute_key, array( 'fields' => 'slugs' ) ); }
+				
+				if( is_array( $options ) ) {
+					foreach( $options as $option_value ) {
+						if( $value !== apply_filters( 'bookacti_translate_text', $option_value ) 
+						&&  $value !== $option_value ) { continue; }
+						$value = $option_value;
+					}
 				}
 			}
 			
+			// Make sure the attributes array is properly formatted (key begins with attribute_ and values matches)
 			if( strpos( $key, 'attribute_' ) === 0 && $attributes[ $key ] === $value ) { continue; }
 			unset( $attributes[ $key ] );
-			$attributes[ sprintf( 'attribute_%s', $key ) ] = $value;
+			$attributes[ 'attribute_' . $key ] = $value;
 		}
+		
 		// Find matching variation
-		if( class_exists( 'WC_Data_Store' ) ) {
+		$variation_id = 0;
+		// WOOCOMMERCE 3.0.0 backward compatibility 
+		if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
 			$data_store = WC_Data_Store::load( 'product' );
-			return $data_store->find_matching_product_variation( $product, $attributes );
+			$variation_id = $data_store->find_matching_product_variation( $product, $attributes );
 		} else {
-			return $product->get_matching_variation( $attributes );
+			$variation_id = $product->get_matching_variation( $attributes );
 		}
+		
+		return $variation_id;
 	}
 	
 	
@@ -1828,6 +1940,32 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		} else {
 			return $product->get_variation_default_attributes();
 		}
+	}
+	
+	
+	/**
+	 * Get the form ID bound to a product / variation
+	 * @since 1.7.0
+	 * @param int $product_id
+	 * @param boolean $is_variation
+	 * @return string
+	 */
+	function bookacti_get_product_form_id( $product_id, $is_variation = 'check' ) {
+		// Check if the product is simple or a variation
+		if( $is_variation === 'check' ) {
+			$is_variation = false;
+			$product = wc_get_product( $product_id );
+			if( $product ) {
+				$is_variation = $product->get_type() === 'variation';
+			}
+		}
+		
+		if( $is_variation ) {
+			$form_id = get_post_meta( $product_id, 'bookacti_variable_form', true );
+		} else {
+			$form_id = get_post_meta( $product_id, '_bookacti_form', true );
+		}
+		return apply_filters( 'bookacti_product_booking_form_id', $form_id, $product_id, $is_variation );
 	}
 
 
@@ -1897,7 +2035,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Create a coupon to refund a booking
-	 * @version 1.6.0
+	 * @version 1.7.0
 	 * @param int $booking_id
 	 * @param string $booking_type Determine if the given id is a booking id or a booking group. Accepted values are 'single' or 'group'.
 	 * @param string $refund_message
@@ -1920,22 +2058,30 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$item		= bookacti_get_order_item_by_booking_group_id( $booking_id );
 		}
 		
-		$user = is_nueric( $user_id ) ? get_user_by( 'id', $user_id ) : null;
+		if( ! $item ) { 
+			return array( 
+				'status'	=> 'failed', 
+				'error'		=> 'no_order_item_found',
+				'message'	=> esc_html__( 'The order item bound to the booking was not found.', 'booking-activities' )
+			);
+		}
+		
+		$user = is_numeric( $user_id ) ? get_user_by( 'id', $user_id ) : null;
 		
 		$amount				= (float) $item[ 'line_total' ] + (float) $item[ 'line_tax' ];
 		$user_billing_email = get_user_meta( $user_id, 'billing_email', true );
 
 		// Write code description
-		$refund_desc	 = esc_html__( 'Coupon created as a refund for:', BOOKACTI_PLUGIN_NAME );
+		$refund_desc	 = esc_html__( 'Coupon created as a refund for:', 'booking-activities' );
 		if( $user ) {
-			$refund_desc.= PHP_EOL . esc_html__( 'User', BOOKACTI_PLUGIN_NAME )	. ' ' . $user->ID . ' (' . $user->user_login . ' / ' . $user->user_email . ')';
+			$refund_desc.= PHP_EOL . esc_html__( 'User', 'booking-activities' )	. ' ' . $user->ID . ' (' . $user->user_login . ' / ' . $user->user_email . ')';
 		}
-		$refund_desc	.= PHP_EOL . esc_html__( 'Order', BOOKACTI_PLUGIN_NAME )	. ' ' . $item[ 'order_id' ];
+		$refund_desc	.= PHP_EOL . esc_html__( 'Order', 'booking-activities' )	. ' ' . $item[ 'order_id' ];
 		
 		if( $booking_type === 'single' ) {
-			$refund_desc	.= PHP_EOL . esc_html__( 'Booking number', BOOKACTI_PLUGIN_NAME )	. ' ' . $booking_id;
+			$refund_desc	.= PHP_EOL . esc_html__( 'Booking number', 'booking-activities' )	. ' ' . $booking_id;
 		} else if( $booking_type === 'group' ) {
-			$refund_desc	.= PHP_EOL . esc_html__( 'Booking group number', BOOKACTI_PLUGIN_NAME )	. ' ' . $booking_id;
+			$refund_desc	.= PHP_EOL . esc_html__( 'Booking group number', 'booking-activities' )	. ' ' . $booking_id;
 		}
 		
 		$refund_desc	.= PHP_EOL . '     ' . $item[ 'name' ];
@@ -1947,7 +2093,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 		
 		if( ! empty( $refund_message ) ) {
-			$refund_desc .= PHP_EOL . PHP_EOL . esc_html__( 'User message:', BOOKACTI_PLUGIN_NAME ) . PHP_EOL . $refund_message;
+			$refund_desc .= PHP_EOL . PHP_EOL . esc_html__( 'User message:', 'booking-activities' ) . PHP_EOL . $refund_message;
 		}
 		
 		// Sanitize
@@ -1988,8 +2134,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( $existing_coupon_code ) {
 			$existing_coupon = WC()->api->WC_API_Coupons->get_coupon_by_code( $existing_coupon_code );
 
-			$return_data = array( 'status' => 'success', 'coupon_amount' => wc_price( $existing_coupon['coupon']['amount'] ), 'coupon_code' => $existing_coupon['coupon']['code'], 'new_state' => 'refunded' );
-			return $return_data;
+			return array( 
+				'status' => 'success', 
+				'coupon_amount' => wc_price( $existing_coupon['coupon']['amount'] ), 
+				'coupon_code' => $existing_coupon['coupon']['code'], 
+				'new_state' => 'refunded' 
+			);
 		}
 
 
@@ -2027,10 +2177,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$code = apply_filters( 'bookacti_refund_coupon_code', $coupon[ 'coupon' ][ 'code' ], $data, $coupon, $user, $item );
 			wc_update_order_item_meta( $order_item_id, 'bookacti_refund_coupon', $code );
 
-			$return_data = array( 'status' => 'success', 'coupon_amount' => wc_price( $data['coupon']['amount'] ), 'coupon_code' => $code, 'new_state' => 'refunded' );
+			$return_data = array( 
+				'status' => 'success', 
+				'coupon_amount' => wc_price( $data['coupon']['amount'] ), 
+				'coupon_code' => $code, 
+				'new_state' => 'refunded' 
+			);
 
 		} else if( is_wp_error( $coupon ) ) {
-			$return_data = array( 'status' => 'failed', 'error' => $coupon, 'message' => $coupon->get_error_message() );
+			$return_data = array( 
+				'status' => 'failed', 
+				'error' => $coupon, 
+				'message' => $coupon->get_error_message() 
+			);
 		}
 
 		// Remove user cap to create coupon
@@ -2067,16 +2226,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			return array( 
 				'status'	=> 'failed', 
 				'error'		=> 'no_order_item_found',
-				'message'	=> esc_html__( 'The order item bound to the booking was not found.', BOOKACTI_PLUGIN_NAME )
+				'message'	=> esc_html__( 'The order item bound to the booking was not found.', 'booking-activities' )
 			);
 		}
 		
 		$order_item_id = $item->get_id();
 		$amount = $item->get_total() + $item->get_total_tax();
 
-		$reason = __( 'Auto refund proceeded by user.', BOOKACTI_PLUGIN_NAME );
+		$reason = __( 'Auto refund proceeded by user.', 'booking-activities' );
 		if( $refund_message !== '' ) {
-			$reason	.= PHP_EOL . __( 'User message:', BOOKACTI_PLUGIN_NAME ) . PHP_EOL . $refund_message;
+			$reason	.= PHP_EOL . __( 'User message:', 'booking-activities' ) . PHP_EOL . $refund_message;
 		}
 
 		$line_items	= array();
@@ -2131,16 +2290,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			return array( 
 				'status'	=> 'failed', 
 				'error'		=> 'no_order_item_found',
-				'message'	=> esc_html__( 'The order item bound to the booking was not found.', BOOKACTI_PLUGIN_NAME )
+				'message'	=> esc_html__( 'The order item bound to the booking was not found.', 'booking-activities' )
 			);
 		}
 		
 		$order_item_id = is_array( $item ) ? $item[ 'id' ] : $item->get_id();
 		$amount = (float) $item[ 'line_total' ] + (float) $item[ 'line_tax' ];
 
-		$reason = __( 'Auto refund proceeded by user.', BOOKACTI_PLUGIN_NAME );
+		$reason = __( 'Auto refund proceeded by user.', 'booking-activities' );
 		if( $refund_message !== '' ) {
-			$reason	.= PHP_EOL . __( 'User message:', BOOKACTI_PLUGIN_NAME ) . PHP_EOL . $refund_message;
+			$reason	.= PHP_EOL . __( 'User message:', 'booking-activities' ) . PHP_EOL . $refund_message;
 		}
 
 		$line_items	= array();
@@ -2214,7 +2373,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 
 		// Stop the script execution
-		$message = __( 'Error occurs while trying to refund a booking.', BOOKACTI_PLUGIN_NAME );
+		$message = __( 'Error occurs while trying to refund a booking.', 'booking-activities' );
 		wp_die( $message );
 	}
 
@@ -2235,84 +2394,149 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 // SETTINGS
+	// WOOCOMMERCE PRODUCTS SETTINGS
 	
+	/**
+	 * Display WC products settings section
+	 * @since 1.7.16
+	 */
+	function bookacti_settings_section_wc_products_callback() {}
+	
+	
+	/**
+	 * Setting for: Booking form location on product pages
+	 * @since 1.7.16
+	 */
+	function bookacti_settings_wc_product_pages_booking_form_location_callback() {
+		$args = array(
+			'type'		=> 'select',
+			'name'		=> 'bookacti_products_settings[wc_product_pages_booking_form_location]',
+			'id'		=> 'wc_product_pages_booking_form_location',
+			'options'	=> array( 
+								'default' => esc_html__( 'Inline (original layout)', 'booking-activities' ),
+								'form_below' => esc_html__( 'Full width', 'booking-activities' ),
+							),
+			'value'		=> bookacti_get_setting_value( 'bookacti_products_settings', 'wc_product_pages_booking_form_location' ),
+						/* translators: %s is the name of the described option: "Inline (original layout)" */
+			'tip'		=> sprintf( esc_html__( '%s: display the booking form before the add to cart button, without changing your theme layout.', 'booking-activities' ), '<strong>' . esc_html__( 'Inline (original layout)', 'booking-activities' ) . '</strong>' )
+						. '<br/>'
+						/* translators: %s is the name of the described option: "Full width (default)" */
+						. sprintf( esc_html__( '%s: move the add to cart form below the product summary. This option may not work properly with certain themes.', 'booking-activities' ), '<strong>' . esc_html__( 'Full width', 'booking-activities' ) . '</strong>' )
+		);
+		bookacti_display_field( $args );
+	}
+	
+	
+	
+	
+	// WOOCOMMERCE ACCOUNT SETTINGS
+	
+	/**
+	 * Display WC account settings section
+	 * @since 1.7.16
+	 */
+	function bookacti_settings_section_wc_account_callback() {}
+	
+	
+	/**
+	 * Setting for: Bookings page in My Account
+	 * @since 1.7.16
+	 * @version 1.7.19
+	 */
+	function bookacti_settings_wc_my_account_bookings_page_id_callback() {
+		$options = array(
+			'-1' => esc_html__( 'Disabled' ),
+			'0' => esc_html__( 'Default booking list', 'booking-activities' ),
+		);
+		$pages = get_pages( array( 'sort_column' => 'menu_order', 'sort_order' => 'ASC' ) );
+		foreach( $pages as $page ) {
+			$options[ $page->ID ] = apply_filters( 'bookacti_translate_text', $page->post_title );
+		}
+		
+		$args = array(
+			'type'		=> 'select',
+			'name'		=> 'bookacti_account_settings[wc_my_account_bookings_page_id]',
+			'id'		=> 'wc_my_account_bookings_page_id',
+			'class'		=> 'bookacti-select2-no-ajax',
+			'options'	=> $options,
+			'value'		=> bookacti_get_setting_value( 'bookacti_account_settings', 'wc_my_account_bookings_page_id' ),
+			'tip'		=> esc_html__( 'Select the page to display in the "Bookings" tab of the "My account" area. You can also display the default booking list, or completely disable this tab.', 'booking-activities' )
+		);
+		bookacti_display_field( $args );
+	}
+	
+	
+	
+	
+	// WOOCOMMERCE CART SETTINGS
+	
+	/**
+	 * Display WC cart settings section
+	 */
 	function bookacti_settings_section_cart_callback() {}
 	
 	/**
 	 * Setting for: Activate cart expiration
+	 * @version 1.7.16
 	 */
 	function bookacti_settings_field_activate_cart_expiration_callback() {
-		
-		$is_active = bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_active' );
-		
-		// Display the field
-		$name	= 'bookacti_cart_settings[is_cart_expiration_active]';
-		$id		= 'is_cart_expiration_active';
-		bookacti_onoffswitch( $name, $is_active, $id );
-		
-		// Display the tip
-		$tip = __( "If cart expiration is off, the booking is made at the end of the checkout process. It means that an event available at the moment you add it to cart can be no longer available at the moment you wish to complete the order. With cart expiration on, the booking is made when it is added to cart and remains temporary until the end of the checkout process.", BOOKACTI_PLUGIN_NAME );
-		bookacti_help_tip( $tip );
+		$args = array(
+			'type'	=> 'checkbox',
+			'name'	=> 'bookacti_cart_settings[is_cart_expiration_active]',
+			'id'	=> 'is_cart_expiration_active',
+			'value'	=> bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_active' ),
+			'tip'	=> esc_html__( "If cart expiration is off, the booking is made at the end of the checkout process. It means that an event available at the moment you add it to cart can be no longer available at the moment you wish to complete the order. With cart expiration on, the booking is made when it is added to cart and remains temporary until the end of the checkout process.", 'booking-activities' )
+		);
+		bookacti_display_field( $args );
 	}
 	
 	
 	/**
 	 * Setting for: Activate per product expiration
+	 * @version 1.7.16
 	 */
 	function bookacti_settings_field_per_product_expiration_callback() {
-		
-		$is_active = bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_per_product' );
-		
-		//Display the field
-		$name	= 'bookacti_cart_settings[is_cart_expiration_per_product]';
-		$id		= 'is_cart_expiration_per_product';
-		
-		bookacti_onoffswitch( $name, $is_active, $id );
-		
-		//Display the tip
-		$tip = __( "The expiration time will be set for each product independantly, each with their own countdown before being removed from cart.", BOOKACTI_PLUGIN_NAME );
-		bookacti_help_tip( $tip );
+		$args = array(
+			'type'	=> 'checkbox',
+			'name'	=> 'bookacti_cart_settings[is_cart_expiration_per_product]',
+			'id'	=> 'is_cart_expiration_per_product',
+			'value'	=> bookacti_get_setting_value( 'bookacti_cart_settings', 'is_cart_expiration_per_product' ),
+			'tip'	=> esc_html__( 'The expiration time will be set for each product independantly, each with their own countdown before being removed from cart.', 'booking-activities' )
+		);
+		bookacti_display_field( $args );
 	}
 	
 	
 	/**
 	 * Setting for: Set amount of time before expiration
+	 * @version 1.7.16
 	 */
 	function bookacti_settings_field_cart_timeout_callback() { 
-		
-		$timeout = bookacti_get_setting_value( 'bookacti_cart_settings', 'cart_timeout' );
-		
-		//Display the field
-		?>
-		<input name='bookacti_cart_settings[cart_timeout]' 
-			   id='cart_expiration_time' 
-			   type='number' 
-			   min='1'
-			   value='<?php echo $timeout; ?>' />
-		<?php
-		
-		//Display the tip
-		$tip = __( 'Define the amount of time a user has before his cart gets empty.', BOOKACTI_PLUGIN_NAME );
-		bookacti_help_tip( $tip );
+		$args = array(
+			'type'		=> 'number',
+			'name'		=> 'bookacti_cart_settings[cart_timeout]',
+			'id'		=> 'cart_expiration_time',
+			'options'	=> array( 'min' => 1, 'step' => 1 ),
+			'value'		=> bookacti_get_setting_value( 'bookacti_cart_settings', 'cart_timeout' ),
+			'tip'		=> esc_html__( 'Define the amount of time a user has before his cart gets empty.', 'booking-activities' )
+		);
+		bookacti_display_field( $args );
 	}
 
 	
 	/**
 	 * Setting for: Reset the countdown each time a change occur to cart
+	 * @version 1.7.16
 	 */
 	function bookacti_settings_field_reset_cart_timeout_on_change_callback() {
-		
-		$is_active = bookacti_get_setting_value( 'bookacti_cart_settings', 'reset_cart_timeout_on_change' );
-		
-		//Display the field
-		$name	= 'bookacti_cart_settings[reset_cart_timeout_on_change]';
-		$id		= 'reset_cart_timeout_on_change';
-		
-		bookacti_onoffswitch( $name, $is_active, $id );
-		
-		//Display the tip
-		$tip = __( 'The countdown will be reset each time a product is added, or when a product quantity is changed.', BOOKACTI_PLUGIN_NAME );
-		bookacti_help_tip( $tip );
+		$args = array(
+			'type'	=> 'checkbox',
+			'name'	=> 'bookacti_cart_settings[reset_cart_timeout_on_change]',
+			'id'	=> 'reset_cart_timeout_on_change',
+			'value'	=> bookacti_get_setting_value( 'bookacti_cart_settings', 'reset_cart_timeout_on_change' ),
+			'tip'	=> esc_html__( 'The countdown will be reset each time a product is added, or when a product quantity is changed.', 'booking-activities' )
+		);
+		bookacti_display_field( $args );
 	}
 
 
@@ -2336,5 +2560,33 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if ( isset( $user->roles ) && in_array( 'shop_manager', $user->roles, true ) ) {
 			return true;
 		}
+		return false;
+	}
+	
+	
+	/**
+	 * Check if the current page is a WooCommerce screen
+	 * @since 1.7.3 (was bookacti_is_wc_edit_product_screen)
+	 * @return boolean
+	 */
+	function bookacti_is_wc_screen( $screen_ids = array() ) {
+		$current_screen = get_current_screen();
+		if( empty( $current_screen ) ) { return false; }
+		if( ! $screen_ids || ! is_array( $screen_ids ) ) { $screen_ids = wc_get_screen_ids(); }
+		if( isset( $current_screen->id ) && in_array( $current_screen->id, $screen_ids, true ) ) { return true; }
+		return false;
+	}
+	
+	
+	/**
+	 * Check if the current page is a WooCommerce screen
+	 * @since 1.7.0
+	 * @deprecated since 1.7.3 (use bookacti_is_wc_screen instead)
+	 * @return boolean
+	 */
+	function bookacti_is_wc_edit_product_screen() {
+		$current_screen = get_current_screen();
+		if( empty( $current_screen ) ) { return false; }
+		if( isset( $current_screen->id ) && $current_screen->id === 'product' ) { return true; }
 		return false;
 	}

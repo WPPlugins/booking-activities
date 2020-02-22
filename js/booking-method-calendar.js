@@ -1,51 +1,52 @@
-// Init calendar
+/**
+ * Initialize the calendar
+ * @version 1.7.18
+ * @param {dom_element} booking_system
+ * @param {boolean} reload_events
+ */
 function bookacti_set_calendar_up( booking_system, reload_events ) {
-	
-	reload_events = reload_events ? 1 : 0;
-	
+	reload_events			= reload_events ? 1 : 0;
 	var booking_system_id	= booking_system.attr( 'id' );
 	var calendar			= booking_system.find( '.bookacti-calendar:first' );
 	bookacti.booking_system[ booking_system_id ][ 'load_events' ] = false;
 	
-	calendar.fullCalendar({
-
-		// Header : Functionnality to Display above the calendar
+	// Get calendar display_data
+	var availability_period	= bookacti_get_availability_period( booking_system );
+	var display_data		= typeof bookacti.booking_system[ booking_system_id ][ 'display_data' ] !== 'undefined' ? bookacti.booking_system[ booking_system_id ][ 'display_data' ] : {};
+	var min_time			= typeof display_data.minTime !== 'undefined' ? display_data.minTime : '00:00';
+	var max_time			= typeof display_data.maxTime !== 'undefined' ? ( display_data.maxTime === '00:00' ? '24:00' : display_data.maxTime ) : '24:00';
+	
+	// See https://fullcalendar.io/docs/
+	var init_data = {
 		header: {
 			left: 'prev,next today',
 			center: 'title',
 			right: 'month,agendaWeek,agendaDay'
 		},
-
-		// OPTIONS
-		locale:					bookacti_localized.fullcalendar_locale,
 		
+		locale:					bookacti_localized.fullcalendar_locale,
 		defaultView:            calendar.width() < bookacti_localized.default_view_threshold ? 'agendaDay' : 'agendaWeek',
 		weekNumbersWithinDays:	1,
 		allDaySlot:             false,
 		allDayDefault:          false,
 		fixedWeekCount:         false,
-		contentHeight:			'auto',
+		aspectRatio:			'auto',
 		editable:               false,
 		droppable:              false,
 		eventDurationEditable:  false,
 		showNonCurrentDates:	false,
-		eventLimit:             2,
+		eventLimit:             false,
 		eventLimitClick:        'popover',
 		dragRevertDuration:     0,
+		slotLabelFormat:		'LT',
 		slotDuration:           '00:30',
-		minTime:                '08:00',
-		maxTime:                '20:00',
+		minTime:                min_time,
+		maxTime:                max_time,
+		validRange: {
+            start: availability_period.start ? moment( availability_period.start ) : '',
+            end: availability_period.end ? moment( availability_period.end ).add( 1, 'days' ) : ''
+        },
 		
-		views: { 
-			week:		{ eventLimit: false }, 
-			day:		{ eventLimit: false },
-			listDay:	{ buttonText: bookacti_localized.calendar_button_list_day },
-			listWeek:	{ buttonText: bookacti_localized.calendar_button_list_week },
-			listMonth:	{ buttonText: bookacti_localized.calendar_button_list_month },
-			listYear:	{ buttonText: bookacti_localized.calendar_button_list_year } 
-		},
-
-		//Load an empty array to allow the callback 'loading' to work
 		events: function( start, end, timezone, callback ) {
 			callback( [] );
 		},
@@ -56,10 +57,11 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 				bookacti_fetch_events_from_interval( booking_system, interval );
 			}
 		},
-
-		// When an event is rendered
+		
 		eventRender: function( event, element, view ) { 
-
+			// Do not render the event if it has no start or no end or no duration
+			if( ! event.start || ! event.end || event.start === event.end ) { return false; }
+			
 			// Add some info to the event
 			element.data( 'event-id',			event.id );
 			element.attr( 'data-event-id',		event.id );
@@ -71,13 +73,18 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			element.attr( 'data-activity-id',	bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ] );
 			event.render = 1;
 			
+			// Allow HTML in titles
+			var title = element.find( '.fc-title' );
+			title.html( title.text() );
+			
 			// Display start and end time in spans
 			var time_format	= 'LT';
-			// Remove trailing AM/PM
+			// Remove trailing AM/PM in agenda views
 			if( view.name.indexOf( 'agenda' ) > -1 ){
 				time_format = calendar.fullCalendar( 'option', 'noMeridiemTimeFormat' );
-			} else if( view.name.indexOf( 'basic' ) > -1 || view.name === 'month' ) {
-				time_format	= calendar.fullCalendar( 'option', 'smallTimeFormat' );
+			}
+			if( bookacti_localized.calendar_localization === 'wp_settings' ){
+				time_format = bookacti_convert_php_datetime_format_to_moment_js( bookacti_localized.wp_time_format );
 			}
 			element.find( '.fc-time' ).html( '<span class="bookacti-event-time-start">' + event.start.format( time_format ) + '</span><span class="bookacti-event-time-separator"> - </span><span class="bookacti-event-time-end">' + event.end.format( time_format ) + '</span>' );
 			
@@ -100,26 +107,11 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			}
 			
 			// Add background to basic views
-			if( view.name === 'month' || view.name === 'basicWeek' || view.name === 'basicDay' ) {
+			if( view.hasOwnProperty( 'dayGrid' ) ) {
 				var bg_div = $j( '<div />', {
 					'class': 'fc-bg'
 				});
 				element.append( bg_div );
-			}
-			
-			// Check if the event is on an exception
-			var event_repeat_freq = bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'repeat_freq' ];
-			if( event_repeat_freq ) {
-				if( event_repeat_freq !== 'none' ) {
-					if( bookacti.booking_system[ booking_system_id ][ 'exceptions' ] !== undefined 
-					&&  bookacti.booking_system[ booking_system_id ][ 'exceptions' ][ event.id ] !== undefined ) {
-						$j.each( bookacti.booking_system[ booking_system_id ][ 'exceptions' ][ event.id ], function ( i, excep ) {
-							if( excep.exception_type === 'date' && excep.exception_value === event.start.format( 'YYYY-MM-DD' ) ) {
-								event.render = 0;
-							}
-						});
-					}
-				}
 			}
 			
 			booking_system.trigger( 'bookacti_event_render', [ event, element, view ] );
@@ -131,7 +123,6 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			bookacti_add_class_according_to_event_size( element );
 		},
 		
-
 		eventAfterAllRender: function( view ) {
 			//Display element as picked or selected if they actually are
 			$j.each( bookacti.booking_system[ booking_system_id ][ 'picked_events' ], function( i, picked_event ) {
@@ -140,26 +131,59 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			
 			bookacti_refresh_picked_events_on_calendar( booking_system );
 		},
-
-		// eventClick : When an event is clicked
+		
 		eventClick: function( event, jsEvent, view ) {
-			bookacti_event_click( booking_system, event );
+			// Don't pick the event if it is not available
+			var is_available = bookacti_is_event_available( booking_system, event );
+			if( is_available ) { 
+				bookacti_event_click( booking_system, event );
+			}
+		},
+		
+		eventMouseover: function( event, jsEvent, view ) { 
+			var element = $j( this );
+			booking_system.trigger( 'bookacti_event_mouse_over', [ event, element ] );
+		},
+		
+		eventMouseout: function( event, jsEvent, view ) { 
+			var element = $j( this );
+			booking_system.trigger( 'bookacti_event_mouse_out', [ event, element ] );
 		}
-
-	}); 
+	};
 	
-	// Update calendar settings
-	bookacti_update_calendar_settings( booking_system );
+	if( bookacti_localized.calendar_localization === 'wp_settings' ) {
+		init_data.firstDay			= bookacti_localized.wp_start_of_week;
+		init_data.slotLabelFormat	= bookacti_convert_php_datetime_format_to_moment_js( bookacti_localized.wp_time_format );
+		init_data.timeFormat		= bookacti_convert_php_datetime_format_to_moment_js( bookacti_localized.wp_time_format );
+	}
+	
+	// Let third-party plugin change initial calendar data
+	booking_system.trigger( 'bookacti_calendar_init_data', [ init_data ] );
+	
+	// Generate the calendar
+	calendar.fullCalendar( init_data ); 
+	
+	// Make sure the event interval fit the view
+	var view = calendar.fullCalendar( 'getView' );
+	var interval = { 'start': moment.utc( view.start ), 'end': moment.utc( view.end ).subtract( 1, 'days' ) };
+	var is_view_larger_than_interval = false;
+	if( typeof bookacti.booking_system[ booking_system_id ][ 'events_interval' ] !== 'undefined' ) {
+		var event_interval_start= moment.utc( bookacti.booking_system[ booking_system_id ][ 'events_interval' ][ 'start' ] );
+		var event_interval_end	= moment.utc( bookacti.booking_system[ booking_system_id ][ 'events_interval' ][ 'end' ] );
+		if( event_interval_start.isAfter( interval.start ) || event_interval_end.isBefore( interval.end ) ) {
+			is_view_larger_than_interval = true;
+		}
+	}
 	
 	// Load events on calendar
-	if( ! reload_events && bookacti.booking_system[ booking_system_id ][ 'events' ].length ) {
+	if( ( ! reload_events || is_view_larger_than_interval ) && typeof bookacti.booking_system[ booking_system_id ][ 'events' ] !== 'undefined' ) {
 		// Fill calendar with events already fetched
-		bookacti_display_events_on_calendar( booking_system );
-		
-	} else if( reload_events ) {
+		if( bookacti.booking_system[ booking_system_id ][ 'events' ].length ) {
+			bookacti_display_events_on_calendar( booking_system );
+		}
+	}
+	if( reload_events || is_view_larger_than_interval ) {
 		// Fetch events from database
-		var view = calendar.fullCalendar( 'getView' );
-		var interval = { 'start': moment.utc( view.intervalStart ), 'end': moment.utc( view.intervalEnd ).subtract( 1, 'days' ) };
 		bookacti_fetch_events_from_interval( booking_system, interval );
 	}
 	
@@ -180,6 +204,12 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 	});
 	
 	bookacti.booking_system[ booking_system_id ][ 'load_events' ] = true;
+	
+	// Go to the first picked events
+	var picked_events = bookacti.booking_system[ booking_system_id ][ 'picked_events' ];
+	if( ! $j.isEmptyObject( bookacti.booking_system[ booking_system_id ][ 'picked_events' ] ) ) {
+		calendar.fullCalendar( 'gotoDate', moment( picked_events[ 0 ][ 'start' ] ) );
+	}
 	
 	booking_system.trigger( 'bookacti_after_calendar_set_up' );
 }
@@ -335,40 +365,6 @@ function bookacti_add_class_according_to_event_size( element ) {
 	if( $j( element ).innerHeight() < custom_size.small_height ){ element.addClass( 'bookacti-small-event' ).removeClass( 'bookacti-tiny-event' ); }
 	if( $j( element ).innerWidth() < custom_size.narrow_width )	{ element.addClass( 'bookacti-narrow-event' ).removeClass( 'bookacti-wide-event' ); }
 	if( $j( element ).innerWidth() > custom_size.wide_width )	{ element.addClass( 'bookacti-wide-event' ).removeClass( 'bookacti-narrow-event' ); element.removeClass( 'fc-short' ); }
-}
-
-
-// Dynamically update calendar settings
-function bookacti_update_calendar_settings( booking_system ) {
-	
-	var calendar			= booking_system.find( '.fc' ).addBack( '.fc' ).first();
-	if( ! calendar.data( 'fullCalendar' ) ) { return false; }
-	
-	var settings_to_update	= {};
-	var booking_system_id	= booking_system.attr( 'id' );
-	var template_data		= bookacti.booking_system[ booking_system_id ][ 'template_data' ];
-	var settings			= $j.extend( true, {}, template_data.settings ); // Clone template data settings to prevent third party to affect the original data
-	
-	var availability_period	= bookacti_get_availability_period( booking_system );
-	
-	if( template_data.start && template_data.end ) {
-		settings_to_update.validRange = {
-            "start": moment( availability_period.start ),
-            "end": moment( availability_period.end ).add( 1, 'days' )
-        };
-	}
-	
-	if( settings.minTime )		{ settings_to_update.minTime		= settings.minTime; }
-	if( settings.maxTime )		{ settings_to_update.maxTime		= settings.maxTime === '00:00' ? '24:00' : settings.maxTime; }
-	if( settings.snapDuration ) { settings_to_update.snapDuration	= settings.snapDuration; }
-	
-	calendar.trigger( 'bookacti_before_update_calendar_settings', [ settings_to_update, settings ] );
-	
-	if( ! $j.isEmptyObject( settings_to_update ) ) {
-		calendar.fullCalendar( 'option', settings_to_update );
-	}
-	
-	calendar.trigger( 'bookacti_calendar_settings_updated', [ settings_to_update, settings ] );
 }
 
 

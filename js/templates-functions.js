@@ -1,12 +1,17 @@
 // TEMPLATE
 
-// Change default template on change in the select box
+/**
+ * Change default template on change in the select box
+ * @version 1.7.18
+ * @param {int} selected_template_id
+ */
 function bookacti_switch_template( selected_template_id ) {
-	
 	if( selected_template_id ) {
+		$j( '#bookacti-template-picker' ).val( selected_template_id );
 		
 		// Prevent events to be loaded while templates are switched
 		bookacti.load_events = false;
+		var attributes = bookacti.booking_system[ 'bookacti-template-calendar' ];
 		
 		bookacti_start_template_loading();
 		
@@ -15,29 +20,28 @@ function bookacti_switch_template( selected_template_id ) {
 			url: ajaxurl,
 			data: { 'action': 'bookactiSwitchTemplate', 
 					'template_id': selected_template_id,
+					'attributes': JSON.stringify( attributes ),
 					'nonce': bookacti_localized.nonce_switch_template
 				},
 			type: 'POST',
 			dataType: 'json',
-			success: function( response ){
-				
+			success: function( response ) {
 				if( response.status === 'success' ) {
-					
 					// Change the global var
 					var is_first_template		= bookacti.selected_template ? false : true;
+					var loading_number_temp		= bookacti.booking_system[ 'bookacti-template-calendar' ][ 'loading_number' ];
 					bookacti.selected_template	= parseInt( selected_template_id );
 					bookacti.hidden_activities	= [];
 					
 					// Update data array
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'calendars' ]				= [ bookacti.selected_template ];
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'bookings' ]				= response.bookings;
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'exceptions' ]				= response.exceptions;
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'activities_data' ]		= response.activities_data;
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'groups_events' ]			= response.groups_events;
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'groups_data' ]			= response.groups_data;
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'group_categories_data' ]	= response.group_categories_data;
-					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'template_data' ]			= response.template_data;
+					bookacti.booking_system[ 'bookacti-template-calendar' ]	= response.booking_system_data;
 					
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'selected_events' ]		= [];
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'picked_events' ]			= [];
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'loading_number' ]			= loading_number_temp;
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'method' ]					= 'calendar';
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'past_events' ]			= true;
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'past_events_bookable' ]	= true;
 					
 					// Unlock dialogs triggering after first template is created and selected
 					if( is_first_template ) { 
@@ -85,22 +89,13 @@ function bookacti_switch_template( selected_template_id ) {
 					// SHORTCODE GENERATOR
 						// Update create form link template id
 						bookacti_update_create_form_link_template_id( bookacti.selected_template );
-						
-						// Update create form link activities
-						var activity_ids = [];
-						$j( '#bookacti-template-activity-list .activity-row .activity-show-hide' ).each( function(){
-							if( $j( this ).data( 'activity-visible' ) == 1 ) {
-								activity_ids.push( $j( this ).data( 'activity-id' ) );
-							}
-						});
-						bookacti_remove_activities_from_create_form_link( 'all' );
-						bookacti_add_activities_to_create_form_link( activity_ids );
-
+												
 
 					// TEMPLATE SETTINGS
 						// Update calendar settings
-						bookacti_update_calendar_settings( $j( '#bookacti-template-calendar' ) );
-					
+						$j( '#bookacti-template-calendar' ).replaceWith( '<div id="bookacti-template-calendar" class="bookacti-calendar"></div>' );
+						bookacti_load_template_calendar( $j( '#bookacti-template-calendar' ) );
+						
 					
 					// VIEW
 						// Go to today's date
@@ -167,20 +162,27 @@ function bookacti_switch_template( selected_template_id ) {
 
 // ACTIVITIES
 
+/**
+ * Initialize draggable activities
+ * @version 1.7.17
+ */
 function bookacti_init_activities() {
     $j( '#bookacti-template-activities-container .fc-event' ).each( function() {
-		
         // Make the event draggable using jQuery UI
-        $j(this).draggable({
+        $j( this ).draggable({
             zIndex: 1000,
-            revert: true, // will cause the event to go back to its original position after the drag
-            revertDuration: 100, // (millisecond) interpolation duration between event drop and original position
+            revert: true,
+            revertDuration: 100,
+			appendTo: 'parent',
+			helper: 'clone',
             start: function( event, ui ) { 
 				bookacti.is_dragging = true; 
+				$j( this ).css( 'visibility', 'hidden' ); 
 				$j( this ).parent().css( 'overflow', 'visible' ); 
 			},
             stop: function( event, ui ) { 
 				bookacti.is_dragging = false;
+				$j( this ).css( 'visibility', 'visible' );
 				$j( this ).parent().css( 'overflow', '' );
             }
         });
@@ -190,15 +192,27 @@ function bookacti_init_activities() {
 		$j( '#bookacti-template-activities-container .fc-event' ).addClass( 'bookacti-event-unavailable' );
 	}
 	
+	// Set a max height
+	if( $j( '#bookacti-template-activity-list' ).outerHeight() > 200 ) {
+		$j( '#bookacti-template-activity-list' ).css( 'height', 200 );
+	} else {
+		$j( '#bookacti-template-activity-list' ).css( 'height', 'auto' );
+	}
+	
 	// Display tuto if there is no more activities available
 	bookacti_display_activity_tuto_if_no_activity_available();
+	
+	// Update the show / hide icons
+	bookacti_refresh_show_hide_activities_icons();
 }
 
 
+/**
+ * Show / hide events when clicking the icon next to the activity
+ * @version 1.7.17
+ */
 function bookacti_init_show_hide_activities_switch() {
-
-	$j( '#bookacti-template-activity-list' ).on( 'click', '.activity-show-hide', function() { 
-
+	$j( 'body' ).on( 'click', '#bookacti-template-activity-list .activity-show-hide', function() { 
 		var activity_id = $j( this ).data( 'activity-id' );
 		var idx = $j.inArray( activity_id, bookacti.hidden_activities );
 
@@ -218,13 +232,30 @@ function bookacti_init_show_hide_activities_switch() {
 		}
 
 		$j( '#bookacti-template-calendar' ).fullCalendar( 'rerenderEvents' );
+	});
+}
 
-		// Update create form link
-		var is_visible = $j( this ).data( 'activity-visible' );
-		if( is_visible ) {
-			bookacti_add_activities_to_create_form_link( activity_id );
-		} else {
-			bookacti_remove_activities_from_create_form_link( activity_id );
+
+/**
+ * Update the show / hide icon next to the activity to reflect its current state
+ * @since 1.7.17
+ */
+function bookacti_refresh_show_hide_activities_icons() {
+	// Make all icons "visible"
+	var icons = $j( '#bookacti-template-activity-list .activity-show-hide' );
+	icons.addClass( 'dashicons-visibility' );
+	icons.removeClass( 'dashicons-hidden' );
+	icons.data( 'activity-visible', 1 );
+	icons.attr( 'data-activity-visible', 1 );
+	
+	// Set the hidden activities icons to "hidden"
+	$j.each( bookacti.hidden_activities, function( i, activity_id ) { 
+		if( $j( '#bookacti-template-activity-list .activity-show-hide[data-activity-id="' + activity_id + '"]' ).length ) {
+			var icon = $j( '#bookacti-template-activity-list .activity-show-hide[data-activity-id="' + activity_id + '"]' );
+			icon.removeClass( 'dashicons-visibility' );
+			icon.addClass( 'dashicons-hidden' );
+			icon.data( 'activity-visible', 0 );
+			icon.attr( 'data-activity-visible', 0 );
 		}
 	});
 }
@@ -234,35 +265,37 @@ function bookacti_init_show_hide_activities_switch() {
 
 // GROUPS OF EVENTS
 
+/**
+ * Init groups of events
+ * @version 1.7.6
+ */
 function bookacti_init_groups_of_events() {
-	if( $j( '#bookacti-template-calendar' ).length ) { 
-		// Refresh the display of selected events when you click on the View More link
-		$j( '#bookacti-template-calendar' ).on( 'click', '.fc-more', function(){
+	// Refresh the display of selected events when you click on the View More link
+	$j( 'body' ).on( 'click', '#bookacti-template-calendar .fc-more', function(){
+		bookacti_refresh_selected_events_display();
+	});
+
+	// Maybe display groups of events tuto
+	$j( 'body' ).on( 'bookacti_select_event bookacti_unselect_event bookacti_unselect_all_events', '#bookacti-template-calendar', function(){
+		bookacti_maybe_display_add_group_of_events_button();
+	});
+
+	// Exit group editing mode
+	$j( 'body' ).on( 'bookacti_select_event bookacti_unselect_event', '#bookacti-template-calendar', function(){
+		if( bookacti.booking_system[ 'bookacti-template-calendar' ][ 'selected_events' ].length <= 0 ) {
+			bookacti_unselect_all_events();
 			bookacti_refresh_selected_events_display();
-		});
-
-		// Maybe display groups of events tuto
-		$j( '#bookacti-template-calendar' ).on( 'bookacti_select_event bookacti_unselect_event bookacti_unselect_all_events', function(){
-			bookacti_maybe_display_add_group_of_events_button();
-		});
-
-		// Exit group editing mode
-		$j( '#bookacti-template-calendar' ).on( 'bookacti_select_event bookacti_unselect_event', function(){
-			if( bookacti.booking_system[ 'bookacti-template-calendar' ][ 'selected_events' ].length <= 0 ) {
-				bookacti_unselect_all_events();
-				bookacti_refresh_selected_events_display();
-			}
-		});
-	}
+		}
+	});
 	
 	// Expand groups of events
-	$j( '#bookacti-group-categories' ).on( 'click', '.bookacti-group-category-title', function(){
+	$j( 'body' ).on( 'click', '#bookacti-group-categories .bookacti-group-category-title', function(){
 		var category_id = $j( this ).parent().data( 'group-category-id' );
 		bookacti_expand_collapse_groups_of_events( category_id );
 	});
 	
 	// Select / Unselect events of a group
-	$j( '#bookacti-group-categories' ).on( 'click', '.bookacti-group-of-events-title', function(){
+	$j( 'body' ).on( 'click', '#bookacti-group-categories .bookacti-group-of-events-title', function(){
 		var is_selected	= $j( this ).parents( '.bookacti-group-of-events' ).hasClass( 'bookacti-selected-group' );
 		if( ! is_selected ) {
 			var group_id = $j( this ).parents( '.bookacti-group-of-events' ).data( 'group-id' );
@@ -275,11 +308,13 @@ function bookacti_init_groups_of_events() {
 }
 
 
-// Add a group category to the categories list
+/**
+ * Add a group category to the categories list
+ * @version 1.7.6
+ * @param {string} id
+ * @param {string} title
+ */
 function bookacti_add_group_category( id, title ) {
-	
-	var plugin_path = bookacti_localized.plugin_path;
-	
 	// Add the category row
 	$j( '#bookacti-group-categories' ).append(
 		"<div class='bookacti-group-category'  data-group-category-id='" + id + "' data-show-groups='0' data-visible='1' >"
@@ -302,7 +337,13 @@ function bookacti_add_group_category( id, title ) {
 }
 
 
-// Add a group of events to a category list
+/**
+ * Add a group of events to a category list
+ * @version 1.7.3
+ * @param {int} id
+ * @param {string} title
+ * @param {int} category_id
+ */
 function bookacti_add_group_of_events( id, title, category_id ) {
 	
 	// If the category id is not found, add a category
@@ -311,11 +352,10 @@ function bookacti_add_group_of_events( id, title, category_id ) {
 	}
 	
 	// Add the group row to the category
-	var group_short_title = title.length > 16 ? title.substr( 0, 16 ) + '&#8230;' : title;
 	$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).append(
 		"<div class='bookacti-group-of-events' data-group-id='" + id + "' >"
 	+		"<div class='bookacti-group-of-events-title' title='" + title + "'>"
-	+			group_short_title
+	+			title
 	+		"</div>"
 	+		"<div class='bookacti-update-group-of-events dashicons dashicons-admin-generic' ></div>"
 	+	"</div>"
@@ -359,24 +399,34 @@ function bookacti_select_events_of_group( group_id ) {
 }
 
 
-// Select an event
-function bookacti_select_event( event ) {
+/**
+ * Select an event
+ * @version 1.7.1
+ */
+function bookacti_select_event( raw_event ) {
 	
 	// Return false if we don't have both event id and event start
-	if( ( typeof event !== 'object' )
-	||  ( typeof event === 'object' && ( typeof event.id === 'undefined' || typeof event.start === 'undefined' ) )
-	||  ( typeof bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ][ event.id ] === 'undefined' ) ) {
+	if( ( typeof raw_event !== 'object' )
+	||  ( typeof raw_event === 'object' && ( typeof raw_event.id === 'undefined' || typeof raw_event.start === 'undefined' ) ) ) {
 		return false;
 	}
 	
-	var activity_id = bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ][ event.id ][ 'activity_id' ];
+	var activity_title = '';
+	if( ! raw_event.title && typeof bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ][ raw_event.id ] !== 'undefined' ) {
+		var activity_data = bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ][ raw_event.id ];
+		if( activity_data.title ) {
+			activity_title = activity_data.title;
+		} else if( $j( '.activity-row .fc-event[data-activity-id="' + activity_data.activity_id + '"]' ).length ) {
+			activity_title = $j( '.activity-row .fc-event[data-activity-id="' + activity_id + '"]' ).text();
+		}
+	}
 	
 	// Format event object
-	event = {
-		'id': event.id,
-		'title': event.title ? event.title : $j( '.activity-row .fc-event[data-activity-id="' + activity_id + '"]' ).text(),
-		'start': moment( event.start ),
-		'end': moment( event.end )
+	var event = {
+		'id': raw_event.id,
+		'title': raw_event.title ? raw_event.title : activity_title,
+		'start': moment( raw_event.start ),
+		'end': moment( raw_event.end )
 	};
 	
 	// Because of popover and long events (spreading on multiple days), 
@@ -384,11 +434,12 @@ function bookacti_select_event( event ) {
 	var elements = $j( '.fc-event[data-event-id="' + event.id + '"][data-event-start="' + event.start.format( 'YYYY-MM-DD HH:mm:ss' ) + '"]' );
 	
 	// Format the selected event (because of popover, the same event can appears twice)
-	elements.addClass( 'bookacti-selected-event' );
-	
-	elements.find( '.bookacti-event-action-select-checkbox' ).prop( 'checked', true );
-	elements.find( '.bookacti-event-actions' ).show();
-	elements.find( '.bookacti-event-action-select' ).show();
+	if( elements.length ) {
+		elements.addClass( 'bookacti-selected-event' );
+		elements.find( '.bookacti-event-action-select-checkbox' ).prop( 'checked', true );
+		elements.find( '.bookacti-event-actions' ).show();
+		elements.find( '.bookacti-event-action-select' ).show();
+	}
 
 	// Keep picked events in memory 
 	bookacti.booking_system[ 'bookacti-template-calendar' ][ 'selected_events' ].push({ 
@@ -404,43 +455,44 @@ function bookacti_select_event( event ) {
 }
 
 
-// Unselect an event
-function bookacti_unselect_event( event, start, all ) {
-	
+/**
+ * Unselect an event
+ * @version 1.7.3
+ * @param {object} event
+ * @param {boolean} all
+ * @returns {boolean}
+ */
+function bookacti_unselect_event( event, all ) {
 	// Determine if all event should be unselected
 	all = all ? true : false;
 	
 	// Return false if we don't have both event id and event start
 	if( ( typeof event !== 'object' && ! $j.isNumeric( event ) )
 	||  ( typeof event === 'object' && ( typeof event.id === 'undefined' || typeof event.start === 'undefined' ) )
-	||  ( $j.isNumeric( event ) && ! all && typeof start === 'undefined' ) ) {
+	||  ( $j.isNumeric( event ) && ! all ) ) {
 		return false;
 	}
 	
+	// Format start values to object
 	if( typeof event !== 'object' ) {
-		// Format start values to object
 		var event_id = event;
-		start	= start instanceof moment ? start : moment( start ).isValid() ? moment( start ) : false;
-		event	= {
-			'id': event_id,
-			'start': start
-		};
+		event = { 'id': event_id };
 	}
 	
 	// Because of popover and long events (spreading on multiple days), 
 	// the same event can appears twice, so we need to apply changes on each
-	var elements = $j( '.fc-event[data-event-id="' + event.id + '"]' );
-	if( ! all && event.start ) {
-		elements = $j( '.fc-event[data-event-id="' + event.id + '"][data-event-start="' + event.start.format( 'YYYY-MM-DD HH:mm:ss' ) + '"]' );
+	var event_start = event.start instanceof moment ? event.start.format( 'YYYY-MM-DD HH:mm:ss' ) : event.start;
+	var elements = $j( '.fc-event[data-event-id="' + event.id + '"][data-event-start="' + event_start + '"]' );
+	
+	if( elements.length ) {
+		// Format the selected event(s)
+		elements.removeClass( 'bookacti-selected-event' );
+
+		// Specific treatment for calendar editor
+		elements.find( '.bookacti-event-action-select-checkbox' ).prop( 'checked', false );
+		elements.find( '.bookacti-event-action-select' ).hide();
 	}
-	
-	// Format the selected event(s)
-	elements.removeClass( 'bookacti-selected-event' );
-	
-	// Specific treatment for calendar editor
-	elements.find( '.bookacti-event-action-select-checkbox' ).prop( 'checked', false );
-	elements.find( '.bookacti-event-action-select' ).hide();
-	
+
 	// Remove selected event(s) from memory 
 	var selected_events = $j.grep( bookacti.booking_system[ 'bookacti-template-calendar' ][ 'selected_events' ], function( selected_event ){
 		if( selected_event.id == event.id 
@@ -457,6 +509,8 @@ function bookacti_unselect_event( event, start, all ) {
 	bookacti.booking_system[ 'bookacti-template-calendar' ][ 'selected_events' ] = selected_events;
 	
 	$j( '#bookacti-template-calendar' ).trigger( 'bookacti_unselect_event', [ event, all ] );
+	
+	return true;
 }
 
 
@@ -508,47 +562,23 @@ function bookacti_refresh_selected_events_display() {
 
 
 
-// Create form link
+// CREATE FORM
 
-// Update create form link template_id
+/**
+ * Update the template_id parameter of the URL to create a booking form
+ * @version 1.7.17
+ * @param {int} new_template_id
+ */
 function bookacti_update_create_form_link_template_id( new_template_id ) {
 	// Replace the old template id with the new one
-	$j( '#bookacti-calendar-integration-tuto-container input[name="calendar_field[calendars][]"]' ).val( new_template_id );
+	$j( '#bookacti-calendar-integration-tuto-container input[name="calendar_field[calendars]"]' ).val( new_template_id );
 	bookacti_update_create_form_link_url();
 }
 
-
-// Add activities to the create form link parameters
-function bookacti_add_activities_to_create_form_link( activity_ids ) {
-	if( $j.isNumeric( activity_ids ) ) { activity_ids = [ activity_ids ]; }
-	// Add activity ids
-	$j.each( activity_ids, function( i, activity_id ){
-		var field = "<input type='hidden' name='calendar_field[activities][]' value='" + activity_id + "'/>";
-		$j( '#bookacti-calendar-integration-tuto-container' ).prepend( field );
-	});
-	bookacti_update_create_form_link_url();
-}
-
-
-// Remove activities to the create form link parameters
-function bookacti_remove_activities_from_create_form_link( activity_ids ) {
-	// Remove all activity ids
-	if( activity_ids === 'all' ) {
-		$j( '#bookacti-calendar-integration-tuto-container input[name="calendar_field[activities][]"]' ).remove();
-	} 
-	
-	// Remove specific activity ids
-	else {
-		if( $j.isNumeric( activity_ids ) ) { activity_ids = [ activity_ids ]; }
-		$j.each( activity_ids, function( i, activity_id ){
-			$j( '#bookacti-calendar-integration-tuto-container input[name="calendar_field[activities][]"][value="' + activity_id + '"]' ).remove();
-		});
-	}
-	bookacti_update_create_form_link_url();
-}
-
-
-// Update the URL of the create form link according to the hidden inputs
+/**
+ * Update the URL of the create a booking form according to the hidden inputs
+ * @version 1.7.17
+ */
 function bookacti_update_create_form_link_url() {
 	var base_url	= $j( '#bookacti-create-form-link' ).data( 'base-url' );
 	var parameters	= $j( '#bookacti-calendar-integration-tuto-container input' ).serialize();
@@ -560,7 +590,12 @@ function bookacti_update_create_form_link_url() {
 
 // CALENDAR and EVENTS
 
-// Fetch events on template calendar
+/**
+ * Fetch events on template calendar
+ * @version 1.7.6
+ * @param {int} event_id
+ * @param {object} interval
+ */
 function bookacti_fetch_events_on_template( event_id, interval ) {
    
 	event_id = event_id || null;
@@ -587,6 +622,12 @@ function bookacti_fetch_events_on_template( event_id, interval ) {
         dataType: 'json',
         success: function( response ){
 			if( response.status === 'success' ) {
+				// Extend or replace the events array if it was empty
+				if( $j.isEmptyObject( bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events' ] ) ) {
+					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events' ] = response.events;
+				} else {
+					$j.extend( bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events' ], response.events );
+				}
 				
 				// Extend or replace the events data array if it was empty
 				if( $j.isEmptyObject( bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ] ) ) {
@@ -656,6 +697,7 @@ function bookacti_delete_event( event ) {
 	$j( '#bookacti-template-calendar' ).fullCalendar( 'removeEvents', event.id );
 	$j( '#bookacti-template-calendar' ).fullCalendar( 'refetchEvents' );
 }
+
 
 
 
@@ -756,32 +798,39 @@ function bookacti_is_locked_event( event_id ) {
 }
 
 
-// Unbind occurences of a booked event
+/**
+ * Unbind occurences of a booked event
+ * @version 1.7.10
+ * @param {object} event
+ * @param {string} occurences
+ */
 function bookacti_unbind_occurrences( event, occurences ) {
-	
-    bookacti_start_template_loading();
-    
-    $j.ajax({
-        url: ajaxurl, 
-        data: { 'action': 'bookactiUnbindOccurences', 
-                'unbind': occurences,
-                'event_id': event.id,
-                'event_start': event.start.format( 'YYYY-MM-DD HH:mm:ss' ),
-                'event_end': event.end.format( 'YYYY-MM-DD HH:mm:ss' ),
-				'interval': bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_interval' ],
-				'nonce': bookacti_localized.nonce_unbind_occurences
-            },
-        type: 'POST',
-        dataType: 'json',
-        success: function( response ){
-			
-			if( response.status === 'success' ){
-				
+	var data = { 
+		'action': 'bookactiUnbindOccurences', 
+		'unbind': occurences,
+		'event_id': event.id,
+		'event_start': event.start.format( 'YYYY-MM-DD HH:mm:ss' ),
+		'event_end': event.end.format( 'YYYY-MM-DD HH:mm:ss' ),
+		'interval': bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_interval' ],
+		'nonce': bookacti_localized.nonce_unbind_occurences
+	};
+
+	$j( '#bookacti-template-container' ).trigger( 'bookacti_unbind_occurences_before', [ data, event, occurences ] );
+
+	bookacti_start_template_loading();
+
+	$j.ajax({
+		url: ajaxurl, 
+		data: data,
+		type: 'POST',
+		dataType: 'json',
+		success: function( response ){
+			if( response.status === 'success' ) {
 				var new_event_id = response.new_event_id;
-				
+
 				// Unselect the event or occurences of the event
-				bookacti_unselect_event( event, undefined, true );
-				
+				bookacti_unselect_event( event, true );
+
 				// Update affected calendar data
 				bookacti.booking_system[ 'bookacti-template-calendar' ][ 'exceptions' ]						= response.exceptions;
 				bookacti.booking_system[ 'bookacti-template-calendar' ][ 'groups_events' ]					= response.groups_events;
@@ -789,36 +838,38 @@ function bookacti_unbind_occurrences( event, occurences ) {
 				if( typeof response.events_data[ event.id ] !== 'undefined' ) {
 					bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ][ event.id ]	= response.events_data[ event.id ];
 				}
-				
+
 				// If we unbound all booked occurences, we need to replace the old events by the new ones
 				if( occurences === 'booked' ) {
 					$j( '#bookacti-template-calendar' ).fullCalendar( 'removeEvents', event.id );
 				}
-				
+
 				// Load new events on calendar
 				$j( '#bookacti-template-calendar' ).fullCalendar( 'addEventSource', response.events );
-				
+
 				// Calling addEventSource will rerender events and then new exceptions will be taken into account
 				
-            } else {
+				$j( '#bookacti-template-container' ).trigger( 'bookacti_occurences_unbound', [ response, data, event, occurences ] );
+				
+			} else {
 				var message_error = bookacti_localized.error_unbind_occurences;
 				if( response.error === 'not_allowed' ) {
 					message_error += '\n' + bookacti_localized.error_not_allowed;
 				}
 				alert( message_error );
-            }
-        },
-        error: function( e ){
-            alert( 'AJAX ' + bookacti_localized.error_unbind_occurences );
-            console.log( e );
-        },
-        complete: function() { 
-            bookacti_stop_template_loading();
-        }
-    });
+			}
+		},
+		error: function( e ){
+			alert( 'AJAX ' + bookacti_localized.error_unbind_occurences );
+			console.log( e );
+		},
+		complete: function() { 
+			bookacti_stop_template_loading();
+		}
+	});
 
-    //Close the modal dialog
-    $j( '#bookacti-unbind-booked-event-dialog' ).dialog( 'close' );
+	// Close the modal dialog
+	$j( '#bookacti-unbind-booked-event-dialog' ).dialog( 'close' );
 }
 
 
@@ -843,7 +894,11 @@ function bookacti_stop_template_loading() {
 	}
 }
 
-// Enter loading state and prevent user from doing anything else
+
+/**
+ * Enter loading state and prevent user from doing anything else
+ * @version 1.7.18
+ */
 function bookacti_enter_template_loading_state() {
 	
 	var loading_div =	'<div class="bookacti-loading-alt">' 
@@ -867,12 +922,17 @@ function bookacti_enter_template_loading_state() {
 	
 	bookacti.blocked_events = true;
 	$j( '#bookacti-template-sidebar .dashicons' ).addClass( 'bookacti-disabled' );
-	$j( '.bookacti-template-dialogs' ).find( 'input, select, button' ).attr( 'disabled', true );
+	$j( '.bookacti-template-dialog' ).find( 'input, select, button' ).attr( 'disabled', true );
 	$j( '#bookacti-template-picker' ).attr( 'disabled', true );
 	$j( '#bookacti-template-calendar' ).fullCalendar( 'rerenderEvents' );
 }
 
-// Exit loading state and allow user to keep editing templates
+
+/**
+ * Exit loading state and allow user to continue editing templates
+ * @version 1.7.18
+ * @param {boolean} force_exit
+ */
 function bookacti_exit_template_loading_state( force_exit ) {
 	
 	force_exit = force_exit || false;
@@ -884,7 +944,7 @@ function bookacti_exit_template_loading_state( force_exit ) {
 	
 	bookacti.blocked_events = false;
 	$j( '#bookacti-template-sidebar .dashicons' ).removeClass( 'bookacti-disabled' );
-	$j( '.bookacti-template-dialogs' ).find( 'input, select, button' ).attr( 'disabled', false );
+	$j( '.bookacti-template-dialog' ).find( 'input, select, button' ).attr( 'disabled', false );
 	$j( '#bookacti-template-picker' ).attr( 'disabled', false );
 	$j( '#bookacti-template-calendar' ).fullCalendar( 'rerenderEvents' );
 }
@@ -927,7 +987,13 @@ function bookacti_maybe_display_add_group_of_events_button() {
 }
 
 
-// Expand or Collapse groups of events
+/**
+ * Expand or Collapse groups of events
+ * @version 1.7.14
+ * @param {int} category_id
+ * @param {string} force_to
+ * @param {boolean} one_by_one
+ */
 function bookacti_expand_collapse_groups_of_events( category_id, force_to, one_by_one ) {
 	one_by_one	= one_by_one ? true : false;
 	force_to	= $j.inArray( force_to, [ 'expand', 'collapse' ] ) >= 0 ? force_to : false;
@@ -936,7 +1002,9 @@ function bookacti_expand_collapse_groups_of_events( category_id, force_to, one_b
 	if( ( is_shown || force_to === 'collapse' ) && force_to !== 'expand' ) {
 		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"]' ).attr( 'data-show-groups', 0 );
 		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"]' ).data( 'show-groups', 0 );
-		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).slideUp( 200 );
+		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).slideUp( 200, function() {
+			bookacti_set_editor_group_of_events_max_height( category_id );
+		});
 	} else if( ( ! is_shown || force_to === 'expand' ) && force_to !== 'collapse' ) {
 		
 		// Collapse the others if one_by_one is set to true
@@ -944,7 +1012,31 @@ function bookacti_expand_collapse_groups_of_events( category_id, force_to, one_b
 		
 		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"]' ).attr( 'data-show-groups', 1 );
 		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"]' ).data( 'show-groups', 1 );
-		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).slideDown( 200 );
+		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).slideDown( 200, function() {
+			bookacti_set_editor_group_of_events_max_height( category_id );
+		});
+	}
+}
+
+
+/**
+ * Set the category list max height and the events groups max height dynamically
+ * @since 1.7.14
+ * @param {int} category_id
+ */
+function bookacti_set_editor_group_of_events_max_height( category_id ) {
+	// Set a max height to the group list
+	if( $j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).outerHeight() >= 150 ) {
+		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).css( 'height', 150 );
+	} else {
+		$j( '.bookacti-group-category[data-group-category-id="' + category_id + '"] .bookacti-groups-of-events-editor-list' ).css( 'height', 'auto' );
+	}
+	
+	// Set a max height to the category list
+	if( $j( '#bookacti-group-categories' ).outerHeight() > 200 ) {
+		$j( '#bookacti-group-categories' ).css( 'height', 200 );
+	} else {
+		$j( '#bookacti-group-categories' ).css( 'height', 'auto' );
 	}
 }
 
@@ -1069,4 +1161,30 @@ function bookacti_hide_event_actions( element, event ) {
 	} else {
 		element.find( '.bookacti-event-action-select' ).hide();
 	}
+}
+
+
+/**
+ * Initialize visual feedbacks when an event is duplicated
+ * @since 1.7.14
+ * @version 1.7.15
+ */
+function bookacti_init_event_duplication_feedbacks() {
+	$j( document ).on( 'keydown', function( e ) {
+		if( e.altKey ) {
+			alt_key_down = true;
+			if( bookacti.is_hovering || bookacti.is_dragging ) {
+				$j( '#bookacti-template-container .bookacti-event-dragged, #bookacti-template-container .bookacti-event-over, #bookacti-template-container .fc-helper' ).addClass( 'bookacti-duplicate-event' );
+			}
+			e.stopPropagation();
+			e.preventDefault();
+		}
+	});
+	$j( document ).on( 'keyup', function( e ) {
+		if( e.keyCode == 18 ) {
+			$j( '#bookacti-template-container .bookacti-duplicate-event' ).removeClass( 'bookacti-duplicate-event' );
+			e.stopPropagation();
+			e.preventDefault();
+		}
+	});
 }

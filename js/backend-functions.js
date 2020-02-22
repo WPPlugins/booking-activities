@@ -1,5 +1,4 @@
 $j( document ).ready( function() { 
-	
 	// Update multilangual fields with Qtranslate X
 	$j( '.qtranxs-translatable' ).on( 'keyup', function() {
 		bookacti_update_qtx_field( this );
@@ -18,19 +17,6 @@ $j( document ).ready( function() {
 		bookacti_switch_select_to_multiple( this );
 	});
 	
-	//Show or hide activities depending on the selected template
-	// On load
-	if( $j( '#_bookacti_template' ).length ) { 
-		var template_ids	= $j( '#_bookacti_template' ).val();
-		var options			= $j( '[data-bookacti-show-if-templates]' );
-		bookacti_show_hide_template_related_options( template_ids, options ); 
-	}
-	// On change
-	$j( '#_bookacti_template' ).on( 'change', function(){ 
-		var template_ids	= $j( this ).val();
-		var options			= $j( '[data-bookacti-show-if-templates]' );
-		bookacti_show_hide_template_related_options( template_ids, options );
-	});
 	
 	// Tooltip
 	bookacti_init_tooltip();
@@ -46,6 +32,38 @@ $j( document ).ready( function() {
 		window.location.replace( url );
 	});
 	
+	
+	/**
+	 * Init select2
+	 * @since 1.7.19
+	 */
+	bookacti_select2_init();
+	
+	
+	/**
+	 * Allow select2 to work in a jquery-ui dialog
+	 * @since 1.7.19
+	 */
+	$j( '.bookacti-backend-dialog' ).dialog({
+		autoOpen: false,
+		open: function() {
+			if( $j.ui && $j.ui.dialog && ! $j.ui.dialog.prototype._allowInteractionRemapped && $j( this ).closest( '.ui-dialog' ).length ) {
+				if( $j.ui.dialog.prototype._allowInteraction ) {
+					$j.ui.dialog.prototype._allowInteraction = function( e ) {
+						if( $j( e.target ).closest( '.select2-drop' ).length ) { return true; }
+						if( typeof ui_dialog_interaction === 'undefined' ) { return true; }
+						return ui_dialog_interaction.apply( this, arguments );
+					};
+					$j.ui.dialog.prototype._allowInteractionRemapped = true;
+				} else {
+					$j.error( 'You must upgrade jQuery UI or else.' );
+				}
+			}
+		},
+		_allowInteraction: function( event ) {
+			return ! ( ( ! $j( event.target ).is( '.select2-input' ) ) || this._super( event ) );
+		}
+	});
 });
 
 
@@ -163,7 +181,7 @@ function bookacti_empty_all_dialog_forms( scope ) {
 
 /**
  * Fill custom settings fields in a form
- * @version 1.5.4
+ * @version 1.7.19
  * @param {array} fields
  * @param {string} field_prefix
  * @param {qtring} scope
@@ -180,7 +198,29 @@ function bookacti_fill_fields_from_array( fields, field_prefix, scope ) {
 			bookacti_fill_fields_from_array( value, field_name, scope );
 			return true; // Jump to next field
 		}
-
+		
+		// Switch select multiple to simple
+		if( $j( scope + 'select[name="' + field_name + '[]"]' ).length && ( ! $j.isArray( value ) || ( $j.isArray( value ) && value.length <= 1 ) ) ) {
+			var field_id = $j( scope + 'select[name="' + field_name + '[]"]' ).attr( 'id' );
+			if( $j( scope + 'input.bookacti-multiple-select[data-select-id="' + field_id + '"]' ).length ) {
+				$j( scope + 'input.bookacti-multiple-select[data-select-id="' + field_id + '"]' ).prop( 'checked', false );
+				bookacti_switch_select_to_multiple( scope + 'input.bookacti-multiple-select[data-select-id="' + field_id + '"]' );
+				$j( scope + 'select[name="' + field_name + '"] option' ).prop( 'selected', false );
+			}
+		}
+		// Switch simple select to multiple
+		if( $j( scope + 'select[name="' + field_name + '"]' ).length && $j.isArray( value ) && value.length > 1 ) {
+			if( value.length === 1 ) { value = value[0]; }
+			else {
+				var field_id = $j( scope + 'select[name="' + field_name + '"]' ).attr( 'id' );
+				if( $j( scope + 'input.bookacti-multiple-select[data-select-id="' + field_id + '"]' ).length ) {
+					$j( scope + 'input.bookacti-multiple-select[data-select-id="' + field_id + '"]' ).prop( 'checked', true );
+					bookacti_switch_select_to_multiple( scope + 'input.bookacti-multiple-select[data-select-id="' + field_id + '"]' );
+					$j( scope + 'select[name="' + field_name + '[]"] option' ).prop( 'selected', false );
+				}
+			}
+		}
+		
 		// Checkbox
 		if( $j( scope + 'input[type="checkbox"][name="' + field_name + '[]"]' ).length 
 		||  $j( scope + 'input[type="checkbox"][name="' + field_name + '"]' ).length ) {
@@ -204,11 +244,6 @@ function bookacti_fill_fields_from_array( fields, field_prefix, scope ) {
 		} else if( $j( scope + 'select[name="' + field_name + '"]' ).length ) {
 			$j( scope + 'select[name="' + field_name + '"] option[value="' + value + '"]' ).prop( 'selected', true );
 			$j( scope + 'select[name="' + field_name + '"]' ).trigger( 'change' );
-			// Update user-selectbox
-			if( $j( scope + 'select[name="' + field_name + '"].bookacti-user-selectbox' ).length ) {
-				var new_value = $j( scope + 'select[name="' + field_name + '"].bookacti-user-selectbox option:selected' ).html();
-				$j( scope + 'select[name="' + field_name + '"].bookacti-user-selectbox' ).siblings( '.bookacti-combobox' ).find( '.bookacti-combobox-input' ).val( new_value );
-			}
 
 		// Select multiple
 		} else if( $j( scope + 'select[name="' + field_name + '[]"]' ).length ) {
@@ -242,16 +277,18 @@ function bookacti_fill_fields_from_array( fields, field_prefix, scope ) {
 
 /**
  * Switch a selectbox to multiple
- * @version 1.5.8
+ * @version 1.7.17
  * @param {dom_element} checkbox
  */
 function bookacti_switch_select_to_multiple( checkbox ) {
-	
 	if( ! $j( checkbox ).length ) { return; }
 	
 	var select_id	= $j( checkbox ).data( 'select-id' );
 	var select_name	= $j( 'select#' + select_id ).attr( 'name' );;
 	var is_checked	= $j( checkbox ).is( ':checked' );
+	
+	// Get the currently selected values
+	var values = $j( 'select#' + select_id ).val();
 	
 	$j( 'select#' + select_id ).prop( 'multiple', is_checked );
 	
@@ -261,7 +298,6 @@ function bookacti_switch_select_to_multiple( checkbox ) {
 	$j( 'select#' + select_id + ' option[value="parent"]' ).prop( 'disabled', is_checked );
 	$j( 'select#' + select_id + ' option[value="site"]' ).prop( 'disabled', is_checked );
 	$j( 'select#' + select_id + ' option:disabled:selected' ).prop( 'selected', false );
-	$j( 'select#' + select_id + ' option:not(:visible):selected' ).prop( 'selected', false );
 	
 	// Add the [] at the end of the select name
 	if( is_checked && select_name.indexOf( '[]' ) < 0 ) { 
@@ -271,9 +307,33 @@ function bookacti_switch_select_to_multiple( checkbox ) {
 		$j( 'select#' + select_id ).attr( 'name', select_name.replace( '[]', '' ) ); 
 		$j( checkbox ).closest( '.bookacti-multiple-select-container' ).find( 'label span.dashicons' ).removeClass( 'dashicons-minus' ).addClass( 'dashicons-plus' );
 	}
+	
+	// Select the first available value
+	if( ! is_checked ) {
+		var first_available_value = $j( 'select#' + select_id + ' option:not(:disabled):first' ).length ? $j( 'select#' + select_id + ' option:not(:disabled):first' ).val() : '';
+		if( values ) {
+			if( ! $j.isArray( values ) ) { values = [ values ]; }
+			$j.each( values, function( i, value ) {
+				var option = $j( 'select#' + select_id + ' option[value="' + value + '"]' );
+				if( option.length ) {
+					if( ! option.is( ':disabled' ) ) {
+						first_available_value = option.attr( 'value' );
+						return false;
+					}
+				}
+			});
+		}
+		$j( 'select#' + select_id ).val( first_available_value ).trigger( 'change' );
+	}
 }
 
-// Show or hide activities depending on the selected template
+
+/**
+ * Show or hide activities depending on the selected template
+ * @version 1.7.0
+ * @param {array} template_ids
+ * @param {dom_element} options
+ */
 function bookacti_show_hide_template_related_options( template_ids, options ) {
 	
 	// Init variables
@@ -282,6 +342,7 @@ function bookacti_show_hide_template_related_options( template_ids, options ) {
 	if( $j.isNumeric( template_ids ) ) { template_ids = [ template_ids ]; }
 	
 	// Show all
+	options.prop( 'disabled', false );
 	options.removeClass( 'bookacti-hide-fields' );
 	
 	// Hide not allowed
@@ -310,6 +371,7 @@ function bookacti_show_hide_template_related_options( template_ids, options ) {
 				change_selected.push( option ); 
 			}
 			option.addClass( 'bookacti-hide-fields' );
+			option.prop( 'disabled', true );
 		}
 	});
 

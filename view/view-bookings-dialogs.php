@@ -1,7 +1,7 @@
 <?php 
 /**
  * Frontend and Backend booking dialogs
- * @version 1.5.0
+ * @version 1.7.4
  */
 
 // Exit if accessed directly
@@ -21,48 +21,56 @@ $messages = bookacti_get_messages();
 <div id='bookacti-refund-booking-dialog' 
 	 class='bookacti-backend-dialog bookacti-bookings-dialog' 
 	 style='display:none;' 
-	 title='<?php echo current_user_can( 'bookacti_edit_bookings' ) ? esc_html_x( 'Refund a booking', 'Dialog title', BOOKACTI_PLUGIN_NAME ) : apply_filters( 'bookacti_translate_text', $messages[ 'refund_dialog_title' ][ 'value' ] ); ?>'>
+	 title='<?php echo current_user_can( 'bookacti_edit_bookings' ) ? esc_html_x( 'Refund a booking', 'Dialog title', 'booking-activities' ) : apply_filters( 'bookacti_translate_text', $messages[ 'refund_dialog_title' ][ 'value' ] ); ?>'>
 </div>
 
 <div id='bookacti-refund-booking-confirm-dialog' 
 	 class='bookacti-backend-dialog bookacti-bookings-dialog' 
 	 style='display:none;' 
-	 title='<?php echo esc_html__( 'Refund confirmation', BOOKACTI_PLUGIN_NAME ); ?>'>
+	 title='<?php echo esc_html__( 'Refund confirmation', 'booking-activities' ); ?>'>
 </div>
 
 <!-- Frontend and backend - Reschedule booking -->
 <div id='bookacti-reschedule-booking-dialog' class='bookacti-backend-dialog bookacti-bookings-dialog' title='<?php echo apply_filters( 'bookacti_translate_text', $messages[ 'reschedule_dialog_title' ][ 'value' ] ); ?>'>
-	<div>
-<?php 
-	$reschedule_booking_method = apply_filters( 'bookacti_reschedule_booking_method', 'calendar' );
-	$atts = array( 
-		'method'				=> $reschedule_booking_method,
-		'id'					=> 'bookacti-booking-system-reschedule',
-		'class'					=> is_admin() ? 'admin-booking-system' : '',
-		'past_events'			=> is_admin() ? 1 : 0,
-		'past_events_bookable'	=> is_admin() ? 1 : 0,
-		'auto_load'				=> 0
-	);
-	bookacti_get_booking_system( $atts, true );
-?>
-	</div>
-	<div>
-<?php
-	if( is_admin() ) {
-?>
-		<label for='bookacti-send-notifications-on-reschedule' ><?php esc_html_e( 'Send notifications', BOOKACTI_PLUGIN_NAME ); ?></label>
-<?php 
-		$args = array(
-			'type'	=> 'checkbox',
-			'name'	=> 'send-notifications-on-reschedule',
-			'id'	=> 'bookacti-send-notifications-on-reschedule',
-			'value'	=> 0,
-			'tip'	=> __( 'Whether to notify the customer of the booking reschedule.', BOOKACTI_PLUGIN_NAME )
-		);
-		bookacti_display_field( $args );
-	}
-?>
-	</div>
+	<form class='bookacti-booking-form bookacti-reschedule-booking-form'>
+		<div>
+			<?php 
+				$reschedule_booking_method = apply_filters( 'bookacti_reschedule_booking_method', 'calendar' );
+				$atts = array( 
+					'method'					=> $reschedule_booking_method,
+					'id'						=> 'bookacti-booking-system-reschedule',
+					'class'						=> is_admin() ? 'admin-booking-system' : '',
+					'form_action'				=> 'default',
+					'when_perform_form_action'	=> 'on_submit',
+					'past_events'				=> is_admin() ? 1 : 0,
+					'past_events_bookable'		=> is_admin() ? 1 : 0,
+					'auto_load'					=> 0
+				);
+				
+				// Format booking system attributes
+				$atts = bookacti_format_booking_system_attributes( $atts );
+				
+				bookacti_get_booking_system( $atts, true );
+			?>
+			<input type='hidden' class='bookacti-quantity' value='1'/>
+		</div>
+		<div>
+			<?php if( is_admin() ) { ?>
+				<label for='bookacti-send-notifications-on-reschedule' ><?php esc_html_e( 'Send notifications', 'booking-activities' ); ?></label>
+			<?php 
+					$args = array(
+						'type'	=> 'checkbox',
+						'name'	=> 'send-notifications-on-reschedule',
+						'id'	=> 'bookacti-send-notifications-on-reschedule',
+						'value'	=> 0,
+						'tip'	=> __( 'Whether to notify the customer of the booking reschedule.', 'booking-activities' )
+					);
+					bookacti_display_field( $args );
+				}
+			?>
+		</div>
+		<?php do_action( 'bookacti_reschedule_booking_dialog_after' ); ?>
+	</form>
 </div>
 
 <?php do_action( 'bookacti_bookings_dialogs' );

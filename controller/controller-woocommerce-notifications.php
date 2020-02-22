@@ -4,19 +4,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * Send one notification per booking to admin and customer when an order contining bookings is made or when its status changes
- *
  * @since 1.2.2
- * @version 1.5.4
+ * @version 1.7.18
  * @param WC_Order $order
  * @param string $new_status
  * @param array $args
  */
 function bookacti_send_notification_when_order_status_changes( $order, $new_status, $args = array() ) {
-
-	if( is_numeric( $order ) ) {
-		$order = wc_get_order( $order );
-	}
-	
+	if( is_numeric( $order ) ) { $order = wc_get_order( $order ); }
 	if( ! $order ) { return; }
 	
 	$action = isset( $_REQUEST[ 'action' ] ) ? $_REQUEST[ 'action' ] : '';
@@ -40,30 +35,31 @@ function bookacti_send_notification_when_order_status_changes( $order, $new_stat
 	// Do not send notifications at all for transitionnal order status, 
 	// because the booking is still considered as temporary
 	$order_status = $order->get_status();
-	if( $order_status === 'pending' && $new_status === 'pending' 
-	||  $order_status === 'failed' && $new_status === 'cancelled' ) { return; }
-
+	if( ( $order_status === 'pending' && $new_status === 'pending' )
+	||  ( $order_status === 'failed' && $new_status === 'cancelled' ) ) { return; }
+	
 	$order_items = $order->get_items();
 	if( ! $order_items ) { return; }
-
+	
+	$in__booking_id			= ! empty( $args[ 'booking_ids' ] ) ? $args[ 'booking_ids' ] : array();
+	$in__booking_group_id	= ! empty( $args[ 'booking_group_ids' ] ) ? $args[ 'booking_group_ids' ] : array();
+	
 	foreach( $order_items as $order_item_id => $item ) {
-		
 		// Check if the order item is a booking, or skip it
 		if( ! $item || ( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] ) ) ) { continue; }
+		
+		// Make sure the booking is part of those updated
+		if( isset( $item[ 'bookacti_booking_id' ] ) && ( $in__booking_id || $in__booking_group_id ) && ! in_array( $item[ 'bookacti_booking_id' ], $in__booking_id ) ) { continue; }
+		if( isset( $item[ 'bookacti_booking_group_id' ] ) && ( $in__booking_id || $in__booking_group_id ) && ! in_array( $item[ 'bookacti_booking_group_id' ], $in__booking_group_id ) ) { continue; }
 		
 		// If the state hasn't changed, do not send the notifications, unless it is a new order
 		$old_status = isset( $args[ 'old_status' ] ) && $args[ 'old_status' ] ? $args[ 'old_status' ] : wc_get_order_item_meta( $order_item_id, 'bookacti_state', true );
 		if( $old_status === $new_status && empty( $args[ 'is_new_order' ] ) ) { continue; }
 		
 		// Get booking ID and booking type ('single' or 'group')
-		if( isset( $item[ 'bookacti_booking_id' ] ) ) {
-			$booking_id		= $item[ 'bookacti_booking_id' ];
-			$booking_type	= 'single';
-		}
-		else if( isset( $item[ 'bookacti_booking_group_id' ] ) ) {
-			$booking_id		= $item[ 'bookacti_booking_group_id' ];
-			$booking_type	= 'group';
-		}
+		$booking_id		= isset( $item[ 'bookacti_booking_id' ] ) ? $item[ 'bookacti_booking_id' ] : ( isset( $item[ 'bookacti_booking_group_id' ] ) ? $item[ 'bookacti_booking_group_id' ] : 0 );
+		$booking_type	= isset( $item[ 'bookacti_booking_id' ] ) ? 'single' : ( isset( $item[ 'bookacti_booking_group_id' ] ) ? 'group' : '' );
+		if( ! $booking_id || ! $booking_type ) { continue; }
 		
 		// Send a booking confirmation to the customer
 		if( $notify_customer ) {
@@ -80,20 +76,6 @@ add_action( 'bookacti_order_bookings_state_changed', 'bookacti_send_notification
 
 
 /**
- * Send notifications when a new order is made but stays in a pending state
- * 
- * @since 1.2.2
- * @param int $order_id
- * @param WC_Order $order
- */
-function bookacti_send_notification_when_new_order_is_pending( $order_id, $order = null ) {
-	bookacti_send_notification_when_order_status_changes( $order_id, 'pending', array( 'is_new_order' => true ) );
-}
-add_action( 'woocommerce_order_status_pending_to_processing', 'bookacti_send_notification_when_new_order_is_pending', 20, 2 );
-add_action( 'woocommerce_order_status_pending_to_on-hold', 'bookacti_send_notification_when_new_order_is_pending', 20, 2 );
-
-
-/**
  * Add a mention to notifications
  * 
  * @since 1.2.2 (was bookacti_add_wc_mention_to_notifications before)
@@ -106,17 +88,17 @@ function bookacti_add_admin_refunded_booking_notification( $notifications ) {
 		$notifications[ 'admin_refunded_booking' ] = array(
 			'id'			=> 'admin_refunded_booking',
 			'active'		=> 1,
-			'title'			=> __( 'Customer has been refunded', BOOKACTI_PLUGIN_NAME ),
-			'description'	=> __( 'This notification is sent to the administrator when a customer is successfully reimbursed for a booking.', BOOKACTI_PLUGIN_NAME ),
+			'title'			=> __( 'Customer has been refunded', 'booking-activities' ),
+			'description'	=> __( 'This notification is sent to the administrator when a customer is successfully reimbursed for a booking.', 'booking-activities' ),
 			'email'			=> array(
 				'active'	=> 1,
 				'to'		=> array( get_bloginfo( 'admin_email' ) ),
-				'subject'	=> __( 'Booking refunded', BOOKACTI_PLUGIN_NAME ),
+				'subject'	=> __( 'Booking refunded', 'booking-activities' ),
 				/* translators: Keep tags as is (this is a tag: {tag}), they will be replaced in code. This is the default email an administrator receive when a booking is refunded */
 				'message'	=> __( '<p>A customer has been reimbursed for this booking:</p>
 									<p>{booking_list}</p>
-									<p>Contact him: {user_firstname} {user_lastname} ({user_email})</p>
-									<p><a href="{booking_admin_url}">Click here</a> to edit this booking (ID: {booking_id}).</p>', BOOKACTI_PLUGIN_NAME ) )
+									<p>Customer info: {user_firstname} {user_lastname} ({user_email})</p>
+									<p><a href="{booking_admin_url}">Click here</a> to edit this booking (ID: {booking_id}).</p>', 'booking-activities' ) )
 		);
 	}
 	
@@ -220,10 +202,10 @@ add_filter( 'woocommerce_email_order_items_args', 'bookacti_wc_email_order_item_
  * @return array
  */
 function bookacti_wc_notifications_tags( $tags, $notification_id ) {
-	$tags[ '{price}' ] = esc_html__( 'Booking price, with currency.', BOOKACTI_PLUGIN_NAME );
+	$tags[ '{price}' ] = esc_html__( 'Booking price, with currency.', 'booking-activities' );
 	
 	if( strpos( $notification_id, 'refund' ) !== false ) {
-		$tags[ '{refund_coupon_code}' ] = esc_html__( 'The WooCommerce coupon code generated when the booking was refunded.', BOOKACTI_PLUGIN_NAME );
+		$tags[ '{refund_coupon_code}' ] = esc_html__( 'The WooCommerce coupon code generated when the booking was refunded.', 'booking-activities' );
 	}
 	
 	return $tags;
@@ -234,6 +216,7 @@ add_filter( 'bookacti_notifications_tags', 'bookacti_wc_notifications_tags', 15,
 /**
  * Set WC notifications tags values
  * @since 1.6.0
+ * @version 1.7.4
  * @param array $tags
  * @param object $booking
  * @param string $booking_type
@@ -244,6 +227,16 @@ add_filter( 'bookacti_notifications_tags', 'bookacti_wc_notifications_tags', 15,
 function bookacti_wc_notifications_tags_values( $tags, $booking, $booking_type, $notification_id, $locale ) {
 	
 	$item = $booking_type === 'group' ? bookacti_get_order_item_by_booking_group_id( $booking ) : bookacti_get_order_item_by_booking_id( $booking );
+	
+	// Use WC user data if the booking was made with WC, or if we only have these data
+	$user = is_numeric( $booking->user_id ) ? get_user_by( 'id', $booking->user_id ) : null;
+	if( $user ) {
+		if( ! empty( $user->billing_first_name ) && ( $item || empty( $tags[ '{user_firstname}' ] ) ) )	{ $tags[ '{user_firstname}' ]	= $user->billing_first_name; }
+		if( ! empty( $user->billing_last_name ) && ( $item || empty( $tags[ '{user_lastname}' ] ) ) )	{ $tags[ '{user_lastname}' ]	= $user->billing_last_name; }
+		if( ! empty( $user->billing_email ) && ( $item || empty( $tags[ '{user_email}' ] ) ) )			{ $tags[ '{user_email}' ]		= $user->billing_email; }
+		if( ! empty( $user->billing_phone ) && ( $item || empty( $tags[ '{user_phone}' ] ) ) )			{ $tags[ '{user_phone}' ]		= $user->billing_phone; }
+	}
+	
 	if( ! $item ) { return $tags; }
 	
 	// WooCommerce Backward compatibility

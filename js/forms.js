@@ -5,14 +5,23 @@ $j( document ).ready( function() {
 	// Init tooltip on frontend booking forms
 	bookacti_init_tooltip();
 	
-	// Check password strength
-	$j( 'body' ).on( 'keyup', '.bookacti-booking-form input[name=password]', function( e ) {
+	/**
+	 * Check password strength
+	 * @version 1.7.16
+	 */
+	$j( 'body' ).on( 'keyup mouseup change', '.bookacti-booking-form input[name=password], .bookacti-form-fields input[name=password]', function( e ) {
 		var password_field			= $j( this );
 		var password_confirm_field	= null;
 		var password_strength_meter	= $j( this ).closest( '.bookacti-form-field-container' ).find( '.bookacti-password-strength-meter' );
 		var blacklisted_words		= [];
-		var pwd_strength = bookacti_check_password_strength( password_field, password_confirm_field, password_strength_meter, blacklisted_words );
-		$j( this ).closest( '.bookacti-form-field-container' ).find( 'input[name=password_strength]' ).val( pwd_strength );
+		var login_type				= password_field.closest( '.bookacti-booking-form, .bookacti-form-fields' ).find( 'input[name="login_type"]:checked' ).val();
+		
+		if( password_strength_meter.length && login_type === 'new_account' ) {
+			var pwd_strength = bookacti_check_password_strength( password_field, password_confirm_field, password_strength_meter, blacklisted_words );
+			$j( this ).closest( '.bookacti-form-field-container' ).find( 'input[name=password_strength]' ).val( pwd_strength );
+		} else {
+			password_field.removeClass( 'short bad good strong' );
+		}
 	});
 	
 	// Forgotten password dialog
@@ -44,17 +53,65 @@ $j( document ).ready( function() {
 	});
 	
 	
-	// Intercept booking form submission
-	$j( '.bookacti-booking-form' ).on( 'submit', function( e ){
+	/**
+	 * Perform the desired action on form submission
+	 * @version 1.7.19
+	 */
+	$j( 'body' ).on( 'submit', '.bookacti-booking-form', function( e ){
 		// Prevent submission
 		e.preventDefault();
-		var form = $j( this );
-		bookacti_sumbit_booking_form( form );
+		
+		// Retrieve the info required to show the desired events
+		var form				= $j( this );
+		var booking_system		= form.find( '.bookacti-form-field-type-calendar .bookacti-booking-system' );
+		var booking_system_id	= booking_system.attr( 'id' );
+		if( typeof bookacti.booking_system[ booking_system_id ] === 'undefined' ) { return; }
+		
+		// Retrieve form action
+		var attributes	= bookacti.booking_system[ booking_system_id ];
+		var form_action = typeof attributes[ 'form_action' ] !== 'undefined';
+		if( form_action ) { if( attributes[ 'form_action' ] ) { form_action = attributes[ 'form_action' ]; } }
+		var when_perform_form_action = typeof attributes[ 'when_perform_form_action' ] !== 'undefined';
+		if( when_perform_form_action ) { if( attributes[ 'when_perform_form_action' ] ) { when_perform_form_action = attributes[ 'when_perform_form_action' ]; } }
+		
+		if( ! form_action || form_action === 'default' 
+		||  ! when_perform_form_action || when_perform_form_action !== 'on_submit' ) {
+			bookacti_submit_booking_form( form );
+			return;
+		}
+		
+		// Redirect to activity / group category URL
+		if( form_action === 'redirect_to_url' ) {
+			var group_id	= booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_group_id"]' ).val();
+			var event_id	= booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_event_id"]' ).val();
+			var event_start	= booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_event_start"]' ).val();
+			var event_end	= booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_event_end"]' ).val();
+			
+			// Redirect to activity URL if a single event is selected
+			if( group_id === 'single' && event_id && event_start && event_end ) {
+				var event = {
+					'id': event_id,
+					'start': event_start,
+					'end': event_end
+				};
+				bookacti_redirect_to_activity_url( booking_system, event );
+			}
+			
+			// Redirect to activity URL if a single event is selected
+			else if( $j.isNumeric( group_id ) ) {
+				bookacti_redirect_to_group_category_url( booking_system, group_id );
+			}
+		}
+		
+		$j( this ).trigger( 'bookacti_submit_booking_form' );
 	});
 	
 	
-	// Display booking system fields and submit button if the user want to make a new booking
-	$j( '.bookacti-booking-form' ).on( 'click', '.bookacti-new-booking-button', function() {
+	/**
+	 * Display booking system fields and submit button if the user want to make a new booking
+	 * @version 1.7.19
+	 */
+	$j( 'body' ).on( 'click', '.bookacti-booking-form .bookacti-new-booking-button', function() {
 		// Reload page if necessary
 		if( $j( this ).hasClass( 'bookacti-reload-page' ) ) { 
 			window.location.reload( true ); 
@@ -69,7 +126,8 @@ $j( document ).ready( function() {
 		bookacti_clear_booking_system_displayed_info( booking_system );
 		
 		// Clear form feedback messages
-		form.find( '> .bookacti-notices' ).empty();
+		var error_div = form.find( '> .bookacti-notices' ).length ? form.find( '> .bookacti-notices' ) : booking_system.siblings( '.bookacti-notices' );
+		error_div.empty();
 		
 		// Display form fields and submit button, and then, delete the "Make a new booking" button
 		form.find( '.bookacti-form-field-container:not(.bookacti-hidden-field), input[type="submit"]' ).show();
@@ -79,36 +137,48 @@ $j( document ).ready( function() {
 	});
 	
 	
-	// Change activity summary on qty change
-	$j( '.bookacti-booking-form' ).on( 'keyup mouseup', 'input.bookacti-quantity', function() {
-		var booking_system = $j( this ).closest( 'form' ).find( '.bookacti-booking-system' );
+	/**
+	 * Change activity summary on qty change
+	 * @version 1.7.6
+	 */
+	$j( 'body' ).on( 'keyup mouseup change', '.bookacti-booking-form input.bookacti-quantity, .bookacti-form-fields input.bookacti-quantity', function() {
+		var booking_system = $j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' ).find( '.bookacti-booking-system' );
 		if( booking_system.length ) {
 			bookacti_fill_picked_events_list( booking_system );
 		}
 	});
 	
 	
-	// Set quantity on eventClick
-	$j( '.bookacti-booking-form' ).on( 'bookacti_picked_events_list_data', '.bookacti-booking-system', function( e, event_summary_data, event ) {
+	/**
+	 * Set quantity on eventClick
+	 * @version 1.7.6
+	 */
+	$j( 'body' ).on( 'bookacti_picked_events_list_data', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function( e, event_summary_data, event ) {
 		var booking_system = $j( this );
-		var qty_field = booking_system.closest( 'form' ).find( 'input.bookacti-quantity' );
+		var qty_field = booking_system.closest( '.bookacti-booking-form, .bookacti-form-fields' ).find( 'input.bookacti-quantity' );
 		if( qty_field.length ) {
 			bookacti_set_min_and_max_quantity( booking_system, qty_field, event_summary_data );
 		}
 	});
 	
 	
-	// Enable submit booking button
-	$j( '.bookacti-booking-form .bookacti-booking-system' ).on( 'bookacti_view_refreshed bookacti_displayed_info_cleared', function( e ) {
-		var booking_form = $j( this ).closest( 'form' );
+	/**
+	 * Enable submit booking button
+	 * @version 1.7.6
+	 */
+	$j( 'body' ).on( 'bookacti_view_refreshed bookacti_displayed_info_cleared', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function( e ) {
+		var booking_form = $j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' );
 		booking_form.find( 'input[name="quantity"]' ).attr( 'disabled', false );
 		booking_form.find( 'button[type="submit"]' ).attr( 'disabled', false );
 	});
 
 
-	// Disable submit booking button
-	$j( '.bookacti-booking-form .bookacti-booking-system' ).on( 'bookacti_error_displayed', function( e ) {
-		var booking_form = $j( this ).closest( 'form' );
+	/**
+	 * Disable submit booking button
+	 * @version 1.7.6
+	 */
+	$j( 'body' ).on( 'bookacti_error_displayed', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function( e ) {
+		var booking_form = $j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' );
 		booking_form.find( 'input[name="quantity"]' ).attr( 'disabled', true );
 		booking_form.find( 'button[type="submit"]' ).attr( 'disabled', true );
 	});
@@ -117,6 +187,7 @@ $j( document ).ready( function() {
 
 /**
  * Initialize form dialogs
+ * @version 1.7.0
  */
 function bookacti_init_form_dialogs() {
 	//Common param
@@ -124,7 +195,7 @@ function bookacti_init_form_dialogs() {
 		"modal":		true,
 		"autoOpen":		false,
 		"minHeight":	300,
-		"minWidth":		440,
+		"minWidth":		460,
 		"resize":		'auto',
 		"show":			true,
 		"hide":			true,
@@ -201,6 +272,7 @@ function bookacti_show_hide_register_fields( login_field_container ) {
 /**
  * Get password strength and display a password strength meter
  * @since 1.5.0
+ * @since 1.7.16
  * @param {html_element} password_field
  * @param {html_element} password_confirm_field
  * @param {html_element} password_strength_meter
@@ -208,6 +280,8 @@ function bookacti_show_hide_register_fields( login_field_container ) {
  * @returns {int}
  */
 function bookacti_check_password_strength( password_field, password_confirm_field, password_strength_meter, blacklisted_words ) {
+	if( typeof window.zxcvbn === 'undefined' || typeof wp.passwordStrength === 'undefined' || typeof pwsL10n === 'undefined' ) { return 4; }
+	
 	var pwd = password_field.val();
 	var confirm_pwd = password_confirm_field != null ? password_confirm_field.val() : pwd;
 	
@@ -250,16 +324,20 @@ function bookacti_check_password_strength( password_field, password_confirm_fiel
 
 /**
  * Submit booking form
- * @since 1.5.0
- * @version 1.6.0
- * @param html_element form
+ * @since 1.7.6 (was bookacti_sumbit_booking_form)
+ * @version 1.7.20
+ * @param {html_element} form
  * @returns {Boolean}
  */
-function bookacti_sumbit_booking_form( form ) {
-	var booking_system	= form.find( '.bookacti-booking-system' );
+function bookacti_submit_booking_form( form ) {
+	var booking_system = form.find( '.bookacti-booking-system' );
+	
+	// Use the error div of the booking system by default, or if possible, the error div of the form
+	var error_div = form.find( '> .bookacti-notices' ).length ? form.find( '> .bookacti-notices' ) : booking_system.siblings( '.bookacti-notices' );
 	
 	// Disable the submit button to avoid multiple booking
-	form.find( 'input[type="submit"]' ).prop( 'disabled', true );
+	var submit_button = form.find( 'input[type="submit"]' ).length ? form.find( 'input[type="submit"]' ) : null;
+	if( submit_button ) { submit_button.prop( 'disabled', true ); }
 
 	// Check if user is logged in
 	var is_logged_in = false;
@@ -270,11 +348,11 @@ function bookacti_sumbit_booking_form( form ) {
 	
 	if( ! is_logged_in && ! are_login_fields ) {
 		// Display the error message
-		form.find( '> .bookacti-notices' ).empty().append( "<ul class='bookacti-error-list'><li>" + bookacti_localized.error_user_not_logged_in + "</li></ul>" ).show();
+		error_div.empty().append( "<ul class='bookacti-error-list'><li>" + bookacti_localized.error_user_not_logged_in + "</li></ul>" ).show();
 		// Re-enable the submit button
-		form.find( 'input[type="submit"]' ).prop( 'disabled', false );
+		if( submit_button ) { submit_button.prop( 'disabled', false ); }
 		// Scroll to error message
-		bookacti_scroll_to( form.find( '> .bookacti-notices' ), 500, 'middle' );
+		bookacti_scroll_to( error_div, 500, 'middle' );
 		return false; // End script		
 	}
 	
@@ -284,11 +362,11 @@ function bookacti_sumbit_booking_form( form ) {
 		&& ! form.find( '.bookacti-generated-password' ).length
 		&& parseInt( form.find( '.bookacti-password_strength' ).val() ) < parseInt( form.find( '.bookacti-password_strength' ).attr( 'min' ) ) ) {
 			// Display the error message
-			form.find( '> .bookacti-notices' ).empty().append( "<ul class='bookacti-error-list'><li>" + bookacti_localized.error_password_not_strong_enough + "</li></ul>" ).show();
+			error_div.empty().append( "<ul class='bookacti-error-list'><li>" + bookacti_localized.error_password_not_strong_enough + "</li></ul>" ).show();
 			// Re-enable the submit button
-			form.find( 'input[type="submit"]' ).prop( 'disabled', false );
+			if( submit_button ) { submit_button.prop( 'disabled', false ); }
 			// Scroll to error message
-			bookacti_scroll_to( form.find( '> .bookacti-notices' ), 500, 'middle' );
+			bookacti_scroll_to( error_div, 500, 'middle' );
 			return false; // End script	
 		}
 	}
@@ -299,15 +377,31 @@ function bookacti_sumbit_booking_form( form ) {
 		// Scroll to error message
 		bookacti_scroll_to( booking_system.siblings( '.bookacti-notices' ), 500, 'middle' );
 		// Re-enable the submit button
-		form.find( 'input[type="submit"]' ).prop( 'disabled', false );
+		if( submit_button ) { submit_button.prop( 'disabled', false ); }
 		return false; // End script
 	}
 
 	var data = new FormData( form.get(0) );
 	
 	// Trigger action before sending form
-	form.trigger( 'bookacti_before_submit_booking_form', data );
-
+	form.trigger( 'bookacti_before_submit_booking_form', [ data ] );
+	
+	// Set the form action
+	if( data instanceof FormData ) {
+		data.set( 'action', 'bookactiSubmitBookingForm' );
+	} else {
+		return;
+	}
+	
+	// Display a loader after the submit button too
+	if( submit_button ) { 
+		var loading_div = '<div class="bookacti-loading-alt">' 
+						+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
+						+ '<span class="bookacti-loading-alt-text" >' + bookacti_localized.loading + '</span>'
+					+ '</div>';
+		submit_button.after( loading_div );
+	}
+	
 	bookacti_start_loading_booking_system( booking_system );
 
 	$j.ajax({
@@ -318,8 +412,7 @@ function bookacti_sumbit_booking_form( form ) {
 		cache: false,
         contentType: false,
         processData: false,
-		success: function( response ){
-			
+		success: function( response ) {
 			var redirect_url = form.attr( 'action' );
 			if( typeof redirect_url !== 'undefined' ) {
 				if( redirect_url === false || ! redirect_url ) { redirect_url = ''; }
@@ -354,34 +447,48 @@ function bookacti_sumbit_booking_form( form ) {
 			// Display feedback message
 			if( message ) {
 				// Fill error message
-				form.find( '> .bookacti-notices' ).empty().append( message ).show();
+				error_div.empty().append( message ).show();
 				// Scroll to error message
-				bookacti_scroll_to( form.find( '> .bookacti-notices' ), 500, 'middle' );
+				bookacti_scroll_to( error_div, 500, 'middle' );
+			}
+			
+			// Make form data readable
+			var form_data_object = {};
+			if( typeof data.forEach === 'function' ) { 
+				data.forEach( function( value, key ){
+					form_data_object[ key ] = value;
+				});
+			} else {
+				form_data_object = form.serializeObject();
 			}
 			
 			// Trigger action after sending form
-			form.trigger( 'bookacti_booking_form_submitted', [ response, data ] );
+			form.trigger( 'bookacti_booking_form_submitted', [ response, form_data_object ] );
 			
 			// Redirect
 			if( response.status === 'success' && redirect_url ) {
+				bookacti_start_loading_booking_system( booking_system );
 				window.location.replace( redirect_url );
+				bookacti_stop_loading_booking_system( booking_system );
 			}
 			
 		},
 		error: function( e ){
 			// Fill error message
 			var message = "<ul class='bookacti-error-list'><li>AJAX " + bookacti_localized.error_book + "</li></ul>";
-			form.find( '> .bookacti-notices' ).empty().append( message ).show();
+			error_div.empty().append( message ).show();
 			// Scroll to error message
-			bookacti_scroll_to( form.find( '> .bookacti-notices' ), 500, 'middle' );
+			bookacti_scroll_to( error_div, 500, 'middle' );
 			console.log( 'AJAX ' + bookacti_localized.error_book );
 			console.log( e );
 		},
 		complete: function() { 
+			if( submit_button ) { 
+				submit_button.next( '.bookacti-loading-alt' ).remove();
+				// Re-enable the submit button
+				submit_button.prop( 'disabled', false );
+			}
 			bookacti_stop_loading_booking_system( booking_system );
-			
-			// Re-enable the submit button
-			form.find( 'input[type="submit"]' ).prop( 'disabled', false );
 		}
 	});	
 }

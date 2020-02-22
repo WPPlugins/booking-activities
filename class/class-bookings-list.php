@@ -10,13 +10,14 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 	
 	/**
 	 * Bookings WP_List_Table
-	 * @version 1.6.0
+	 * @version 1.7.12
 	 */
 	class Bookings_List_Table extends WP_List_Table {
 		
 		public $items;
 		public $filters;
 		public $user_ids;
+		public $booking_ids;
 		public $group_ids;
 		public $screen;
 		
@@ -44,31 +45,12 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		
 		/**
 		 * Get booking list table columns
-		 * @version 1.5.4
+		 * @version 1.7.10
 		 * @access public
 		 * @return array
 		 */
-		public function get_columns(){
-
+		public function get_columns() {
 			// SET THE COLUMNS
-			$columns = array(
-				'cb'			=> '<input type="checkbox" />',
-				'id'			=> _x( 'id', 'An id is a unique identification number', BOOKACTI_PLUGIN_NAME ),
-				'customer'		=> __( 'Customer', BOOKACTI_PLUGIN_NAME ),
-				'email'			=> __( 'Email', BOOKACTI_PLUGIN_NAME ),
-				'phone'			=> __( 'Phone', BOOKACTI_PLUGIN_NAME ),
-				'state'			=> _x( 'Status', 'Booking status', BOOKACTI_PLUGIN_NAME ),
-				'payment_status'=> _x( 'Paid', 'Payment status column name', BOOKACTI_PLUGIN_NAME ),
-				'quantity'		=> _x( 'Qty', 'Short for "Quantity"', BOOKACTI_PLUGIN_NAME ),
-				'event_title'	=> __( 'Title', BOOKACTI_PLUGIN_NAME ),
-				'start_date'	=> __( 'Start', BOOKACTI_PLUGIN_NAME ),
-				'end_date'		=> __( 'End', BOOKACTI_PLUGIN_NAME ),
-				'template_title'=> __( 'Calendar', BOOKACTI_PLUGIN_NAME ),
-				'activity_title'=> __( 'Activity', BOOKACTI_PLUGIN_NAME ),
-				'creation_date'	=> __( 'Date', BOOKACTI_PLUGIN_NAME ),
-				'actions'		=> __( 'Actions', BOOKACTI_PLUGIN_NAME )
-			);
-
 			/**
 			 * Columns of the booking list
 			 * You must use 'bookacti_booking_list_columns_order' php filter to order your custom columns.
@@ -77,11 +59,34 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			 * 
 			 * @param array $columns
 			 */
-			$columns = apply_filters( 'bookacti_booking_list_columns', $columns );
+			$columns = apply_filters( 'bookacti_booking_list_columns', array(
+				'cb'			=> '<input type="checkbox" />',
+				'id'			=> _x( 'id', 'An id is a unique identification number', 'booking-activities' ),
+				'customer'		=> __( 'Customer', 'booking-activities' ),
+				'email'			=> __( 'Email', 'booking-activities' ),
+				'phone'			=> __( 'Phone', 'booking-activities' ),
+				'state'			=> _x( 'Status', 'Booking status', 'booking-activities' ),
+				'payment_status'=> _x( 'Paid', 'Payment status column name', 'booking-activities' ),
+				'quantity'		=> _x( 'Qty', 'Short for "Quantity"', 'booking-activities' ),
+				'event_title'	=> __( 'Title', 'booking-activities' ),
+				'start_date'	=> __( 'Start', 'booking-activities' ),
+				'end_date'		=> __( 'End', 'booking-activities' ),
+				'template_title'=> __( 'Calendar', 'booking-activities' ),
+				'activity_title'=> __( 'Activity', 'booking-activities' ),
+				'creation_date'	=> __( 'Date', 'booking-activities' ),
+				'price_details'	=> __( 'Price details', 'booking-activities' ),
+				'actions'		=> __( 'Actions', 'booking-activities' )
+			));
 
 
 			// SORT THE COLUMNS
-			$columns_order = array(
+			/**
+			 * Columns order of the booking list
+			 * Order the columns given by the filter 'bookacti_booking_list_columns'
+			 * 
+			 * @param array $columns
+			 */
+			$columns_order = apply_filters( 'bookacti_booking_list_columns_order', array(
 				10 => 'cb',
 				20 => 'id',
 				30 => 'state',
@@ -96,16 +101,9 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 				100 => 'template_title',
 				110 => 'activity_title',
 				120 => 'creation_date',
+				130 => 'price_details',
 				1000 => 'actions'
-			);
-
-			/**
-			 * Columns order of the booking list
-			 * Order the columns given by the filter 'bookacti_booking_list_columns'
-			 * 
-			 * @param array $columns
-			 */
-			$columns_order = apply_filters( 'bookacti_booking_list_columns_order', $columns_order );
+			));
 
 			ksort( $columns_order );
 
@@ -113,8 +111,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			foreach( $columns_order as $column_id ) {
 				$displayed_columns[ $column_id ] = $columns[ $column_id ];
 			}
-
-			// RETURN THE COLUMNS
+			
 			return $displayed_columns;
 		}
 		
@@ -122,6 +119,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		/**
 		 * Get default hidden columns
 		 * @since 1.3.0
+		 * @version 1.7.10
 		 * @access public
 		 * @param array $hidden
 		 * @param WP_Screen $screen
@@ -134,7 +132,8 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 					'phone',
 					'end_date',
 					'template_title',
-					'activity_title'
+					'activity_title',
+					'price_details'
 				));
 			}
 			return $hidden;
@@ -215,25 +214,32 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		
 		/**
 		 * Fill columns
-		 * @version 1.3.0
+		 * @version 1.7.7
 		 * @access public
 		 * @param array $item
 		 * @param string $column_name
 		 * @return string
 		 */
 		public function column_default( $item, $column_name ) {
-			return isset( $item[ $column_name ] ) ? $item[ $column_name ] : '';
+			$column_content = isset( $item[ $column_name ] ) ? $item[ $column_name ] : '';
+			
+			// Add primary data for responsive views
+			$primary_column_name = $this->get_primary_column();
+			if( $column_name === $primary_column_name && ! empty( $item[ 'primary_data_html' ] ) ) {
+				$column_content .= $item[ 'primary_data_html' ];
+			}
+			
+			return $column_content;
 		}
 		
 		
 		/**
 		 * Get booking list items. Parameters can be passed in the URL.
-		 * @version 1.6.0
+		 * @version 1.7.12
 		 * @access public
 		 * @return array
 		 */
 		public function get_booking_list_items() {
-			
 			// Request bookings corresponding to filters
 			if( $this->filters[ 'event_id' ] && ! $this->filters[ 'event_group_id' ] ) { $this->filters[ 'booking_group_id' ] = 'none'; }
 			if( ! $this->filters[ 'booking_group_id' ] && $this->filters[ 'group_by' ] !== 'none' ) { $this->filters[ 'group_by' ] = 'booking_group'; }
@@ -243,18 +249,20 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			
 			$bookings = bookacti_get_bookings( $this->filters );
 			
-			// Check if the bookings list can contain groups
+			// Check if the booking list can contain groups
 			$single_only = $this->filters[ 'group_by' ] === 'none';
 			$may_have_groups = false; 
 			if( ( ! $this->filters[ 'booking_group_id' ] || in_array( $this->filters[ 'group_by' ], array( 'booking_group', 'none' ), true ) ) && ! $this->filters[ 'booking_id' ] ) {
 				$may_have_groups = true;
 			}
 			
-			// Retrieve information about users and stock them into an array sorted by user id
+			// Gether all IDs in arrays
 			$this->user_ids = array();
+			$this->booking_ids = array();
 			$this->group_ids = array();
 			foreach( $bookings as $booking ) {
 				if( $booking->user_id && is_numeric( $booking->user_id ) && ! in_array( $booking->user_id, $this->user_ids, true ) ){ $this->user_ids[] = $booking->user_id; }
+				if( $booking->id && ! in_array( $booking->id, $this->booking_ids, true ) ){ $this->booking_ids[] = $booking->id; }
 				if( $booking->group_id && ! in_array( $booking->group_id, $this->group_ids, true ) ){ $this->group_ids[] = $booking->group_id; }
 			}
 			$unknown_user_id = esc_attr( apply_filters( 'bookacti_unknown_user_id', 'unknown_user' ) );
@@ -264,15 +272,11 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			$displayed_groups	= array();
 			if( ( $may_have_groups || $single_only ) && $this->group_ids ) {
 				// Get only the groups that will be displayed
-				$group_filters = bookacti_format_booking_filters( array( 'in__booking_group_id' => $this->group_ids, 'templates' => '' ) );
-				
-				// If the bookings are grouped by booking groups, 
-				// booking group meta will already be attached to the booking representing its group 
-				$group_filters[ 'fetch_meta' ] = $this->filters[ 'group_by' ] !== 'booking_group';
-				
+				$group_filters = bookacti_format_booking_filters( array( 'in__booking_group_id' => $this->group_ids, 'templates' => '', 'fetch_meta' => true ) );
 				$booking_groups = bookacti_get_booking_groups( $group_filters );
 			}
 			
+			// Retrieve information about users and stock them into an array sorted by user id
 			$users = bookacti_get_users_data( array( 'include' => $this->user_ids ) );
 			
 			// Get datetime format
@@ -297,7 +301,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 					
 					$raw_id			= $group->id;
 					$tr_class		= 'bookacti-booking-group';
-					$id				= $group->id . '<span class="bookacti-booking-group-indicator">' . esc_html_x( 'Group', 'noun', BOOKACTI_PLUGIN_NAME ) . '</span>';
+					$id				= $group->id . '<span class="bookacti-booking-group-indicator">' . esc_html_x( 'Group', 'noun', 'booking-activities' ) . '</span>';
 					$user_id		= $group->user_id;
 					$state			= bookacti_format_booking_state( $group->state, true );
 					$paid			= bookacti_format_payment_status( $group->payment_status, true );
@@ -307,7 +311,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 					$quantity		= $group->quantity;
 					$order_id		= $group->order_id;
 					$actions		= $booking_group_actions;
-					$activity_title	= '';
+					$activity_title	= $group->category_title;
 					$booking_type	= 'group';
 					
 					$displayed_groups[ $booking->group_id ] = $booking->id;
@@ -343,7 +347,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 					$user = $users[ $user_id ];
 					$display_name = ! empty( $user->first_name ) && ! empty( $user->last_name ) ? $user->first_name . ' ' . $user->last_name : $user->display_name;
 					$customer	= '<a '
-									. ' href="' . esc_url( get_admin_url() . 'user-edit.php?user_id=' . $user_id ) . '" '
+									. ' href="' . esc_url( admin_url( 'user-edit.php?user_id=' . $user_id ) ) . '" '
 									. ' target="_blank" '
 									. ' >'
 										. $display_name
@@ -367,9 +371,25 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 				// Any other cases
 				} else {
 					$user		= null;
-					$customer	= esc_html( __( 'Unknown user', BOOKACTI_PLUGIN_NAME ) . ' (' . $user_id . ')' );
+					$customer	= esc_html( __( 'Unknown user', 'booking-activities' ) . ' (' . $user_id . ')' );
 					$email		= '';
 					$phone		= '';
+				}
+				
+				// Add info on the primary column to make them directly visible in responsive view
+				$primary_data = array( 
+					'<span class="bookacti-column-id" >(' . esc_html_x( 'id', 'An id is a unique identification number', 'booking-activities' ) . ': ' . $id . ')</span>', 
+					$state, 
+					$paid, 
+					'<span class="bookacti-column-quantity" >' . $quantity_separator . $quantity . '</span>',
+				);
+				$primary_data_html = '';
+				if( $primary_data ) {
+					$primary_data_html = '<div class="bookacti-booking-primary-data-container">';
+					foreach( $primary_data as $single_primary_data ) {
+						$primary_data_html .= '<span class="bookacti-booking-primary-data">' . $single_primary_data . '</span>';
+					}
+					$primary_data_html .= '</div>';
 				}
 				
 				/**
@@ -387,35 +407,21 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 					'state'			=> $state,
 					'payment_status'=> $paid,
 					'quantity'		=> $quantity,
+					'price_details'	=> array(),
 					'event_title'	=> apply_filters( 'bookacti_translate_text', $title ),
 					'start_date'	=> bookacti_format_datetime( $start, $datetime_format ),
 					'end_date'		=> bookacti_format_datetime( $end, $datetime_format ),
 					'template_title'=> apply_filters( 'bookacti_translate_text', $booking->template_title ),
 					'activity_title'=> apply_filters( 'bookacti_translate_text', $activity_title ),
-					/* translators: Datetime format. Must be adapted to each country. Use wp date_i18n documentation to find the appropriated combinaison https://codex.wordpress.org/Formatting_Date_and_Time */
+					/* translators: Datetime format. Must be adapted to each country. Use wp date_i18n documentation to find the appropriated combinaison https://wordpress.org/support/article/formatting-date-and-time/ */
 					'creation_date'	=> bookacti_format_datetime( $booking->creation_date, __( 'F d, Y', BOOKACTI_PLUGIN_NAME ) ),
 					'actions'		=> $actions,
 					'refund_actions'=> array(),
 					'order_id'		=> $order_id,
-					'primary_data'	=> array( 
-						'<span class="bookacti-column-id" >(' . esc_html_x( 'id', 'An id is a unique identification number', BOOKACTI_PLUGIN_NAME ) . ': ' . $id . ')</span>', 
-						$state, 
-						$paid, 
-						'<span class="bookacti-column-quantity" >' . $quantity_separator . $quantity . '</span>',
-					)
+					'primary_data'	=> $primary_data,
+					'primary_data_html'	=> $primary_data_html
 				), $booking, $group, $user, $this );
 				
-				// Add info on the primary column to make them directly visible in responsive view
-				if( $booking_item[ 'primary_data' ] ) {
-					$primary_column_name = $this->get_primary_column();
-					$primary_data = '<div class="bookacti-booking-primary-data-container">';
-					foreach( $booking_item[ 'primary_data' ] as $single_primary_data ) {
-						$primary_data .= '<span class="bookacti-booking-primary-data">' . $single_primary_data . '</span>';
-					}
-					$primary_data .= '</div>';
-					$booking_item[ $primary_column_name ] .= $primary_data;
-				}
-
 				$booking_list_items[ $booking->id ] = $booking_item;
 			}
 			
@@ -426,12 +432,18 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			$booking_list_items = apply_filters( 'bookacti_booking_list_items', $booking_list_items, $bookings, $booking_groups, $displayed_groups, $users, $this );
 			
 			foreach( $booking_list_items as $booking_id => $booking_list_item ) {
+				$booking = $booking_list_item[ 'booking_type' ] === 'group' ? $booking_groups[ $booking_list_item[ 'raw_id' ] ] : $bookings[ $booking_list_item[ 'raw_id' ] ];
+				
+				// Format prices
+				$booking_list_items[ $booking_id ][ 'price_details' ] = bookacti_get_booking_price_details_html( $booking_list_item[ 'price_details' ], $booking );
+				
+				// Format refund actions
 				if( empty( $booking_list_item[ 'refund_actions' ] ) && isset( $booking_list_item[ 'actions' ][ 'refund' ] ) ) { unset( $booking_list_item[ 'actions' ][ 'refund' ] ); }
 				if( empty( $booking_list_item[ 'actions' ] ) ) { continue; }
 				if( $booking_list_item[ 'booking_type' ] === 'group' ) {
-					$booking_list_items[ $booking_id ][ 'actions' ] = bookacti_get_booking_group_actions_html( $booking_groups[ $booking_list_item[ 'raw_id' ] ], 'admin', $booking_list_item[ 'actions' ] );
+					$booking_list_items[ $booking_id ][ 'actions' ] = bookacti_get_booking_group_actions_html( $booking, 'admin', $booking_list_item[ 'actions' ] );
 				} else if( $booking_list_item[ 'booking_type' ] === 'single' ) {
-					$booking_list_items[ $booking_id ][ 'actions' ] = bookacti_get_booking_actions_html( $bookings[ $booking_list_item[ 'raw_id' ] ], 'admin', $booking_list_item[ 'actions' ] );
+					$booking_list_items[ $booking_id ][ 'actions' ] = bookacti_get_booking_actions_html( $booking, 'admin', $booking_list_item[ 'actions' ] );
 				}
 			}
 			
@@ -441,17 +453,16 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		
 		/**
 		 * Format filters passed as argument or retrieved via POST or GET
-		 * @version 1.6.0
+		 * @version 1.7.12
 		 * @access public
 		 * @param array $filters
 		 * @return array
 		 */
 		public function format_filters( $filters = array() ) {
-			
 			// Get filters from URL if no filter was directly passed
 			if( ! $filters ) {
 				
-				// Accepts two different parameter names for booking system related paramters
+				// Accepts two different parameter names for booking system related parameters
 				$event_group_id = 0; $event_id = 0; $event_start = ''; $event_end = '';
 				if( isset( $_REQUEST[ 'bookacti_group_id' ] )	&& $_REQUEST[ 'bookacti_group_id' ] !== 'single' )	{ $event_group_id = intval( $_REQUEST[ 'bookacti_group_id' ] ); }
 				if( isset( $_REQUEST[ 'event_group_id' ] )		&& $_REQUEST[ 'event_group_id' ] !== 'single' )		{ $event_group_id = intval( $_REQUEST[ 'event_group_id' ] ); }
@@ -469,18 +480,33 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 					'activities'				=> isset( $_REQUEST[ 'activities' ] )		? $_REQUEST[ 'activities' ] : array(), 
 					'booking_id'				=> isset( $_REQUEST[ 'booking_id' ] )		? intval( $_REQUEST[ 'booking_id' ] ): 0, 
 					'booking_group_id'			=> isset( $_REQUEST[ 'booking_group_id' ] )	? intval( $_REQUEST[ 'booking_group_id' ] ): 0,
+					'group_category_id'			=> isset( $_REQUEST[ 'group_category_id' ] )? intval( $_REQUEST[ 'group_category_id' ] ): 0,
 					'event_group_id'			=> $event_group_id, 
 					'event_id'					=> $event_id, 
 					'event_start'				=> $event_start, 
 					'event_end'					=> $event_end,
 					'status'					=> isset( $_REQUEST[ 'status' ] )			? $_REQUEST[ 'status' ] : array(),
+					'payment_status'			=> isset( $_REQUEST[ 'payment_status' ] )	? $_REQUEST[ 'payment_status' ] : array(),
 					'user_id'					=> isset( $_REQUEST[ 'user_id' ] )			? $_REQUEST[ 'user_id' ] : 0,
+					'form_id'					=> isset( $_REQUEST[ 'form_id' ] )			? $_REQUEST[ 'form_id' ] : 0,
 					'from'						=> isset( $_REQUEST[ 'from' ] )				? $_REQUEST[ 'from' ] : '',
 					'to'						=> isset( $_REQUEST[ 'to' ] )				? $_REQUEST[ 'to' ] : '',
 					'group_by'					=> isset( $_REQUEST[ 'group_by' ] )			? $_REQUEST[ 'group_by' ] : '',
-					'order_by'					=> isset( $_REQUEST[ 'orderby' ] )			? $_REQUEST[ 'orderby' ] : array( 'creation_date', 'id' ),
+					'order_by'					=> isset( $_REQUEST[ 'order_by' ] )			? $_REQUEST[ 'order_by' ] : ( isset( $_REQUEST[ 'orderby' ] ) ? $_REQUEST[ 'orderby' ] : array( 'creation_date', 'id' ) ),
 					'order'						=> isset( $_REQUEST[ 'order' ] )			? $_REQUEST[ 'order' ] : 'DESC',
-					'fetch_meta'				=> isset( $_REQUEST[ 'fetch_meta' ] )		? $_REQUEST[ 'fetch_meta' ] : true
+					'fetch_meta'				=> isset( $_REQUEST[ 'fetch_meta' ] )		? $_REQUEST[ 'fetch_meta' ] : true,
+					'in__booking_id'			=> isset( $_REQUEST[ 'in__booking_id' ] )			? $_REQUEST[ 'in__booking_id' ] : array(), 
+					'in__booking_group_id'		=> isset( $_REQUEST[ 'in__booking_group_id' ] )		? $_REQUEST[ 'in__booking_group_id' ] : array(), 
+					'in__group_category_id'		=> isset( $_REQUEST[ 'in__group_category_id' ] )	? $_REQUEST[ 'in__group_category_id' ] : array(), 
+					'in__event_group_id'		=> isset( $_REQUEST[ 'in__event_group_id' ] )		? $_REQUEST[ 'in__event_group_id' ] : array(), 
+					'in__user_id'				=> isset( $_REQUEST[ 'in__user_id' ] )				? $_REQUEST[ 'in__user_id' ] : array(), 
+					'in__form_id'				=> isset( $_REQUEST[ 'in__form_id' ] )				? $_REQUEST[ 'in__form_id' ] : array(), 
+					'not_in__booking_id'		=> isset( $_REQUEST[ 'not_in__booking_id' ] )		? $_REQUEST[ 'not_in__booking_id' ] : array(), 
+					'not_in__booking_group_id'	=> isset( $_REQUEST[ 'not_in__booking_group_id' ] )	? $_REQUEST[ 'not_in__booking_group_id' ] : array(), 
+					'not_in__group_category_id'	=> isset( $_REQUEST[ 'not_in__group_category_id' ] )? $_REQUEST[ 'not_in__group_category_id' ] : array(), 
+					'not_in__event_group_id'	=> isset( $_REQUEST[ 'not_in__event_group_id' ] )	? $_REQUEST[ 'not_in__event_group_id' ] : array(), 
+					'not_in__user_id'			=> isset( $_REQUEST[ 'not_in__user_id' ] )			? $_REQUEST[ 'not_in__user_id' ] : array(), 
+					'not_in__form_id'			=> isset( $_REQUEST[ 'not_in__form_id' ] )			? $_REQUEST[ 'not_in__form_id' ] : array()
 				);
 			}
 			
@@ -495,11 +521,12 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		 * Get the total amount of bookings according to filters
 		 * 
 		 * @since 1.3.0
-		 * @version 1.6.0
+		 * @version 1.7.1
 		 * @access public
 		 * @return int
 		 */
 		public function get_total_items_count() {
+			if( $this->filters[ 'event_id' ] && ! $this->filters[ 'event_group_id' ] ) { $this->filters[ 'booking_group_id' ] = 'none'; }
 			if( ! $this->filters[ 'booking_group_id' ] && $this->filters[ 'group_by' ] !== 'none' ) { $this->filters[ 'group_by' ] = 'booking_group'; }
 			return bookacti_get_number_of_booking_rows( $this->filters );
 		}
@@ -514,7 +541,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			if ( $this->has_items() ) {
 				return $this->get_rows();
 			} else {
-				return '<tr class="no-items"><td class="colspanchange" colspan="' . esc_attr( $this->get_column_count() ) . '">' . esc_html__( 'No items found.', BOOKACTI_PLUGIN_NAME ) . '</td></tr>';
+				return '<tr class="no-items"><td class="colspanchange" colspan="' . esc_attr( $this->get_column_count() ) . '">' . esc_html__( 'No items found.', 'booking-activities' ) . '</td></tr>';
 			}
 		}
 		
@@ -695,11 +722,12 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		 * Get an associative array ( option_name => option_title ) with the list
 		 * of bulk actions available on this table.
 		 * @since 1.6.0
+		 * @version 1.7.0
 		 * @return array
 		 */
 		protected function get_bulk_actions() {
 			return apply_filters( 'bookacti_booking_list_bulk_actions', array(
-				'export' => esc_html__( 'Export', BOOKACTI_PLUGIN_NAME )
+				'export' => esc_html_x( 'Export', 'action', 'booking-activities' )
 			) );
 		}
 		

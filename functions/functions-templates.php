@@ -2,21 +2,58 @@
 // Exit if accessed directly
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
+// CALENDAR EDITOR
+
+/**
+ * Get booking system data
+ * @since 1.7.4
+ * @version 1.7.17
+ * @param array $atts (see bookacti_format_booking_system_attributes())
+ * @param int $template_id
+ * @return array
+ */
+function bookacti_get_editor_booking_system_data( $atts, $template_id ) {
+	$booking_system_data = $atts;
+	
+	$templates_data		= bookacti_get_templates_data( $template_id, true );
+	$availability_period= array( 'start' => $templates_data[ $template_id ][ 'start' ], 'end' => $templates_data[ $template_id ][ 'end' ] );
+	$events_interval	= bookacti_get_new_interval_of_events( $availability_period, array(), false, true );
+	$events				= $events_interval ? bookacti_fetch_events_for_calendar_editor( $template_id, null, $events_interval ) : array();
+	
+	$booking_system_data[ 'calendars' ]				= array( $template_id );
+	$booking_system_data[ 'events' ]				= $events[ 'events' ] ? $events[ 'events' ] : array();
+	$booking_system_data[ 'events_data' ]			= $events[ 'data' ] ? $events[ 'data' ] : array();
+	$booking_system_data[ 'events_interval' ]		= $events_interval;
+	$booking_system_data[ 'bookings' ]				= bookacti_get_number_of_bookings_by_events( $template_id );
+	$booking_system_data[ 'exceptions' ]			= bookacti_get_exceptions( $template_id );
+	$booking_system_data[ 'activities_data' ]		= bookacti_get_activities_by_template( $template_id, false, true );
+	$booking_system_data[ 'groups_events' ]			= bookacti_get_groups_events( $template_id );
+	$booking_system_data[ 'groups_data' ]			= bookacti_get_groups_of_events( $template_id, array() );
+	$booking_system_data[ 'group_categories_data' ]	= bookacti_get_group_categories( $template_id );
+	$booking_system_data[ 'start' ]					= $availability_period[ 'start' ];
+	$booking_system_data[ 'end' ]					= $availability_period[ 'end' ];
+	$booking_system_data[ 'display_data' ]			= $templates_data[ $template_id ][ 'settings' ];
+	$booking_system_data[ 'template_data' ]			= $templates_data[ $template_id ];
+
+	return apply_filters( 'bookacti_editor_booking_system_data', $booking_system_data, $atts );
+}
+
+
+
 
 // PERMISSIONS
 	/**
 	 * Check if user is allowed to manage template
-	 * @version 1.6.0
+	 * @version 1.7.17
 	 * @param int $template_id
 	 * @param int|false $user_id False for current user
 	 * @return boolean
 	 */
 	function bookacti_user_can_manage_template( $template_id, $user_id = false ) {
-
 		$user_can_manage_template = false;
-		$bypass_template_managers_check = apply_filters( 'bookacti_bypass_template_managers_check', false );
+		$bypass_template_managers_check = apply_filters( 'bookacti_bypass_template_managers_check', false, $user_id );
 		if( ! $user_id ) { $user_id = get_current_user_id(); }
-		if( is_super_admin() || $bypass_template_managers_check ) { $user_can_manage_template = true; }
+		if( is_super_admin( $user_id ) || $bypass_template_managers_check ) { $user_can_manage_template = true; }
 		else {
 			$admins = bookacti_get_template_managers( $template_id );
 			if( $admins ) {
@@ -30,19 +67,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Check if user is allowed to manage activity
-	 * @version 1.6.0
+	 * @version 1.7.17
 	 * @param int $activity_id
 	 * @param int|false $user_id False for current user
+	 * @param array|false $admins False to retrieve the activity managers
 	 * @return boolean
 	 */
-	function bookacti_user_can_manage_activity( $activity_id, $user_id = false ) {
-
+	function bookacti_user_can_manage_activity( $activity_id, $user_id = false, $admins = false ) {
 		$user_can_manage_activity = false;
-		$bypass_activity_managers_check = apply_filters( 'bookacti_bypass_activity_managers_check', false );
+		$bypass_activity_managers_check = apply_filters( 'bookacti_bypass_activity_managers_check', false, $user_id );
 		if( ! $user_id ) { $user_id = get_current_user_id(); }
-		if( is_super_admin() || $bypass_activity_managers_check ) { $user_can_manage_activity = true; }
+		if( is_super_admin( $user_id ) || $bypass_activity_managers_check ) { $user_can_manage_activity = true; }
 		else {
-			$admins = bookacti_get_activity_managers( $activity_id );
+			$admins = $admins === false ? bookacti_get_activity_managers( $activity_id ) : $admins;
 			if( $admins ) {
 				if( in_array( $user_id, $admins, true ) ) { $user_can_manage_activity = true; }
 			}
@@ -76,50 +113,43 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // TEMPLATE X ACTIVITIES
 	/**
 	 * Retrieve template activities list
-	 * 
-	 * @version 1.5.0
+	 * @version 1.7.17
 	 * @param int $template_id
 	 * @return boolean|string 
 	 */
 	function bookacti_get_template_activities_list( $template_id ) {
+		if( ! $template_id ) { return false; }
 		
-		if( ! $template_id ) {
-			return false;
-		}
-		
-		$activities = bookacti_fetch_activities();
-		$template_activities = bookacti_get_activity_ids_by_template( $template_id, false );
+		$activities = bookacti_get_activities_by_template( array( $template_id ) );
 		
 		ob_start();
 		foreach ( $activities as $activity ) {
-			if( in_array( $activity->id, $template_activities ) ) {
-				$title = apply_filters( 'bookacti_translate_text', $activity->title );
-				?>
-				<div class='activity-row'>
-					<div class='activity-show-hide dashicons dashicons-visibility' data-activity-id='<?php echo esc_attr( $activity->id ); ?>' data-activity-visible='1' ></div>
-					<div class='activity-container'>
-						<div
-							class='fc-event ui-draggable ui-draggable-handle'
-							data-event='{"title": "<?php echo esc_attr( $title ) ?>", "activity_id": "<?php echo esc_attr( $activity->id ) ?>", "color": "<?php echo esc_attr( $activity->color ) ?>", "stick":"true"}' 
-							data-activity-id='<?php echo esc_attr( $activity->id ) ?>'
-							data-duration='<?php echo esc_attr( $activity->duration ) ?>'
-							style='border-color:<?php echo esc_attr( $activity->color ) ?>; background-color:<?php echo esc_attr( $activity->color ) ?>'
-							>
-							<?php echo $title; ?>
-						</div>
+			$title = apply_filters( 'bookacti_translate_text', $activity[ 'title' ] );
+			?>
+			<div class='activity-row'>
+				<div class='activity-show-hide dashicons dashicons-visibility' data-activity-id='<?php echo esc_attr( $activity[ 'id' ] ); ?>' data-activity-visible='1' ></div>
+				<div class='activity-container'>
+					<div
+						class='fc-event ui-draggable ui-draggable-handle'
+						data-event='{"title": "<?php echo htmlentities( esc_attr( $title ), ENT_QUOTES ); ?>", "activity_id": "<?php echo esc_attr( $activity[ 'id' ] ); ?>", "color": "<?php echo esc_attr( $activity[ 'color' ] ); ?>", "stick":"true"}' 
+						data-activity-id='<?php echo esc_attr( $activity[ 'id' ] ); ?>'
+						data-duration='<?php echo esc_attr( $activity[ 'duration' ] ? $activity[ 'duration' ] : '000.01:00:00' ); ?>'
+						title='<?php esc_attr_e( $title ); ?>'
+						style='border-color:<?php echo esc_attr( $activity[ 'color' ] ); ?>; background-color:<?php echo esc_attr( $activity[ 'color' ] ); ?>'
+						>
+						<?php echo $title; ?>
 					</div>
-				<?php
-				if( current_user_can( 'bookacti_edit_activities' ) && bookacti_user_can_manage_activity( $activity->id ) ) {
-				?>
-					<div class='activity-gear dashicons dashicons-admin-generic' data-activity-id='<?php echo esc_attr( $activity->id ); ?>' ></div>
-				<?php
-				}
-				?>
 				</div>
-				<?php
+			<?php
+			if( current_user_can( 'bookacti_edit_activities' ) && bookacti_user_can_manage_activity( $activity[ 'id' ] ) ) {
+			?>
+				<div class='activity-gear dashicons dashicons-admin-generic' data-activity-id='<?php echo esc_attr( $activity[ 'id' ] ); ?>' ></div>
+			<?php
 			}
+			?>
+			</div>
+			<?php
 		}
-
 		return ob_get_clean();
 	}
 
@@ -128,8 +158,35 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // TEMPLATE SETTINGS
 	
 	/**
-	 * Get additionnal calendar fields default data
+	 * Get templates data
+	 * @since 1.7.3 (was bookacti_fetch_templates)
+	 * @global wpdb $wpdb
+	 * @param array $template_ids
+	 * @param boolean $ignore_permissions
+	 * @param int $user_id
+	 * @return array
+	 */
+	function bookacti_get_templates_data( $template_ids = array(), $ignore_permissions = false, $user_id = 0 ) {
+		$templates = bookacti_fetch_templates( $template_ids, $ignore_permissions, $user_id );
+		
+		$retrieved_template_ids = array_keys( $templates );
+		
+		$templates_meta		= bookacti_get_metadata( 'template', $retrieved_template_ids );
+		$templates_managers	= bookacti_get_managers( 'template', $retrieved_template_ids );
+		
+		foreach( $templates as $template_id => $template ) {
+			$templates[ $template_id ][ 'settings' ]	= isset( $templates_meta[ $template_id ] ) ? $templates_meta[ $template_id ] : array();
+			$templates[ $template_id ][ 'admin' ]	= isset( $templates_managers[ $template_id ] ) ? $templates_managers[ $template_id ] : array();
+		}
+		
+		return $templates;
+	}
+	
+	
+	/**
+	 * Get additional calendar fields default data
 	 * @since 1.5.0
+	 * @version 1.7.20
 	 * @param array $fields
 	 * @return array
 	 */
@@ -144,8 +201,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				'name'			=> 'minTime',
 				'value'			=> '08:00',
 				/* translators: Refers to the first hour displayed on calendar. More information: http://fullcalendar.io/docs/agenda/minTime/ */
-				'title'			=> esc_html__( 'Day begin', BOOKACTI_PLUGIN_NAME ),
-				'tip'			=> esc_html__( 'Set when you want the days to begin on the calendar. Ex: "06:00" Days will begin at 06:00am.', BOOKACTI_PLUGIN_NAME )
+				'title'			=> esc_html__( 'Day begin', 'booking-activities' ),
+				'tip'			=> esc_html__( 'Set when you want the days to begin on the calendar. E.g.: "06:00" Days will begin at 06:00am.', 'booking-activities' )
 			);
 		}
 
@@ -155,9 +212,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				'type'			=> 'time',
 				'name'			=> 'maxTime',
 				'value'			=> '20:00',
-				/* translators: Refers to the first hour displayed on calendar. More information: http://fullcalendar.io/docs/agenda/minTime/ */
-				'title'			=> esc_html__( 'Day end', BOOKACTI_PLUGIN_NAME ),
-				'tip'			=> esc_html__( 'Set when you want the days to end on the calendar. Ex: "18:00" Days will end at 06:00pm.', BOOKACTI_PLUGIN_NAME )
+				/* translators: Refers to the last hour displayed on calendar. More information: http://fullcalendar.io/docs/agenda/maxTime/ */
+				'title'			=> esc_html__( 'Day end', 'booking-activities' ),
+				'tip'			=> esc_html__( 'Set when you want the days to end on the calendar. E.g.: "18:00" Days will end at 06:00pm.', 'booking-activities' )
 			);
 		}
 		
@@ -167,21 +224,35 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Get a unique template setting made from a combination of multiple template settings
-	 * 
 	 * @since	1.2.2 (was bookacti_get_mixed_template_settings)
-	 * @version 1.5.0
+	 * @version 1.7.17
 	 * @param	array|int $template_ids Array of template ids or single template id
 	 * @param	boolean $past_events Whether to allow past events
 	 * @return	array
 	 */
 	function bookacti_get_mixed_template_data( $template_ids, $past_events = false ) {
-		
-		$templates_data = bookacti_fetch_templates( $template_ids, true );
-		
+		$templates_data = bookacti_get_templates_data( $template_ids, true );
+		$mixed_data = array();
 		$mixed_settings	= array();
 		
 		foreach( $templates_data as $template_data ){
 			$settings = $template_data[ 'settings' ];
+			if( isset( $template_data[ 'start' ] ) ) {
+				// Keep the lower value
+				if(  ! isset( $mixed_data[ 'start' ] ) 
+					|| isset( $mixed_data[ 'start' ] ) && strtotime( $template_data[ 'start' ] ) < strtotime( $mixed_data[ 'start' ] ) ) {
+
+					$mixed_data[ 'start' ] = $template_data[ 'start' ];
+				} 
+			}
+			if( isset( $template_data[ 'end' ] ) ) {
+				// Keep the higher value
+				if(  ! isset( $mixed_data[ 'end' ] ) 
+					|| isset( $mixed_data[ 'end' ] ) && strtotime( $template_data[ 'end' ] ) < strtotime( $mixed_data[ 'end' ] ) ) {
+
+					$mixed_data[ 'end' ] = $template_data[ 'end' ];
+				} 
+			}
 			if( isset( $settings[ 'minTime' ] ) ) {
 				// Keep the lower value
 				if(  ! isset( $mixed_settings[ 'minTime' ] ) 
@@ -206,46 +277,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					$mixed_settings[ 'snapDuration' ] = $settings[ 'snapDuration' ];
 				} 
 			}
-			if( ! $past_events && isset( $settings[ 'availability_period_start' ] ) && $settings[ 'availability_period_start' ] != -1 ) {
-				// Keep the higher value
-				if(  ! isset( $mixed_settings[ 'availability_period_start' ] ) 
-					|| isset( $mixed_settings[ 'availability_period_start' ] ) && $settings[ 'availability_period_start' ] > $mixed_settings[ 'availability_period_start' ] ) {
-
-					$mixed_settings[ 'availability_period_start' ] = $settings[ 'availability_period_start' ];
-				} 
-			}
-			if( ! $past_events && isset( $settings[ 'availability_period_end' ] ) && $settings[ 'availability_period_end' ] != -1 ) {
-				// Keep the lower value
-				if(  ! isset( $mixed_settings[ 'availability_period_end' ] ) 
-					|| isset( $mixed_settings[ 'availability_period_end' ] ) && $settings[ 'availability_period_end' ] < $mixed_settings[ 'availability_period_end' ] ) {
-
-					$mixed_settings[ 'availability_period_end' ] = $settings[ 'availability_period_end' ];
-				} 
-			}
 		}
-		
-		// Take default availability period if not set
-		if( ! isset( $mixed_settings[ 'availability_period_start' ] ) || $mixed_settings[ 'availability_period_start' ] === '' ) {
-			$mixed_settings[ 'availability_period_start' ] = $past_events ? 0 : bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_start' );
-		}
-		if( ! isset( $mixed_settings[ 'availability_period_end' ] ) || $mixed_settings[ 'availability_period_end' ] === '' ) {
-			$mixed_settings[ 'availability_period_end' ] = $past_events ? 0 : bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_end' );
-		}
-		
-		$mixed_data = array();
-		
-		// Get mixed template range
-		if( count( $templates_data ) > 1 ) {
-			$mixed_data	= bookacti_get_mixed_template_range( $template_ids );
-		} else {
-			reset( $templates_data );
-			$first_key = key( $templates_data );
-			$mixed_data = array( 
-				'start'	=> $templates_data[ $first_key ][ 'start' ],
-				'end'	=> $templates_data[ $first_key ][ 'end' ]
-			);
-		}
-		
+				
 		// Limit the template range to future events
 		if( ! $past_events ) {
 			$timezone			= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
@@ -329,10 +362,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	
 // EVENTS
+	/**
+	 * Display a promo area of Prices and Credits add-on
+	 * @version 1.7.10
+	 * @param string $type
+	 */
 	function bookacti_promo_for_bapap_addon( $type = 'event' ) {
-		
 		$is_plugin_active = bookacti_is_plugin_active( 'ba-prices-and-credits/ba-prices-and-credits.php' );
-		
 		$license_status = get_option( 'bapap_license_status' );
 		
 		// If the plugin is activated but the license is not active yet
@@ -342,17 +378,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<p>
 				<?php 
 					/* translators: %s = add-on name */
-					echo sprintf( __( 'Thank you for purchasing %s add-on!', BOOKACTI_PLUGIN_NAME ), 
+					echo sprintf( __( 'Thank you for purchasing %s add-on!', 'booking-activities' ), 
 								 '<strong>Prices and Credits</strong>' ); 
 				?>
 				</p><p>
-					<?php esc_html_e( "It seems you didn't activate your license yet. Please follow these instructions to activate your license:", BOOKACTI_PLUGIN_NAME ); ?>
+					<?php esc_html_e( "It seems you didn't activate your license yet. Please follow these instructions to activate your license:", 'booking-activities' ); ?>
 				</p><p>
 					<strong>
 						<a href='https://booking-activities.fr/en/docs/user-documentation/get-started-with-prices-and-credits-add-on/prerequisite-installation-license-activation-of-prices-and-credits-add-on/?utm_source=plugin&utm_medium=plugin&utm_content=encart-promo-<?php echo $type; ?>' target='_blank' >
 							<?php 
 							/* translators: %s = add-on name */
-								echo sprintf( __( 'How to activate %s license?', BOOKACTI_PLUGIN_NAME ), 'Prices and Credits' ); 
+								echo sprintf( __( 'How to activate %s license?', 'booking-activities' ), 'Prices and Credits' ); 
 							?>
 						</a>
 					</strong>
@@ -370,14 +406,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$event_name = '';
 				if( $type === 'group-of-events' ) {
 					/* translators: %s is the placeholder for Prices and Credits add-on link */
-					$message = esc_html( __( 'Set a price or a promotion in cash or in credits on your groups of events with %s add-on !', BOOKACTI_PLUGIN_NAME ) );
-					$event_name = __( 'My grouped event', BOOKACTI_PLUGIN_NAME );
+					$message = esc_html( __( 'Set a price or a promotion in cash or in credits on your groups of events with %s add-on !', 'booking-activities' ) );
+					$event_name = __( 'My grouped event', 'booking-activities' );
 				} else {
 					/* translators: %s is the placeholder for Prices and Credits add-on link */
-					$message = esc_html( __( 'Set a price or a promotion in cash or in credits on your events with %s add-on !', BOOKACTI_PLUGIN_NAME ) );
-					$event_name = __( 'My event', BOOKACTI_PLUGIN_NAME );
+					$message = esc_html( __( 'Set a price or a promotion in cash or in credits on your events with %s add-on !', 'booking-activities' ) );
+					$event_name = __( 'My event', 'booking-activities' );
 				}
-				echo sprintf( $message, $addon_link ); 
+				echo sprintf( $message, $addon_link );
+				$price_div_style = 'display: block; width: fit-content; white-space: nowrap; margin: 4px auto; padding: 5px; font-weight: bolder; font-size: 1.2em; border: 1px solid #fff; -webkit-border-radius: 3px;  border-radius: 3px;  background-color: rgba(0,0,0,0.3); color: #fff;';
 				?>
 				<div class='bookacti-promo-events-examples'>
 					<a class="fc-time-grid-event fc-v-event fc-event fc-start fc-end bookacti-event-has-price bookacti-narrow-event" >
@@ -392,11 +429,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							<span class="bookacti-available-places bookacti-not-booked ">
 								<span class="bookacti-available-places-number">50</span>
 								<span class="bookacti-available-places-unit-name"> </span>
-								<span class="bookacti-available-places-avail-particle"> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', BOOKACTI_PLUGIN_NAME ); ?></span>
+								<span class="bookacti-available-places-avail-particle"> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
 							</span>
 						</div>
-						<div class="bookacti-price-container">
-							<span class="bookacti-price bookacti-promo" style="display: block; width: fit-content; white-space: nowrap; margin: 4px auto; padding: 5px; font-weight: bolder; font-size: 1.2em; border: 1px solid #fff; -webkit-border-radius: 3px;  border-radius: 3px;  background-color: rgba(0,0,0,0.3); color: #fff;">$30</span>
+						<div class="bookacti-price-container" style="<?php echo $price_div_style; ?>">
+							<span class="bookacti-price bookacti-promo">$30</span>
 						</div>
 					</a>
 					<a class="fc-time-grid-event fc-v-event fc-event fc-start fc-end bookacti-event-has-price bookacti-narrow-event" >
@@ -411,11 +448,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							<span class="bookacti-available-places bookacti-not-booked ">
 								<span class="bookacti-available-places-number">50</span>
 								<span class="bookacti-available-places-unit-name"> </span>
-								<span class="bookacti-available-places-avail-particle"> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', BOOKACTI_PLUGIN_NAME ); ?></span>
+								<span class="bookacti-available-places-avail-particle"> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
 							</span>
 						</div>
-						<div class="bookacti-price-container">
-							<span class="bookacti-price bookacti-promo" style="display: block; width: fit-content; white-space: nowrap; margin: 4px auto; padding: 5px; font-weight: bolder; font-size: 1.2em; border: 1px solid #fff; -webkit-border-radius: 3px;  border-radius: 3px;  background-color: rgba(0,0,0,0.3); color: #fff;">- 20%</span>
+						<div class="bookacti-price-container" style="<?php echo $price_div_style; ?>">
+							<span class="bookacti-price bookacti-promo">- 20%</span>
 						</div>
 					</a>
 					<a class="fc-time-grid-event fc-v-event fc-event fc-start fc-end bookacti-event-has-price bookacti-narrow-event" >
@@ -430,17 +467,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							<span class="bookacti-available-places bookacti-not-booked ">
 								<span class="bookacti-available-places-number">50</span>
 								<span class="bookacti-available-places-unit-name"> </span>
-								<span class="bookacti-available-places-avail-particle"> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', BOOKACTI_PLUGIN_NAME ); ?></span>
+								<span class="bookacti-available-places-avail-particle"> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
 							</span>
 						</div>
-						<div class="bookacti-price-container">
-							<span class="bookacti-price bookacti-promo" style="display: block; width: fit-content; white-space: nowrap; margin: 4px auto; padding: 5px; font-weight: bolder; font-size: 1.2em; border: 1px solid #fff; -webkit-border-radius: 3px;  border-radius: 3px;  background-color: rgba(0,0,0,0.3); color: #fff;">
-								<?php $amount = 12; echo sprintf( _n( '%d credit', '%d credits', $amount ), $amount ); ?>
+						<div class="bookacti-price-container" style="<?php echo $price_div_style; ?>">
+							<span class="bookacti-price bookacti-promo">
+								<?php 
+								$amount = 12;
+								/* translators: %d is an integer (an amount of credits) */
+								echo sprintf( _n( '%d credit', '%d credits', $amount ), $amount ); 
+								?>
 							</span>
 						</div>
 					</a>
 				</div>
-				<div><a href='https://booking-activities.fr/en/downloads/prices-and-credits/?utm_source=plugin&utm_medium=plugin&utm_medium=plugin&utm_campaign=prices-and-credits&utm_content=encart-promo-<?php echo $type; ?>' class='button' target='_blank' ><?php esc_html_e( 'Learn more', BOOKACTI_PLUGIN_NAME ); ?></a></div>
+				<div><a href='https://booking-activities.fr/en/downloads/prices-and-credits/?utm_source=plugin&utm_medium=plugin&utm_medium=plugin&utm_campaign=prices-and-credits&utm_content=encart-promo-<?php echo $type; ?>' class='button' target='_blank' ><?php esc_html_e( 'Learn more', 'booking-activities' ); ?></a></div>
 			</div>
 			<?php
 		}
@@ -619,9 +660,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Retrieve template groups of events list
-	 * 
 	 * @since 1.1.0
-	 * @version 1.5.0
+	 * @version 1.7.17
 	 * @param int $template_id
 	 * @return string|boolean
 	 */
@@ -635,7 +675,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		// Retrieve groups by categories
 		$categories	= bookacti_get_group_categories( $template_id );
-		$groups		= bookacti_get_groups_of_events( $template_id, array(), true );
+		$groups		= bookacti_get_groups_of_events( $template_id, array() );
 		foreach( $categories as $category ) {
 			
 			$category_title			= $category[ 'title' ];
@@ -656,7 +696,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			foreach( $groups as $group_id => $group ) {
 				if( $group[ 'category_id' ] === $category[ 'id' ] ) {
-					$group_title		= $group[ 'title' ];
+					$group_title = strip_tags( $group[ 'title' ] );
 					
 					$list	.=	   "<div class='bookacti-group-of-events' data-group-id='" . $group_id . "' >
 										<div class='bookacti-group-of-events-title' title='" . $group_title . "' >

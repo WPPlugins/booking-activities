@@ -1,62 +1,43 @@
 $j( document ).ready( function() {
 	
-	// BOOKING LIST
-
-		// Update booking row after frontend rechedule
-		$j( 'body' ).on( 'bookacti_booking_rescheduled', function( e, booking_id, start, end, response ){
-			var row	= $j( '.bookacti-booking-action[data-booking-id="' + booking_id + '"]' ).parents( 'tr' );
-			
-			if( ! row.hasClass( 'bookacti-order-item-activity' ) ) { return false; }
-			
-			// Update available actions
-			row.find( '.bookacti-booking-actions' ).html( response.actions_html );
-			
-			// Update duration
-			var event_list = row.find( 'ul.bookacti-booking-events-list' );
-			if( event_list.length ) {
-				
-				// Delete old duration
-				event_list.find( '.bookacti-booking-event-start, .bookacti-booking-event-date-separator, .bookacti-booking-event-end' ).remove();
-				
-				// Get new duration
-				var event_duration_formatted = bookacti_format_event_duration( start, end );
-				
-				// Display new duration
-				event_list.find( 'li' ).append( event_duration_formatted );
-			
-			
-			// Backward compatibility - For bookings made before Booking Activities 1.1.0
-			} else {
-				
-				var event_start = moment( start ).locale( bookacti_localized.current_lang_code );
-				var event_end = moment( end ).locale( bookacti_localized.current_lang_code );
-				
-				// Update start and end dates 
-				if( $j( '.wc-item-meta-bookacti_event_start.wc-item-meta-value' ).length ) {
-					row.find( '.wc-item-meta-bookacti_event_start.wc-item-meta-value' ).html( event_start.formatPHP( bookacti_localized.date_format_long ) );
-					row.find( '.wc-item-meta-bookacti_event_end.wc-item-meta-value' ).html( event_end.formatPHP( bookacti_localized.date_format_long ) );
-
-				}
-				// WOOCOMMERCE 3.0.0 backward compatibility
-				if( $j( 'dd.variation-bookacti_event_start p' ).length ) {
-					row.find( 'dd.variation-bookacti_event_start p' ).html( event_start.formatPHP( bookacti_localized.date_format_long ) );
-					row.find( 'dd.variation-bookacti_event_end p' ).html( event_end.formatPHP( bookacti_localized.date_format_long ) );
-				}
-			}
+	// ORDER DETAILS
+	
+		/**
+		 * Add data to booking actions
+		 * @since 1.0.12
+		 */
+		$j( '.woocommerce-table' ).on( 'bookacti_booking_action_data', 'tr.order_item', function( e, data, booking_id, booking_type, action ) {
+			data.context = 'wc_order_items';
 		});
-	
-	
-	
-	
+
+
+
+
 	// SINGLE PRODUCT
-	
+		
 		// Handle variations
 		if( $j( '.woocommerce form.cart.variations_form' ).length ) { 
+			/**
+			 * Do not init booking system automatically if is supposed to be loaded while switching WC variations
+			 * @since 1.7.0
+			 * @version 1.7.4
+			 */
+			$j( '.woocommerce' ).on( 'bookacti_init_booking_sytem', 'form.cart.variations_form .bookacti-booking-system', function( e, load, attributes ) {
+				if( load.load === false ) { return; }
+				if( typeof $j( this ).closest( '.bookacti-wc-form-fields' ) !== 'undefined' ) { 
+					if( $j( this ).closest( '.bookacti-wc-form-fields' ).data( 'default-variation-id' ) ) { load.load = false; }
+				}
+			});
+			
+			/**
+			 * Switch the booking form according to the selected product variation
+			 * @version 1.7.0
+			 */
 			$j( '.woocommerce form.cart.variations_form' ).each( function() {
 				var wc_form = $j( this );
 				
 				/** START BACKWARD COMPATIBILITY < 1.5 **/
-				if( wc_form.find( '.bookacti-booking-system' ).length && ! wc_form.find( '.bookacti-form-fields' ).length ) { 
+				if( wc_form.find( '.bookacti-booking-system' ).length && ! wc_form.find( '.bookacti-wc-form-fields' ).length ) { 
 					var booking_system		= wc_form.find( '.bookacti-booking-system' );
 					var booking_system_id	= booking_system.attr( 'id' );
 
@@ -85,7 +66,7 @@ $j( document ).ready( function() {
 				
 				// Empty the form
 				wc_form.on( 'reset_data', function( e ) { 
-					var form_container = wc_form.find( '.bookacti-form-fields' );
+					var form_container = wc_form.find( '.bookacti-wc-form-fields' );
 					form_container.data( 'form-id', '' );
 					form_container.attr( 'data-form-id', '' );
 					form_container.data( 'variation-id', '' );
@@ -95,7 +76,7 @@ $j( document ).ready( function() {
 				
 				// Switch form
 				wc_form.find( '.single_variation_wrap' ).on( 'show_variation', function( e, variation ) { 
-					var form_container = wc_form.find( '.bookacti-form-fields' );
+					var form_container = wc_form.find( '.bookacti-wc-form-fields' );
 					bookacti_switch_product_variation_form( form_container, variation );
 					
 					// Change Add to cart button label
@@ -104,24 +85,34 @@ $j( document ).ready( function() {
 				});
 			});
 		}
-	
-		// Enable add-to-cart button
-		$j( 'body.woocommerce form.cart' ).on( 'bookacti_view_refreshed bookacti_displayed_info_cleared', '.bookacti-booking-system', function( e ) {
+		
+		
+		/**
+		 * Enable add-to-cart button
+		 * @version 1.7.4
+		 */
+		$j( '.woocommerce form.cart' ).on( 'bookacti_view_refreshed bookacti_displayed_info_cleared', '.bookacti-booking-system', function( e ) {
 			$j( this ).parents( 'form' ).find( 'input[name="quantity"]' ).attr( 'disabled', false );
 			$j( this ).parents( 'form' ).find( 'button[type="submit"]' ).attr( 'disabled', false );
 		});
 
-
-		// Disable add-to-cart button
-		$j( 'body.woocommerce form.cart' ).on( 'bookacti_error_displayed', '.bookacti-booking-system', function( e ) {
+		
+		/**
+		 * Disable add-to-cart button
+		 * @version 1.7.4
+		 */
+		$j( '.woocommerce form.cart' ).on( 'bookacti_error_displayed', '.bookacti-booking-system', function( e ) {
 			$j( this ).parents( 'form' ).find( 'input[name="quantity"]' ).attr( 'disabled', true );
 			$j( this ).parents( 'form' ).find( 'button[type="submit"]' ).attr( 'disabled', true );
 		});
 
-
-		// Add to cart dynamic check
-		if( $j( 'body.woocommerce form.cart .single_add_to_cart_button' ).length ) {		
-			$j( 'body.woocommerce form.cart' ).on( 'submit', function( e ) { 
+		
+		if( $j( '.woocommerce form.cart .single_add_to_cart_button' ).length ) {
+			/**
+			 * Add to cart dynamic check
+			 * @version 1.7.4
+			 */
+			$j( '.woocommerce form.cart' ).on( 'submit', function( e ) { 
 				var form = $j( this );
 
 				var proceed_to_validation = false;
@@ -154,27 +145,33 @@ $j( document ).ready( function() {
 		}
 
 
-		// Change activity summary on qty change
-		$j( 'body.woocommerce form.cart' ).on( 'keyup mouseup', 'input.qty', function() {
+		/**
+		 * Change activity summary on qty change
+		 * @version 1.7.4
+		 */
+		$j( '.woocommerce form.cart' ).on( 'keyup mouseup change', 'input.qty', function() {
 			var booking_system = $j( this ).parents( 'form.cart' ).find( '.bookacti-booking-system' );
 			if( booking_system.length ) {
 				bookacti_fill_picked_events_list( booking_system );
 			}
 		});
 
-
-		// Set quantity on eventClick
-		$j( 'body.woocommerce form.cart' ).on( 'bookacti_picked_events_list_data', '.bookacti-booking-system', function( e, event_summary_data, event ) {
+		
+		/**
+		 * Set quantity on eventClick
+		 * @version 1.7.4
+		 */
+		$j( '.woocommerce form.cart' ).on( 'bookacti_picked_events_list_data', '.bookacti-booking-system', function( e, event_summary_data, event ) {
 			var booking_system = $j( this );
 			var qty_field = booking_system.parents( 'form' ).find( '.quantity .qty' );
 			if( qty_field.length ) {
 				bookacti_set_min_and_max_quantity( booking_system, qty_field, event_summary_data );
 			}
 		});
+
 	
-	
-	
-	
+
+
 	// CART
 		// Create a countdown on cart
 		if( $j( '.bookacti-countdown' ).length ) {
@@ -184,7 +181,12 @@ $j( document ).ready( function() {
 }); // end of document ready
 
 
-// Switch form according to variation
+/**
+ * Switch form according to variation
+ * @version 1.7.4
+ * @param {dom_element} form_container
+ * @param {object} variation
+ */
 function bookacti_switch_product_variation_form( form_container, variation ) {
 	
 	// Remove current form
@@ -215,16 +217,38 @@ function bookacti_switch_product_variation_form( form_container, variation ) {
 					+ '</div>';
 	form_container.append( loading_div );
 	
+	var data = {	
+		'action': 'bookactiGetForm', 
+		'form_id': form_id, 
+		'instance_id': 'product-variation-' + variation[ 'variation_id' ], 
+		'context': 'wc_switch_variation'
+	};
+	
+	// Get selected event from URL parameters if the variation attributes match the URL attributes
+	var is_same_var = true;
+	$j.each( variation.attributes, function( attr_name, attr_value ) {
+		if( attr_value !== bookacti_get_url_parameter( attr_name ) ) {
+			is_same_var = false; 
+			return false; // Break
+		}
+	});
+	
+	if( is_same_var ) {
+		data.group_id = bookacti_get_url_parameter( 'bookacti_group_id' );
+		if( data.group_id === null ) { data.group_id = bookacti_get_url_parameter( 'event_group_id' ); }
+		data.event_id = bookacti_get_url_parameter( 'bookacti_event_id' );
+		if( data.event_id === null ) { data.event_id = bookacti_get_url_parameter( 'event_id' ); }
+		data.event_start = bookacti_get_url_parameter( 'bookacti_event_start' );
+		if( data.event_start === null ) { data.event_start = bookacti_get_url_parameter( 'event_start' ); }
+		data.event_end = bookacti_get_url_parameter( 'bookacti_event_end' );
+		if( data.event_end === null ) { data.event_end = bookacti_get_url_parameter( 'event_end' ); }
+	}
+	
 	// Load new form fields
 	$j.ajax({
         url: bookacti_localized.ajaxurl,
         type: 'POST',
-        data: {	
-			'action': 'bookactiGetForm', 
-			'form_id': form_id, 
-			'instance_id': 'product-variation-' + variation[ 'variation_id' ], 
-			'context': 'wc_switch_variation'
-		},
+        data: data,
         dataType: 'json',
         success: function( response ){
 			if( response.status === 'success' ) {
@@ -280,15 +304,21 @@ function bookacti_fill_product_variation_form( form_container, variation, form_h
 }
 
 
-// Switch booking system according to variation /** BACKWARD COMPATIBILITY < 1.5 **/
+/**
+ * Switch booking system according to variation 
+ * Used for BACKWARD COMPATIBILITY < 1.5
+ * @deprecated since 1.5.0
+ * @version 1.7.17
+ * @param {dom_element} booking_system
+ * @param {object} variation
+ */
 function bookacti_switch_booking_system_according_to_variation( booking_system, variation ) {
-	
 	var booking_system_id = booking_system.attr( 'id' );
 	
 	booking_system.empty();
 	bookacti_clear_booking_system_displayed_info( booking_system );
 	
-	//Switch booking system if the variation is actually an activity and if it is active, in stock and visible
+	// Switch booking system if the variation is actually an activity and if it is active, in stock and visible
 	if( variation[ 'bookacti_is_activity' ] 
 	&&  variation[ 'is_in_stock' ] 
 	&&  variation[ 'variation_is_active' ] 
@@ -308,18 +338,18 @@ function bookacti_switch_booking_system_according_to_variation( booking_system, 
 
 		if( template_id[0]	=== 'parent' )			{ template_id		= bookacti.parent_booking_system[ booking_system_id ].calendars; }
 		if( activity_id[0]	=== 'parent' )			{ activity_id		= bookacti.parent_booking_system[ booking_system_id ].activities; }
-		if( group_categories[0]	=== 'none' )		{ group_categories	= false; }
-		else if( group_categories[0] === 'parent' )	{ group_categories	= bookacti.parent_booking_system[ booking_system_id ].group_categories; }
+		if( group_categories[0] === 'parent' )		{ group_categories	= bookacti.parent_booking_system[ booking_system_id ].group_categories; }
 		if( booking_method	=== 'parent' )			{ booking_method	= bookacti.parent_booking_system[ booking_system_id ].method; }
-		else if( booking_method	=== 'site' )		{ booking_method	= bookacti_localized.site_booking_method; }
-
+		
 		bookacti.booking_system[ booking_system_id ][ 'method' ]				= booking_method;
 		bookacti.booking_system[ booking_system_id ][ 'calendars' ]				= template_id;
 		bookacti.booking_system[ booking_system_id ][ 'activities' ]			= activity_id;
 		bookacti.booking_system[ booking_system_id ][ 'group_categories' ]		= group_categories;
 		bookacti.booking_system[ booking_system_id ][ 'groups_only' ]			= groups_only;
 		bookacti.booking_system[ booking_system_id ][ 'groups_single_events' ]	= groups_single_events;
-		bookacti.booking_system[ booking_system_id ][ 'template_data' ]			= [];
+		bookacti.booking_system[ booking_system_id ][ 'start' ]					= '';
+		bookacti.booking_system[ booking_system_id ][ 'end' ]					= '';
+		bookacti.booking_system[ booking_system_id ][ 'display_data' ]			= [];
 
 		bookacti_reload_booking_system( booking_system );
 

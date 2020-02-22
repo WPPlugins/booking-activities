@@ -6,36 +6,47 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // GENERAL
 	
 	/**
-	 * Register an hourly reccuring event (used to clean expired bookings)
+	 * Register an hourly event to clean expired bookings
+	 * @since 1.7.1 (was bookacti_register_houly_clean_expired_bookings)
+	 * @version 1.7.3
 	 */
-	function bookacti_register_houly_clean_expired_bookings() {
+	function bookacti_register_cron_event_to_clean_expired_bookings() {
 		if( ! wp_next_scheduled ( 'bookacti_hourly_event' ) ) {
 			wp_schedule_event( time(), 'hourly', 'bookacti_hourly_event' );
 		}
+		if( ! wp_next_scheduled ( 'bookacti_delete_expired_bookings' ) ) {
+			wp_schedule_event( time(), 'daily', 'bookacti_delete_expired_bookings' );
+		}
 	}
-	add_action( 'woocommerce_installed', 'bookacti_register_houly_clean_expired_bookings' );
-	add_action( 'bookacti_activate', 'bookacti_register_houly_clean_expired_bookings' );
+	add_action( 'woocommerce_installed', 'bookacti_register_cron_event_to_clean_expired_bookings' );
+	add_action( 'bookacti_activate', 'bookacti_register_cron_event_to_clean_expired_bookings' );
 
 	
 	/**
-	 * Deregister the hourly reccuring event (to be called on wp_roles_init)
+	 * Deregister the hourly event to clean expired bookings when WooCommerce is uninstalled (to be called on wp_roles_init)
+	 * @since 1.7.1 (was bookacti_clear_houly_clean_expired_bookings_on_woocommerce_uninstall)
+	 * @version 1.7.3
 	 */
-	function bookacti_clear_houly_clean_expired_bookings_on_woocommerce_uninstall() {
+	function bookacti_clear_cron_event_to_clean_expired_bookings_on_woocommerce_uninstall() {
 		if( defined( 'WP_UNINSTALL_PLUGIN' ) && WP_UNINSTALL_PLUGIN === 'woocommerce/woocommerce.php' ) {
-			bookacti_cancel_in_cart_bookings();
-			bookacti_clear_houly_clean_expired_bookings();
+			bookacti_turn_in_cart_bookings_to_removed();
+			bookacti_clear_cron_event_to_clean_expired_bookings();
 		}
 	}
-	add_action( 'wp_roles_init', 'bookacti_clear_houly_clean_expired_bookings_on_woocommerce_uninstall' );
+	add_action( 'wp_roles_init', 'bookacti_clear_cron_event_to_clean_expired_bookings_on_woocommerce_uninstall' );
 	
 	
 	/**
-	 * Deregister the hourly reccuring event
+	 * Deregister the hourly event to clean expired bookings
+	 * @since 1.7.1 (was bookacti_clear_houly_clean_expired_bookings)
+	 * @version 1.7.3
 	 */
-	function bookacti_clear_houly_clean_expired_bookings() {
+	function bookacti_clear_cron_event_to_clean_expired_bookings() {
 		wp_clear_scheduled_hook( 'bookacti_hourly_event' );
+		wp_clear_scheduled_hook( 'bookacti_delete_expired_bookings' );
 	}
-	add_action( 'bookacti_deactivate', 'bookacti_clear_houly_clean_expired_bookings' );
+	add_action( 'bookacti_deactivate', 'bookacti_clear_cron_event_to_clean_expired_bookings' );
+	add_action( 'bookacti_uninstall', 'bookacti_clear_cron_event_to_clean_expired_bookings' );
 	
 	
 	/**
@@ -82,9 +93,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return array
 	 */
 	function bookacti_add_in_cart_state_label( $labels ) {
-		$labels[ 'in_cart' ] =  array( 'display_state' => 'warning',	'label' => esc_html__( 'In cart', BOOKACTI_PLUGIN_NAME ) );
-		$labels[ 'expired' ] =  array( 'display_state' => 'bad',		'label' => esc_html__( 'Expired', BOOKACTI_PLUGIN_NAME ) );
-		$labels[ 'removed' ] =  array( 'display_state' => 'bad',		'label' => esc_html__( 'Removed', BOOKACTI_PLUGIN_NAME ) );
+		$labels[ 'in_cart' ] =  array( 'display_state' => 'warning',	'label' => esc_html__( 'In cart', 'booking-activities' ) );
+		$labels[ 'expired' ] =  array( 'display_state' => 'bad',		'label' => esc_html__( 'Expired', 'booking-activities' ) );
+		$labels[ 'removed' ] =  array( 'display_state' => 'bad',		'label' => esc_html__( 'Removed', 'booking-activities' ) );
 		
 		return $labels;
 	}
@@ -92,10 +103,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 	/**
-	 * Deactivate expired bookings with cron (to be called with wp_schedule_event())
-	 *
-	 * @since	1.0.6
-	 * @version	1.1.0
+	 * Deactivate expired bookings with cron
+	 * @since 1.0.6
+	 * @version 1.1.0
 	 */
 	function bookacti_controller_deactivate_expired_bookings() {
 
@@ -103,11 +113,28 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		if( $deactivated_ids === false ) { 
 			/* translators: 'cron' is a robot that execute scripts every X hours. Don't try to translate it. */
-			$log = esc_html__( 'The expired bookings were not correctly deactivated by cron.', BOOKACTI_PLUGIN_NAME );
+			$log = esc_html__( 'The expired bookings were not correctly deactivated by cron.', 'booking-activities' );
 			bookacti_log( $log, 'error' );
 		}
 	}
 	add_action( 'bookacti_hourly_event', 'bookacti_controller_deactivate_expired_bookings' );
+	
+	
+	/**
+	 * Delete expired bookings with cron
+	 * @since 1.7.3
+	 */
+	function bookacti_controller_delete_expired_bookings() {
+		$delay = apply_filters( 'bookacti_delay_before_deleting_expired_bookings', 10 );
+		$deleted_ids = bookacti_delete_expired_bookings( $delay );
+		
+		if( $deleted_ids === false ) { 
+			/* translators: 'cron' is a robot that execute scripts every X days. Don't try to translate it. */
+			$log = esc_html__( 'The expired bookings were not correctly deleted by cron.', 'booking-activities' );
+			bookacti_log( $log, 'error' );
+		}
+	}
+	add_action( 'bookacti_delete_expired_bookings', 'bookacti_controller_delete_expired_bookings' );
 	
 	
 	/**
@@ -165,9 +192,34 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 	/**
-	 * Cancel the temporary booking if it failed
-	 * 
-	 * @version 1.5.6
+	 * Turn failed order bookings to complete when the order states changes
+	 * @since 1.7.13
+	 * @param int $order_id
+	 * @param string $old_status
+	 * @param string $new_status
+	 * @param WC_order $order
+	 */
+	function bookacti_turn_failed_order_bookings_status_to_complete( $order_id, $old_status, $new_status, $order = null ) {
+		if( $old_status !== 'failed' || ! in_array( $new_status, array( 'completed', 'pending', 'on-hold', 'processing' ), true ) ) { return; }
+		if( ! $order ) { $order = wc_get_order( $order_id ); }
+		
+		if( $order->get_date_paid() ) {
+			$booking_status = 'booked';
+			$payment_status = 'paid';
+		} else {
+			$booking_status = 'pending';
+			$payment_status = 'owed';
+		}
+		
+		// Change state of all bookings of the order from 'pending' to 'booked'
+		$updated = bookacti_turn_order_bookings_to( $order, $booking_status, $payment_status, true, array( 'states_in' => array( 'pending', 'in_cart', 'cancelled' ) ) );
+	}
+	add_action( 'woocommerce_order_status_changed', 'bookacti_turn_failed_order_bookings_status_to_complete', 5, 4 );
+	
+	
+	/**
+	 * Cancel the order bookings if the order is cancelled or if it fails
+	 * @version 1.7.13
 	 * @param int $order_id
 	 * @param WC_Order $order
 	 */
@@ -175,26 +227,24 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( ! $order ) { $order = wc_get_order( $order_id ); }
 		
 		// Change state of all bookings of the order to 'cancelled' and free the bookings
-		bookacti_turn_order_bookings_to( $order, 'cancelled', NULL, false, array( 'states_in' => array( 'booked', 'pending', 'in_cart' ) ) );
+		$response = bookacti_turn_order_bookings_to( $order, 'cancelled', NULL, false, array( 'states_in' => array( 'booked', 'pending', 'in_cart' ) ) );
 		
 		// It is possible that 'pending' bookings remain if the user has changed his cart before payment, we must cancel them
 		bookacti_cancel_order_pending_bookings( $order_id );
 	}
-	add_action( 'woocommerce_order_status_cancelled', 'bookacti_cancelled_order', 5, 2 );
-	add_action( 'woocommerce_order_status_failed', 'bookacti_cancelled_order', 5, 2 );
+	add_action( 'woocommerce_order_status_cancelled', 'bookacti_cancelled_order', 5, 4 );
+	add_action( 'woocommerce_order_status_failed', 'bookacti_cancelled_order', 5, 4 );
 	
 	
 	/**
-	 * Turn paid order status to complete if the order has only activities
-	 * 
-	 * @version 1.5.8
+	 * Turn paid order status to complete if the order has only virtual activities
+	 * @version 1.7.18
 	 * @param string $order_status
 	 * @param int $order_id
 	 * @return string
 	 */
 	function bookacti_set_order_status_to_completed_after_payment( $order_status, $order_id ) {
-		
-		if( ! in_array( $order_status, array( 'processing', 'pending' ), true ) ) { return $order_status; }
+		if( ! in_array( $order_status, array( 'completed', 'processing', 'pending' ), true ) ) { return $order_status; }
 
 		$order = wc_get_order( $order_id );
 		if( empty( $order ) ) { return $order_status; }
@@ -210,21 +260,33 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				break;
 			}
 		}
-
-		// Check if the order is only composed of activities
+		
+		// Check if the order is only composed of (virtual) activities
 		$are_activities = true;
+		$are_virtual_activities = true;
 		foreach( $items as $item ) {
+			// Is activity
 			if( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] )  ) {
 				$are_activities = false;
-				break;
+			}
+			
+			// Is virtual
+			$product = $item[ 'variation_id' ] ? wc_get_product( $item[ 'variation_id' ] ) : wc_get_product( $item[ 'product_id' ] );
+			if( $product && ! $product->is_virtual() ) {
+				$are_virtual_activities = false;
 			}
 		}
-
-		// If there are only activities, mark the order as 'completed' and 
+		
+		// If there are only virtual activities, mark the order as 'completed' and 
 		// a function hooked to woocommerce_order_status_completed will mark the activities as 'booked'
-		if( $are_activities ) {
+		if( $are_activities && $are_virtual_activities ) {
 			$order_status = 'completed';
-
+		
+		// If there are only virtual activities, but not virtuals, mark the order as 'processing' and 
+		// mark the activities as 'booked'
+		} else if( $are_activities ) {
+			$order_status = 'processing';
+			
 		// If there are at least one activity in the middle of other products, 
 		// we won't mark the order as 'completed', but we still need to mark the bookings as 'pending' and 'owed'
 		// until the order changes state. At that time the bookings state will be redefined by other hooks
@@ -239,13 +301,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 	/**
-	 * Turn bookings of a paid order containing non-activity products to booked
-	 * @version 1.6.0
+	 * Turn the bookings bound to order items of a paid order to booked
+	 * @since 1.7.18 (was bookacti_turn_non_activity_order_bookings_to_permanent)
 	 * @param int $order_id
 	 * @param WC_Order $order
 	 */
-	function bookacti_turn_non_activity_order_bookings_to_permanent( $order_id, $order = null ) {
-		
+	function bookacti_turn_paid_order_item_bookings_to_permanent( $order_id, $order = null ) {
 		if( ! $order ) { $order = wc_get_order( $order_id ); }
 		if( ! $order ) { return false; }
 		
@@ -260,34 +321,63 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Retrieve bought items
 		$items = $order->get_items();
 		
-		// Check if the order has at least 1 activity
-		$has_activities = false;
+		// Get virtual order item booking ids
+		$virtual_item_booking_ids		= array();
+		$virtual_item_booking_group_ids	= array();
+		$non_virtual_item_booking_ids		= array();
+		$non_virtual_item_booking_group_ids	= array();
 		foreach( $items as $item ) {
-			if( isset( $item[ 'bookacti_booking_id' ] ) || isset( $item[ 'bookacti_booking_group_id' ] ) ) {
-				$has_activities = true;
-				break;
+			// Is activity
+			if( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] )  ) { continue; }
+			
+			// Is virtual
+			$product = $item[ 'variation_id' ] ? wc_get_product( $item[ 'variation_id' ] ) : wc_get_product( $item[ 'product_id' ] );
+			if( ! $product ) { continue; }
+			if( $product->is_virtual() ) {
+				if( isset( $item[ 'bookacti_booking_id' ] ) )		{ $virtual_item_booking_ids[] = $item[ 'bookacti_booking_id' ]; }
+				if( isset( $item[ 'bookacti_booking_group_id' ] ) ) { $virtual_item_booking_group_ids[] = $item[ 'bookacti_booking_group_id' ]; }
+			} else {
+				if( isset( $item[ 'bookacti_booking_id' ] ) )		{ $non_virtual_item_booking_ids[] = $item[ 'bookacti_booking_id' ]; }
+				if( isset( $item[ 'bookacti_booking_group_id' ] ) ) { $non_virtual_item_booking_group_ids[] = $item[ 'bookacti_booking_group_id' ]; }	
 			}
 		}
 		
-		// Check if the order is only composed of activities
-		$are_activities = true;
-		foreach( $items as $item ) {
-			if( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] )  ) {
-				$are_activities = false;
-				break;
-			}
-		}
-		
-		// If there are at least one activity in the middle of other products, 
-		// mark the bookings as 'booked' and 'paid'
-		if( ! $are_activities && $has_activities ) {
+		// Allow plugins to change the default booking status of paid non virtual bookings
+		$non_virtual_booking_status = apply_filters( 'bookacti_paid_non_virtual_booking_status', 'booked' );
+		// Turn all order bookings to booked
+		if( $non_virtual_booking_status === 'booked' ) {
 			bookacti_turn_temporary_booking_to_permanent( $order_id, $order, 'booked', 'paid' );
+		
+		} else {
+			$updated_bookings = array( 'booking_ids' => array(), 'booking_group_ids' => array() );
+			// Turn non virtual activities to their permanent booking status
+			if( $non_virtual_item_booking_ids || $non_virtual_item_booking_group_ids ) {
+				$updated_bookings = bookacti_turn_order_bookings_to( $order, $non_virtual_booking_status, 'paid', true, array( 'states_in' => array( 'in_cart', 'pending' ), 'in__booking_id' => $non_virtual_item_booking_ids, 'in__booking_group_id' => $non_virtual_item_booking_group_ids, 'is_new_order' => true ) );
+				if( $updated_bookings && is_numeric( $updated_bookings[ 'updated' ] ) && intval( $updated_bookings[ 'updated' ] ) === 0 ) {
+					$notification_args = array_merge( $updated_bookings, array( 'is_new_order' => true ) );
+					bookacti_send_notification_when_order_status_changes( $order_id, $non_virtual_booking_status, $notification_args );
+				}
+			}
+			
+			// Turn virtual activities to booked in any case
+			if( $virtual_item_booking_ids || $virtual_item_booking_group_ids ) {
+				$updated_virtual_bookings = bookacti_turn_order_bookings_to( $order, 'booked', 'paid', true, array( 'states_in' => array( 'in_cart', 'pending' ), 'in__booking_id' => $virtual_item_booking_ids, 'in__booking_group_id' => $virtual_item_booking_group_ids ) );
+				if( $updated_virtual_bookings ) {
+					$updated_bookings[ 'booking_ids' ]		= array_merge( $updated_bookings[ 'booking_ids' ], $updated_virtual_bookings[ 'booking_ids' ] );
+					$updated_bookings[ 'booking_group_ids' ]= array_merge( $updated_bookings[ 'booking_group_ids' ], $updated_virtual_bookings[ 'booking_group_ids' ] );
+				}
+			}
+			
+			// Remove remaining undesired bookings
+			bookacti_cancel_order_pending_bookings( $order_id, $updated_bookings[ 'booking_ids' ], $updated_bookings[ 'booking_group_ids' ] );
 		}
 	}
-	add_action( 'woocommerce_order_status_pending_to_processing', 'bookacti_turn_non_activity_order_bookings_to_permanent', 5, 2 );
-	
-	
-	
+	add_action( 'woocommerce_order_status_pending_to_processing', 'bookacti_turn_paid_order_item_bookings_to_permanent', 5, 2 );
+	add_action( 'woocommerce_order_status_pending_to_on-hold', 'bookacti_turn_paid_order_item_bookings_to_permanent', 5, 2 );
+
+
+
+
 // MY ACCOUNT
 	
 	/**
@@ -304,7 +394,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Add actions html elements to booking rows
-	 * @version 1.6.0
+	 * @version 1.7.11
 	 * @global boolean $bookacti_is_email
 	 * @param int $item_id
 	 * @param WC_Order_item $item
@@ -316,7 +406,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		// Don't display booking actions in emails, in plain text and in payment page
 		if( ( isset( $bookacti_is_email ) && $bookacti_is_email ) || $plain_text || ( isset( $_GET[ 'pay_for_order' ] ) && $_GET[ 'pay_for_order' ] ) ) { 
-			$GLOBALS[ 'bookacti_is_email' ] = false; 
 			return;
 		}
 		
@@ -332,23 +421,50 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Set a flag before displaying order items to decide whether to display booking actions
 	 * @since 1.4.0
-	 * @version 1.6.0
+	 * @version 1.7.11
+	 * global boolean $bookacti_is_email
 	 * @param array $args
 	 * @return array
 	 */
 	function bookacti_order_items_set_email_flag( $args ) {
-		$GLOBALS[ 'bookacti_is_email' ] = true;
+		if( defined( 'bookacti_is_email' ) ) {
+			global $bookacti_is_email;
+			$bookacti_is_email = true;
+		} else {
+			$GLOBALS[ 'bookacti_is_email' ] = true;
+		}
 		return $args;
 	}
 	add_filter( 'woocommerce_email_order_items_args', 'bookacti_order_items_set_email_flag', 10, 1 );
 	
 	
-	
+	/**
+	 * Set a flag before displaying order items to decide whether to display booking actions
+	 * @since 1.7.11
+	 * @param string $html
+	 * @param WC_Order $order
+	 * @return string
+	 */
+	function bookacti_order_items_unset_email_flag( $html, $order ) {
+		if( defined( 'bookacti_is_email' ) ) {
+			global $bookacti_is_email;
+			$bookacti_is_email = false;
+		} else {
+			$GLOBALS[ 'bookacti_is_email' ] = false;
+		}
+		return $html;
+	}
+	add_filter( 'woocommerce_email_order_items_table', 'bookacti_order_items_unset_email_flag', 10, 2 );
+
+
+
+
 // BOOKING LIST
 	
 	/**
 	 * Add WC data to the booking list
 	 * @since 1.6.0 (was bookacti_woocommerce_fill_booking_list_custom_columns before)
+	 * @version 1.7.13
 	 * @param array $booking_list_items
 	 * @param array $bookings
 	 * @param array $booking_groups
@@ -360,7 +476,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $bookings, $booking_groups, $displayed_groups, $users, $booking_list ) {
 		if( ! $booking_list_items ) { return $booking_list_items; }
 		
-		$admin_url = get_admin_url();
+		$admin_url = admin_url();
 		
 		$order_ids = array();
 		$booking_ids = array();
@@ -386,17 +502,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			if( empty( $users[ $booking_list_item[ 'user_id' ] ] ) ) { continue; }
 			$user = $users[ $booking_list_item[ 'user_id' ] ];
-			if( ! empty( $user->billing_first_name ) && ! empty( $user->billing_last_name ) ) {
-				$customer = '<a '
-							. ' href="' . esc_url( $admin_url . 'user-edit.php?user_id=' . $booking_list_item[ 'user_id' ] ) . '" '
-							. ' target="_blank" '
-							. ' >'
-								. esc_html( $user->billing_first_name . ' ' . $user->billing_last_name )
-						. ' </a>';
-
-				$booking_list_items[ $booking_id ][ 'customer' ]= $customer;
-				$booking_list_items[ $booking_id ][ 'email' ]	= ! empty( $user->billing_email ) ? $user->billing_email : $booking_list_items[ $booking_id ][ 'email' ];
-				$booking_list_items[ $booking_id ][ 'phone' ]	= ! empty( $user->billing_phone ) ? $user->billing_phone : $booking_list_items[ $booking_id ][ 'phone' ];
+			if( $user ) {
+				if( $booking_list_item[ 'order_id' ] || empty( $booking_list_item[ 'customer' ] ) ) {
+					$display_name	= ! empty( $user->first_name ) && ! empty( $user->last_name ) ? $user->first_name . ' ' . $user->last_name : $user->display_name;
+					$customer_name	= ! empty( $user->billing_first_name ) && ! empty( $user->billing_last_name ) ? $user->billing_first_name . ' ' . $user->billing_last_name : $display_name;
+					$customer = '<a '
+								. ' href="' . esc_url( $admin_url . 'user-edit.php?user_id=' . $booking_list_item[ 'user_id' ] ) . '" '
+								. ' target="_blank" '
+								. ' >'
+									. esc_html( $customer_name )
+							. ' </a>';
+					$booking_list_items[ $booking_id ][ 'customer' ] = $customer;
+				}
+				
+				if( ! empty( $user->billing_email ) && ( $booking_list_item[ 'order_id' ] || empty( $booking_list_item[ 'email' ] ) ) )	{ $booking_list_items[ $booking_id ][ 'email' ]	= $user->billing_email; }
+				if( ! empty( $user->billing_phone ) && ( $booking_list_item[ 'order_id' ] || empty( $booking_list_item[ 'phone' ] ) ) )	{ $booking_list_items[ $booking_id ][ 'phone' ]	= $user->billing_phone; }
 			}
 		}
 		
@@ -408,7 +528,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$orders = array();
 		$orders_array = wc_get_orders( array( 'post__in' => $order_ids ) );
 		foreach( $orders_array as $order ) {
-			$orders[ $order->get_id() ] = $order;
+			$order_id = version_compare( WC_VERSION, '3.0.0', '>=' ) ? $order->get_id() : $order->id;
+			$orders[ $order_id ] = $order;
 		}
 		
 		// Get WC refund actions
@@ -441,14 +562,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			}
 			$booking_list_items[ $booking_id ][ 'product' ] = $product_title;
 			
+			// Fill price column
+			$booking_list_items[ $booking_id ][ 'price_details' ][ 'order_item' ] = array(
+				'title' => esc_html__( 'WC item', 'booking-activities' ),
+				'value' => $order_item_data->_line_total + $order_item_data->_line_tax,
+				'display_value' => wc_price( $order_item_data->_line_total + $order_item_data->_line_tax )
+			);
+			
 			// Specify refund method in status column
-			if( $bookings[ $booking_id ]->state === 'refunded' && ! empty( $order_item_data->_bookacti_refund_method ) ) {
-				if( $order_item_data->_bookacti_refund_method === 'coupon' ) {
-					$coupon_code = ! empty( $order_item_data->bookacti_refund_coupon ) ? $order_item_data->bookacti_refund_coupon : '';
-					/* translators: %s is the coupon code used for the refund */
-					$coupon_label = sprintf( esc_html__( 'Refunded with coupon %s', BOOKACTI_PLUGIN_NAME ), $coupon_code );
-					$booking_list_items[ $booking_id ][ 'state' ] = '<span class="bookacti-booking-state bookacti-booking-state-bad bookacti-booking-state-refunded bookacti-converted-to-coupon bookacti-tip" data-booking-state="refunded" data-tip="' . $coupon_label . '" ></span><span class="bookacti-refund-coupon-code bookacti-custom-scrollbar">' . $coupon_code . '</span>';
-				}
+			if( $bookings[ $booking_id ]->state === 'refunded' && ! empty( $order_item_data->bookacti_refund_coupon ) ) {
+				$coupon_code = $order_item_data->bookacti_refund_coupon;
+				/* translators: %s is the coupon code used for the refund */
+				$coupon_label = sprintf( esc_html__( 'Refunded with coupon %s', 'booking-activities' ), $coupon_code );
+				$booking_list_items[ $booking_id ][ 'state' ] = '<span class="bookacti-booking-state bookacti-booking-state-bad bookacti-booking-state-refunded bookacti-converted-to-coupon bookacti-tip" data-booking-state="refunded" data-tip="' . $coupon_label . '" ></span><span class="bookacti-refund-coupon-code bookacti-custom-scrollbar">' . $coupon_code . '</span>';
 			}
 			
 			// Filter refund actions
@@ -456,7 +582,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$order		= $orders[ $order_item_data->order_id ];
 				// WOOCOMMERCE 3.0.0 backward compatibility 
 				$is_paid	= version_compare( WC_VERSION, '3.0.0', '>=' ) ? $order->get_date_paid( 'edit' ) : $order->paid_date;
-				$total		= isset( $order_item_data->_line_total ) ? $order_item_data->_line_total : '';
+				$total		= isset( $order_item_data->_line_total ) ? $order_item_data->_line_total + $order_item_data->_line_tax : '';
 				
 				if( $order->get_status() !== 'pending' && $is_paid && $total > 0 ) {
 					$booking_list_items[ $booking_id ][ 'refund_actions' ] = array_unique( array_merge( $booking_list_items[ $booking_id ][ 'refund_actions' ], $wc_refund_actions ) );
@@ -472,6 +598,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Fill WC bookings export columns
 	 * @since 1.6.0
+	 * @version 1.7.4
 	 * @param array $booking_items
 	 * @param array $bookings
 	 * @param array $booking_groups
@@ -496,11 +623,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 				if( empty( $users[ $booking_item[ 'customer_id' ] ] ) ) { continue; }
 				$user = $users[ $booking_item[ 'customer_id' ] ];
-				if( ! empty( $user ) ) {
-					if( ! empty( $user->billing_first_name ) )	{ $booking_items[ $booking_id ][ 'customer_first_name' ] = $user->billing_first_name; }
-					if( ! empty( $user->billing_last_name ) )	{ $booking_items[ $booking_id ][ 'customer_last_name' ] = $user->billing_last_name; }
-					if( ! empty( $user->billing_email ) )		{ $booking_items[ $booking_id ][ 'customer_email' ] = $user->billing_email; }
-					if( ! empty( $user->billing_phone ) )		{ $booking_items[ $booking_id ][ 'customer_phone' ] = $user->billing_phone; }
+				if( $user ) {
+					if( ! empty( $user->billing_first_name ) && ( $booking_item[ 'order_id' ] || empty( $booking_item[ 'customer_first_name' ] ) ) ){ $booking_items[ $booking_id ][ 'customer_first_name' ] = $user->billing_first_name; }
+					if( ! empty( $user->billing_last_name ) && ( $booking_item[ 'order_id' ] || empty( $booking_item[ 'customer_last_name' ] ) ) )	{ $booking_items[ $booking_id ][ 'customer_last_name' ] = $user->billing_last_name; }
+					if( ! empty( $user->billing_email ) && ( $booking_item[ 'order_id' ] || empty( $booking_item[ 'customer_email' ] ) ) )			{ $booking_items[ $booking_id ][ 'customer_email' ] = $user->billing_email; }
+					if( ! empty( $user->billing_phone ) && ( $booking_item[ 'order_id' ] || empty( $booking_item[ 'customer_phone' ] ) ) )			{ $booking_items[ $booking_id ][ 'customer_phone' ] = $user->billing_phone; }
 				}
 			}
 		}
@@ -545,24 +672,24 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return array
 	 */
 	function bookacti_wc_bookings_export_columns( $columns_labels ) {
-		$columns_labels[ 'product_id' ]			= esc_html__( 'Product ID', BOOKACTI_PLUGIN_NAME );
-		$columns_labels[ 'variation_id' ]		= esc_html__( 'Product variation ID', BOOKACTI_PLUGIN_NAME );
-		$columns_labels[ 'order_item_title' ]	= esc_html__( 'Product title', BOOKACTI_PLUGIN_NAME );
-		$columns_labels[ 'order_item_price' ]	= esc_html__( 'Product price', BOOKACTI_PLUGIN_NAME );
-		$columns_labels[ 'order_item_tax' ]		= esc_html__( 'Product tax', BOOKACTI_PLUGIN_NAME );
+		$columns_labels[ 'product_id' ]			= esc_html__( 'Product ID', 'booking-activities' );
+		$columns_labels[ 'variation_id' ]		= esc_html__( 'Product variation ID', 'booking-activities' );
+		$columns_labels[ 'order_item_title' ]	= esc_html__( 'Product title', 'booking-activities' );
+		$columns_labels[ 'order_item_price' ]	= esc_html__( 'Product price', 'booking-activities' );
+		$columns_labels[ 'order_item_tax' ]		= esc_html__( 'Product tax', 'booking-activities' );
 		return $columns_labels;
 	}
 	add_filter( 'bookacti_bookings_export_columns_labels', 'bookacti_wc_bookings_export_columns', 10, 1 );
 	
 	
 	/**
-	 * Add columns to bookings list
+	 * Add columns to booking list
 	 * @version 1.5.0
 	 * @param array $columns
 	 * @return array
 	 */
 	function bookacti_woocommerce_add_booking_list_custom_columns( $columns ) {
-		$columns[ 'product' ] = __( 'Product', BOOKACTI_PLUGIN_NAME );
+		$columns[ 'product' ] = __( 'Product', 'booking-activities' );
 		return $columns;
 	}
 	add_filter( 'bookacti_booking_list_columns', 'bookacti_woocommerce_add_booking_list_custom_columns', 10, 1 );
@@ -593,6 +720,42 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		return $hidden_columns;
 	}
 	add_filter( 'bookacti_booking_list_default_hidden_columns', 'bookacti_woocommerce_booking_list_hidden_columns', 10, 1 );
+	
+	
+	/**
+	 * Controller - Get WC order items rows
+	 * @since 1.7.4
+	 * @param string $rows
+	 * @param string $context
+	 * @param array $filters
+	 * @param array $columns
+	 * @return string
+	 */
+	function bookacti_controller_get_order_items_rows( $rows, $context, $filters, $columns ) {
+		if( $context !== 'wc_order_items' ) { return $rows; }
+		
+		$order_items = array();
+		if( ! empty( $filters[ 'booking_id' ] ) ) {
+			$order_items[] = bookacti_get_order_item_by_booking_id( $filters[ 'booking_id' ] );
+		}
+		if( ! empty( $filters[ 'in__booking_id' ] ) ) {
+			foreach( $filters[ 'in__booking_id' ] as $booking_id ) {
+				$order_items[] = bookacti_get_order_item_by_booking_id( $booking_id );
+			}
+		}
+		if( ! empty( $filters[ 'booking_group_id' ] ) ) {
+			$order_items[] = bookacti_get_order_item_by_booking_group_id( $filters[ 'booking_group_id' ] );
+		}
+		if( ! empty( $filters[ 'in__booking_group_id' ] ) ) {
+			foreach( $filters[ 'in__booking_group_id' ] as $booking_group_id ) {
+				$order_items[] = bookacti_get_order_item_by_booking_group_id( $booking_group_id );
+			}
+		}
+		
+		return bookacti_get_order_items_rows( $order_items );
+	}
+	add_filter( 'booking_list_rows_according_to_context', 'bookacti_controller_get_order_items_rows', 10, 4 );
+
 
 
 
@@ -609,8 +772,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( in_array( $admin_or_front, array( 'admin', 'both' ), true ) && ! isset( $actions[ 'view-order' ] ) ) {
 			$actions[ 'view-order' ] = array( 
 				'class'			=> 'bookacti-view-booking-order _blank',
-				'label'			=> __( 'View order', BOOKACTI_PLUGIN_NAME ),
-				'description'	=> __( 'Go to the related WooCommerce admin order page.', BOOKACTI_PLUGIN_NAME ),
+				'label'			=> __( 'View order', 'booking-activities' ),
+				'description'	=> __( 'Go to the related WooCommerce admin order page.', 'booking-activities' ),
 				'link'			=> '',
 				'admin_or_front'=> 'admin' 
 			);
@@ -653,36 +816,38 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Filter refund actions by booking
-	 * @version 1.6.0
+	 * @version 1.7.14
 	 * @param array $possible_actions
 	 * @param int|object $booking
+	 * @param string $context
 	 * @return array
 	 */
-	function bookacti_filter_refund_actions_by_booking( $possible_actions, $booking ) {
+	function bookacti_filter_refund_actions_by_booking( $possible_actions, $booking, $context = '' ) {
 		$order_id = is_numeric( $booking ) ? bookacti_get_booking_order_id( $booking ) : $booking->order_id;
 		return bookacti_filter_refund_actions_by_order( $possible_actions, $order_id );
 	}
-	add_filter( 'bookacti_refund_actions_by_booking', 'bookacti_filter_refund_actions_by_booking', 10, 2 );
+	add_filter( 'bookacti_refund_actions_by_booking', 'bookacti_filter_refund_actions_by_booking', 10, 3 );
 	
 	
 	/**
 	 * Filter refund actions by booking group
 	 * @since 1.1.0
-	 * @version 1.6.0
+	 * @version 1.7.14
 	 * @param array $possible_actions
 	 * @param int|object $booking_group
+	 * @param string $context
 	 * @return array
 	 */
-	function bookacti_filter_refund_actions_by_booking_group( $possible_actions, $booking_group ) {
+	function bookacti_filter_refund_actions_by_booking_group( $possible_actions, $booking_group, $context = '' ) {
 		$order_id = is_numeric( $booking_group ) ? bookacti_get_booking_group_order_id( $booking_group ) : $booking_group->order_id;
 		return bookacti_filter_refund_actions_by_order( $possible_actions, $order_id );
 	}
-	add_filter( 'bookacti_refund_actions_by_booking_group', 'bookacti_filter_refund_actions_by_booking_group', 10, 2 );
+	add_filter( 'bookacti_refund_actions_by_booking_group', 'bookacti_filter_refund_actions_by_booking_group', 10, 3 );
 	
 	
 	/**
 	 * Add price to be refunded in refund dialog
-	 * @version 1.5.4
+	 * @version 1.7.0
 	 * @param string $text
 	 * @param int $booking_id
 	 * @param string $booking_type
@@ -699,9 +864,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			// WOOCOMMERCE 3.0.0 backward compatibility 
 			$total	= is_array( $item ) ? $item[ 'line_total' ] : $item->get_total();
 			$tax	= is_array( $item ) ? $item[ 'line_tax' ] : $item->get_total_tax();
+			$price	= (float) $total + (float) $tax;
 			
-			$refund_amount = wc_price( (float) $total + (float) $tax );
-			$text .= '<div id="bookacti-refund-amount">' . esc_html__( 'Refund amount:', BOOKACTI_PLUGIN_NAME ) . ' <strong>' . $refund_amount . '</strong></div>';
+			if( $price ) {
+				$refund_amount = wc_price( $price );
+				$text .= '<div id="bookacti-refund-amount">' . esc_html__( 'Refund amount:', 'booking-activities' ) . ' <strong>' . $refund_amount . '</strong></div>';
+			}
 		}
 		return $text;
 	}
@@ -718,13 +886,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		$possible_actions_array[ 'coupon' ] = array(
 				'id'			=> 'coupon',
-				'label'			=> __( 'Coupon', BOOKACTI_PLUGIN_NAME ),
-				'description'	=> __( 'Create a coupon worth the price paid. The coupon can be used once for any orders at any time. ', BOOKACTI_PLUGIN_NAME )
+				'label'			=> __( 'Coupon', 'booking-activities' ),
+				'description'	=> __( 'Create a coupon worth the price paid. The coupon can be used once for any orders at any time. ', 'booking-activities' )
 			);
 		$possible_actions_array[ 'auto' ] = array(
 				'id'			=> 'auto',
-				'label'			=> __( 'Auto refund', BOOKACTI_PLUGIN_NAME ),
-				'description'	=> __( 'Refund automatically via the gateway used for payment.', BOOKACTI_PLUGIN_NAME )
+				'label'			=> __( 'Auto refund', 'booking-activities' ),
+				'description'	=> __( 'Refund automatically via the gateway used for payment.', 'booking-activities' )
 			);
 
 		return $possible_actions_array;
@@ -794,31 +962,32 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Turn order items booking status meta to new status
-	 *
 	 * @since 1.2.0
-	 * @version 1.5.6
-	 * 
+	 * @version 1.7.18
 	 * @param WC_Order $order
 	 * @param string $new_state
 	 * @param array $args
 	 */
 	function bookacti_update_order_items_booking_status_by_order_id( $order, $new_state, $args ) {
-		
-		if( is_numeric( $order ) ) {
-			$order = wc_get_order( $order );
-		}
-		
+		if( is_numeric( $order ) ) { $order = wc_get_order( $order ); }
 		if( ! $order ) { return; }
 		
 		$order_items = $order->get_items();
 		
 		if( ! $order_items ) { return; }
 		
-		foreach( $order_items as $order_item_id => $order_item ) {
-			$item = $order_item;
-			if( version_compare( WC_VERSION, '3.0.0', '<' ) ) {
-				$item[ 'id' ] = $order_item_id;
-			}
+		$in__booking_id			= ! empty( $args[ 'booking_ids' ] ) ? $args[ 'booking_ids' ] : array();
+		$in__booking_group_id	= ! empty( $args[ 'booking_group_ids' ] ) ? $args[ 'booking_group_ids' ] : array();
+		
+		foreach( $order_items as $item_id => $item ) {
+			// Make sure the order item has a booking
+			if( ! isset( $item[ 'bookacti_booking_id' ] ) && ! isset( $item[ 'bookacti_booking_group_id' ] ) ) { continue; }
+			
+			// Make sure the booking is part of those updated
+			if( isset( $item[ 'bookacti_booking_id' ] ) && ( $in__booking_id || $in__booking_group_id ) && ! in_array( $item[ 'bookacti_booking_id' ], $in__booking_id ) ) { continue; }
+			if( isset( $item[ 'bookacti_booking_group_id' ] ) && ( $in__booking_id || $in__booking_group_id ) && ! in_array( $item[ 'bookacti_booking_group_id' ], $in__booking_group_id ) ) { continue; }
+			
+			if( version_compare( WC_VERSION, '3.0.0', '<' ) ) { $item[ 'id' ] = $item_id; }
 			
 			// Do not allow to update order status based on new bookings status 
 			// because this function is actually triggered after order status changed
@@ -832,23 +1001,22 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Trigger WooCommerce refund process according to the refund action
-	 * 
-	 * @version 1.1.0
-	 * 
+	 * @version 1.7.14
 	 * @param array $return_array
 	 * @param int $booking_id
 	 * @param string $refund_action
 	 * @param string $refund_message
+	 * @param string $context
 	 * @return array
 	 */
-	function bookacti_woocommerce_refund_booking( $return_array, $booking_id, $booking_type, $refund_action, $refund_message ) {
+	function bookacti_woocommerce_refund_booking( $return_array, $booking_id, $booking_type, $refund_action, $refund_message, $context = '' ) {
 		
 		if( $booking_type === 'single' ) {
 			$order_id = bookacti_get_booking_order_id( $booking_id );
-			$possibles_actions = array_keys( bookacti_get_refund_actions_by_booking_id( $booking_id ) );
+			$possibles_actions = array_keys( bookacti_get_refund_actions_by_booking_id( $booking_id, $context ) );
 		} else if( $booking_type === 'group' ) {
 			$order_id = bookacti_get_booking_group_order_id( $booking_id );
-			$possibles_actions = array_keys( bookacti_get_refund_actions_by_booking_group_id( $booking_id ) );
+			$possibles_actions = array_keys( bookacti_get_refund_actions_by_booking_group_id( $booking_id, $context ) );
 		}
 		
 		if( in_array( $refund_action, $possibles_actions, true ) ) {
@@ -861,21 +1029,23 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		return $return_array;
 	}
-	add_filter( 'bookacti_refund_booking', 'bookacti_woocommerce_refund_booking', 10 , 5 );
+	add_filter( 'bookacti_refund_booking', 'bookacti_woocommerce_refund_booking', 10, 6 );
 	
 	
 	/**
 	 * Check if a booking can be refunded
 	 * @version 1.6.0
+	 * @version 1.7.13
 	 * @param boolean $true
 	 * @param object $booking
 	 * @return boolean
 	 */
 	function bookacti_woocommerce_booking_can_be_refunded( $true, $booking ) {
-		if( ! $true || current_user_can( 'bookacti_edit_bookings' ) ) { return $true; }
+		if( ! $true ) { return $true; }
 		
 		// Init var
 		$order = wc_get_order( $booking->order_id );
+		
 		if( ! $order ) { return $true; }
 		if( $order->get_status() === 'pending' ) { return false; }
 		
@@ -887,7 +1057,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( ! $item ) { return false; }
 		
 		// WOOCOMMERCE 3.0.0 backward compatibility 
-		$total = version_compare( WC_VERSION, '3.0.0', '>=' ) ? $item->get_total() : $item[ 'line_total' ];
+		$total = version_compare( WC_VERSION, '3.0.0', '>=' ) ? $item->get_total() : $item[ 'line_total' ] + $item[ 'line_tax' ];
 		if( $total <= 0 ) { return false; }
 		
 		return apply_filters( 'bookacti_woocommerce_booking_can_be_refunded', $true, $booking, $order, $item );
@@ -897,7 +1067,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Check if a booking group can be refunded
-	 * @version 1.6.0
+	 * @version 1.7.0
 	 * @param boolean $true
 	 * @param object $booking_group
 	 * @return boolean
@@ -913,7 +1083,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$is_paid = version_compare( WC_VERSION, '3.0.0', '>=' ) ? $order->get_date_paid( 'edit' ) : $order->paid_date;
 		if( ! $is_paid ) { $true = false; }	
 		
-		$item = bookacti_get_order_item_by_booking_group_id( $booking_group->id );
+		$item = bookacti_get_order_item_by_booking_group_id( $booking_group );
 		if( ! $item ) { return false; }
 		
 		// WOOCOMMERCE 3.0.0 backward compatibility 
@@ -1056,9 +1226,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		if( ! $order_id ) { return $message; } 
 		
 		$go_to_order =	'<div style="background-color: #f5faff; padding: 10px; border: 1px solid #abc; margin-bottom: 30px;" >' 
-							. esc_html__( 'Click here to go to the order page and process the refund:', BOOKACTI_PLUGIN_NAME ) 
+							. esc_html__( 'Click here to go to the order page and process the refund:', 'booking-activities' ) 
 							. ' <a href="' . admin_url( 'post.php?post=' . absint( $order_id ) . '&action=edit' ) . '" target="_blank" >' 
-								. esc_html__( 'Go to refund page', BOOKACTI_PLUGIN_NAME ) 
+								. esc_html__( 'Go to refund page', 'booking-activities' ) 
 							. '</a>'
 						. '</div>';
 		
@@ -1069,15 +1239,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Update dates after reschedule
-	 * @version 1.5.4
-	 * @param int $booking_id
+	 * @version 1.7.0
+	 * @param object $booking
 	 * @param object $old_booking
 	 * @param array $args
 	 * @return void
 	 */
-	function bookacti_woocommerce_update_booking_dates( $booking_id, $old_booking, $args ) {
+	function bookacti_woocommerce_update_booking_dates( $booking, $old_booking, $args ) {
+		if( ! $booking ) { return; }
 		
-		$item = bookacti_get_order_item_by_booking_id( $booking_id );
+		$item = bookacti_get_order_item_by_booking_id( $booking );
 			
 		if( ! $item ) { return; }
 		
@@ -1091,18 +1262,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$booked_events = (array) json_decode( $booked_events );
 			
 			foreach( $booked_events as $i => $booked_event ) {
-				if( intval( $booked_event->id ) === intval( $booking_id ) ) {
+				if( intval( $booked_event->id ) === intval( $booking->id ) ) {
 					$key = $i;
 					break;
 				}
 			}
 			
 			if( ! isset( $key ) ) { return;	}
-			
-			// Update only start and end of the desired booking
-			$booking = bookacti_get_booking_by_id( $booking_id );
-			
-			if( ! $booking ) { return; }
 			
 			$booked_events[ $key ]->event_start	= $booking->event_start;
 			$booked_events[ $key ]->event_end	= $booking->event_end;
@@ -1116,7 +1282,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			wc_delete_order_item_meta( $order_item_id, 'bookacti_event_end' );
 			
 			// Insert new booking data
-			$event = bookacti_get_booking_event_data( $booking_id );
+			$event = bookacti_get_booking_event_data( $booking->id );
 			wc_add_order_item_meta( $order_item_id, 'bookacti_booked_events', json_encode( array( $event ) ) );
 		}
 	}
@@ -1134,7 +1300,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			<p class='bookacti-irreversible-action bookacti-delete-wc-order-item-description'>
 				<span class='dashicons dashicons-warning'></span>
 				<span>
-					<?php esc_html_e( 'This booking is bound to an item in a WooCommerce order. Do you want to remove the booking data from this item as well?', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php esc_html_e( 'This booking is bound to an item in a WooCommerce order. Do you want to remove the booking data from this item as well?', 'booking-activities' ); ?>
 				</span>
 			</p>
 			<?php
@@ -1143,16 +1309,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					'name' => 'order-item-action',
 					'value' => 'none',
 					'options' => array(
-						'none' => esc_html__( 'Do nothing', BOOKACTI_PLUGIN_NAME ),
-						'delete_meta' => esc_html__( 'Delete the booking metadata', BOOKACTI_PLUGIN_NAME ),
-						'delete_item' => esc_html__( 'Delete the whole item', BOOKACTI_PLUGIN_NAME )
+						'none' => esc_html__( 'Do nothing', 'booking-activities' ),
+						'delete_meta' => esc_html__( 'Delete the booking metadata', 'booking-activities' ),
+						'delete_item' => esc_html__( 'Delete the whole item', 'booking-activities' )
 					),
 					/* translators: %s is the option name corresponding to this description */
-					'tip' => sprintf( esc_html__( '%s: The WooCommerce order item will be kept as is.', BOOKACTI_PLUGIN_NAME ), '<strong>' . esc_html__( 'Do nothing', BOOKACTI_PLUGIN_NAME ) . '</strong>' )
+					'tip' => sprintf( esc_html__( '%s: The WooCommerce order item will be kept as is.', 'booking-activities' ), '<strong>' . esc_html__( 'Do nothing', 'booking-activities' ) . '</strong>' )
 					/* translators: %s is the option name corresponding to this description */
-					. '<br/>' . sprintf( esc_html__( '%s: The order item will be kept as a normal product. All its metadata concerning the booking will be removed.', BOOKACTI_PLUGIN_NAME ), '<strong>' . esc_html__( 'Delete the booking metadata', BOOKACTI_PLUGIN_NAME ) . '</strong>' )
+					. '<br/>' . sprintf( esc_html__( '%s: The order item will be kept as a normal product. All its metadata concerning the booking will be removed.', 'booking-activities' ), '<strong>' . esc_html__( 'Delete the booking metadata', 'booking-activities' ) . '</strong>' )
 					/* translators: %s is the option name corresponding to this description */
-					. '<br/>' . sprintf( esc_html__( '%s: The item will be totally removed from the order.', BOOKACTI_PLUGIN_NAME ), '<strong>' . esc_html__( 'Delete the whole item', BOOKACTI_PLUGIN_NAME ) . '</strong>' )
+					. '<br/>' . sprintf( esc_html__( '%s: The item will be totally removed from the order.', 'booking-activities' ), '<strong>' . esc_html__( 'Delete the whole item', 'booking-activities' ) . '</strong>' )
 				);
 				bookacti_display_field( $args );
 			?>
@@ -1165,17 +1331,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * AJAX Controller - Delete an order item (or only its metadata)
 	 * @since 1.5.0
-	 * @version 1.5.4
+	 * @version 1.7.6
 	 * @param WC_Order_Item $item
 	 * @param string $action "delete_meta" to delete only Booking Activities data from the item. "delete_item" to delete the whole item.
 	 */
 	function bookacti_controller_delete_order_item( $item, $action ) {
-		
 		if( ! $action ) { 
 			$array = array(
 				'status'	=> 'failed',
 				'error'		=> 'no_action',
-				'message'	=> esc_html__( 'The booking is bound to an item in a WooCommerce Order, but no action has been set about it.', BOOKACTI_PLUGIN_NAME )
+				'message'	=> esc_html__( 'The booking is bound to an item in a WooCommerce Order, but no action has been set about it.', 'booking-activities' )
 			);
 			bookacti_send_json( $array, 'delete_order_item' );
 		}
@@ -1191,16 +1356,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		// Remove all metadata related to Booking Activities from the order item
 		if( $action === 'delete_meta' ) {
-			wc_delete_order_item_meta( $item_id, 'bookacti_booking_id' );
-			wc_delete_order_item_meta( $item_id, 'bookacti_booking_group_id' );
-			wc_delete_order_item_meta( $item_id, 'bookacti_booked_events' );
-			wc_delete_order_item_meta( $item_id, 'bookacti_state' );
-			wc_delete_order_item_meta( $item_id, '_bookacti_refund_method' );
-			wc_delete_order_item_meta( $item_id, 'bookacti_refund_coupon' );
+			$deleted = bookacti_delete_order_item_booking_meta( $item_id );
+			
+			if( $deleted === false ) {
+				$array = array(
+					'status'	=> 'failed',
+					'error'		=> 'not_deleted',
+					'message'	=> esc_html__( 'An error occurred while trying to delete the booking meta from the order item.', 'booking-activities' ) 
+								   . ' ' . '<a href="' . get_edit_post_link( $order_id ) . '">' . esc_html__( 'Please proceed manually.', 'booking-activities' ) . '</a>'
+				);
+				bookacti_send_json( $array, 'delete_order_item_booking_meta' );
+			}
 			
 			if( $order ) { 
 				/* translators: %s is the item id. */
-				$message = sprintf( esc_html__( 'The order item %s booking metadata have been deleted while deleting the corresponding booking.', BOOKACTI_PLUGIN_NAME ), $item_id );
+				$message = sprintf( esc_html__( 'The order item %s booking metadata have been deleted while deleting the corresponding booking.', 'booking-activities' ), $item_id );
 				$order->add_order_note( $message, 0, 0 );
 			}
 			
@@ -1212,26 +1382,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$array = array(
 					'status'	=> 'failed',
 					'error'		=> 'not_deleted',
-					'message'	=> esc_html__( 'An error occurred while trying to delete the order item.', BOOKACTI_PLUGIN_NAME ) 
-								   . ' ' . '<a href="' . get_edit_post_link( $order_id ) . '">' . esc_html__( 'Please proceed manually.', BOOKACTI_PLUGIN_NAME ) . '</a>'
+					'message'	=> esc_html__( 'An error occurred while trying to delete the order item.', 'booking-activities' ) 
+								   . ' ' . '<a href="' . get_edit_post_link( $order_id ) . '">' . esc_html__( 'Please proceed manually.', 'booking-activities' ) . '</a>'
 				);
 				bookacti_send_json( $array, 'delete_order_item' );
 			}
 			
 			if( $order ) { 
 				/* translators: %s is the item id. */
-				$message = sprintf( esc_html__( 'The order item %s has been deleted while deleting the corresponding booking.', BOOKACTI_PLUGIN_NAME ), $item_id );
+				$message = sprintf( esc_html__( 'The order item %s has been deleted while deleting the corresponding booking.', 'booking-activities' ), $item_id );
 				$order->add_order_note( $message, 0, 0 );
 			}
-			
-		// Unknown action
-		} else {
-			$array = array(
-				'status'	=> 'failed',
-				'error'		=> 'unknown_action',
-				'message'	=> esc_html__( 'The action to take on the order item is unknown.', BOOKACTI_PLUGIN_NAME )
-			);
-			bookacti_send_json( $array, 'delete_order_item' );
 		}
 	}
 	
@@ -1291,7 +1452,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$item_id	= is_array( $item ) ? $item[ 'id' ] : $item->get_id();
 		$order_id	= is_array( $item ) ? $item[ 'order_id' ] : $item->get_order_id();
 		
-		// Get the bookings list
+		// Get the booking list
 		$grouped_bookings = wc_get_order_item_meta( $item_id, 'bookacti_booked_events', true );
 		if( ! bookacti_is_json( $grouped_bookings ) ) { return; }
 		
@@ -1317,7 +1478,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$order = wc_get_order( $order_id );
 			if( $order ) { 
 				/* translators: %s is the item id. */
-				$message = sprintf( esc_html__( 'The order item %s booking metadata have been updated after one of its booking was deleted.', BOOKACTI_PLUGIN_NAME ), $item_id );
+				$message = sprintf( esc_html__( 'The order item %s booking metadata have been updated after one of its booking was deleted.', 'booking-activities' ), $item_id );
 				$order->add_order_note( $message, 0, 0 );
 			}
 		}

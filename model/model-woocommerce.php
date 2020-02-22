@@ -4,37 +4,78 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 /**
- * Get woocommerce products
+ * Get array of woocommerce products and product variations titles ordered by ids
+ * @since 1.7.10
+ * @version 1.7.19
  * @global wpdb $wpdb
+ * @param string $product_search
  * @return array
  */
-function bookacti_fetch_woo_products() {
+function bookacti_get_products_titles( $search = '' ) {
 	global $wpdb;
-
-	$table_posts	= $wpdb->prefix . 'posts';
-	$query_products = 'SELECT ID, post_title FROM ' . $table_posts . ' WHERE post_type = "product" AND post_status = "publish" ';
-	$woo_products	= $wpdb->get_results( $query_products, OBJECT );
-
-	$products_array = array();
-	if( $woo_products ) {
-		foreach( $woo_products as $woo_product ) {
-			$is_activity = get_post_meta( $woo_product->ID, '_bookacti_is_activity', true );
-			if( $is_activity === 'yes' ) {
-				$thumb_id  = get_post_thumbnail_id( $woo_product->ID );
-				$thumb_url = wp_get_attachment_image_src( $thumb_id, 'thumbnail', true );
-
-				$product_array = array();
-				$product_array['id']	= $woo_product->ID;
-				$product_array['title'] = $woo_product->post_title;
-				$product_array['image'] = $thumb_url[0];
-
-				array_push( $products_array, $product_array );
+	
+	$search_product_id = is_numeric( $search ) ? intval( $search ) : 0;
+	
+	// Try to retrieve the array from cache
+	$cache_products_array = ! $search || $search_product_id ? wp_cache_get( 'products_titles', 'bookacti_wc' ) : array();
+	if( $cache_products_array ) { 
+		if( ! $search_product_id ) { return $cache_products_array; }
+		else {
+			foreach( $cache_products_array as $product_id => $product ) {
+				if( $product_id === $search_product_id ) { return array( $product_id => $product ); }
+				if( ! empty( $product[ 'variations' ][ $search_product_id ] ) ) { 
+					return array( $product_id => array( 
+						'text' => ! empty( $product[ 'title' ] ) ? $product[ 'title' ] : '',
+						'variations' => array( $search_product_id => $product[ 'variations' ][ $search_product_id ] )
+					));
+				}
 			}
 		}
 	}
+	
+	$query	= 'SELECT ID as id, post_title as title, post_excerpt as variations_title, post_type as type, post_parent as parent FROM ' . $wpdb->posts 
+			. ' WHERE ( post_type = "product" OR post_type = "product_variation" )'
+			. ' AND post_status = "publish"';
+	
+	if( $search ) {
+		$search_conditions = $search_product_id ? 'ID = %d' : 'post_title LIKE %s OR ( post_type = "product_variation" AND post_excerpt LIKE %s )';
+		
+		// Include the variations' parents so the user knows to what product it belongs
+		$parent_ids_query = 'SELECT post_parent FROM ' . $wpdb->posts . ' WHERE post_type = "product_variation" AND post_status = "publish" AND ' . $search_conditions;
+		
+		$query .= ' AND ( ' . $search_conditions . ' OR ID IN ( ' . $parent_ids_query . ' ) )';
+		
+		$sanitized_search = $search_product_id ? $search_product_id : '%' . $wpdb->esc_like( $search ) . '%';
+		$variables = $search_product_id ? array( $sanitized_search, $sanitized_search ) : array( $sanitized_search, $sanitized_search, $sanitized_search, $sanitized_search );
+		
+		$query = $wpdb->prepare( $query, $variables );
+	}
+	
+	$products = $wpdb->get_results( $query, OBJECT );
 
+	$products_array = array();
+	if( $products ) {
+		foreach( $products as $product ) {
+			if( $product->type === 'product' ){
+				if( ! isset( $products_array[ $product->id ] ) ) { 
+					$products_array[ $product->id ] = array();
+				}
+				$products_array[ $product->id ][ 'title' ] = $product->title;
+			}
+			else if( $product->type === 'product_variation' ) {
+				if( ! isset( $products_array[ $product->parent ][ 'variations' ] ) ) { 
+					$products_array[ $product->parent ][ 'variations' ] = array();
+				}
+				$products_array[ $product->parent ][ 'variations' ][ $product->id ][ 'title' ] = $product->variations_title;
+			}
+		}
+	}
+	
+	if( ! $search ) { wp_cache_set( 'products_titles', $products_array, 'bookacti_wc' ); }
+	
 	return $products_array;
 }
+
 
 
 
@@ -42,9 +83,7 @@ function bookacti_fetch_woo_products() {
 
 /**
  * Get booking event data to store in order item meta
- * 
  * @since 1.1.0
- * 
  * @global wpdb $wpdb
  * @param int $booking_id
  * @return object
@@ -95,6 +134,48 @@ function bookacti_get_booking_expiration_date( $booking_id ) {
 	$expiration_date	= $wpdb->get_var( $query_prep );
 
 	return $expiration_date;
+}
+
+
+
+/**
+ * Check if a booking is currently in cart and return its id(s)
+ * @since 1.7.10 (was bookacti_booking_exists)
+ * @global wpdb $wpdb
+ * @param string $user_id
+ * @param int $event_id
+ * @param string $event_start
+ * @param string $event_end
+ * @param boolean $check_expired
+ * @return array
+ */
+function bookacti_get_in_cart_bookings_ids( $user_id, $event_id, $event_start, $event_end, $check_expired = false ) {
+	global $wpdb;
+	
+	$query = 'SELECT id FROM ' . BOOKACTI_TABLE_BOOKINGS 
+			. ' WHERE user_id = %s '
+			. ' AND event_id = %d '
+			. ' AND event_start = %s '
+			. ' AND event_end = %s '
+			. ' AND state = "in_cart" ';
+	
+	if( ! $check_expired ) {
+		$query .= ' AND ( expiration_date IS NULL OR expiration_date > UTC_TIMESTAMP() ) ';
+	}
+	
+	$variables = array( $user_id, $event_id, $event_start, $event_end );
+	
+	$query = $wpdb->prepare( $query, $variables );
+	$existing_bookings = $wpdb->get_results( $query, OBJECT );
+	
+	$booking_ids = array();
+	if( $existing_bookings ) {
+		foreach( $existing_bookings as $existing_booking ) {
+			$booking_ids[] = intval( $existing_booking->id );
+		}
+	}
+	
+	return $booking_ids;
 }
 
 
@@ -350,109 +431,74 @@ function bookacti_cancel_order_pending_bookings( $order_id, $not_booking_ids = a
 }
 
 
-/** 
- * Update all bookings of a customer_id with a new user_id
- * 
- * When not logged-in people add a booking ot cart or go to checkout, their booking and order are associated with their customer id
- * This changes customer id by user id for all bookings made whithin the 31 past days as they log in which correspond to WC cart cookie
- * We can't go further because customer ids are generated randomly, regardless of existing ones in database
- * Limiting to 31 days make it very improbable that two customers with the same id create an account or log in
- * 
- * @since 1.0.0
- * @version 1.4.0
- * @global wpdb $wpdb
- * @param int|string $user_id
- * @param int|string $customer_id
- * @return false|int
- */
-function bookacti_update_bookings_user_id( $user_id, $customer_id ) {
-
-	global $wpdb;
-	// Single Bookings
-	$query		= 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS 
-				. ' SET user_id = %s '
-				. ' WHERE user_id = %s '
-				. ' AND expiration_date >= DATE_SUB( UTC_TIMESTAMP(), INTERVAL 31 DAY ) ';
-	$query_prep	= $wpdb->prepare( $query, $user_id, $customer_id );
-	$updated1	= $wpdb->query( $query_prep );
-	
-	// Booking Groups
-	$query		= 'UPDATE ' . BOOKACTI_TABLE_BOOKING_GROUPS 
-				. ' SET user_id = %s '
-				. ' WHERE user_id = %s ';
-	$query_prep	= $wpdb->prepare( $query, $user_id, $customer_id );
-	$updated2	= $wpdb->query( $query_prep );
-	
-	if( $updated1 === false || $updated2 === false ) { return false; }
-	
-	return $updated1 + $updated2;
-}
-
-
 /**
  * Deactivate expired bookings
- * @version	1.5.8
+ * @version	1.7.4
  * @global type $wpdb
- * @return array|0|false
+ * @return array|false
  */
 function bookacti_deactivate_expired_bookings() {
 	global $wpdb;
 	
-	$query_expired_ids	= 'SELECT id, group_id '
-						. ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' '
-						. ' WHERE expiration_date <= UTC_TIMESTAMP() '
-						. ' AND state = "in_cart" '
-						. ' AND active = 1';
-	$deactivated_bookings = $wpdb->get_results( $query_expired_ids, OBJECT );
+	// Get expired in cart bookings
+	$query	= 'SELECT B.id, B.group_id '
+			. ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B '
+			. ' LEFT JOIN ' . $wpdb->prefix . 'woocommerce_sessions as S ON B.user_id = S.session_key '
+			. ' WHERE B.state = "in_cart" ';
+	// Expired with Booking Activities expiration system
+	$query	.= ' AND ( ( B.expiration_date <= UTC_TIMESTAMP() AND B.active = 1 )';
+	// Expired with WC session expiration system
+	$query	.= ' OR ( S.session_expiry IS NULL OR S.session_expiry <= UNIX_TIMESTAMP( UTC_TIMESTAMP() ) ) )';
+	
+	$expired_bookings = $wpdb->get_results( $query );
 	
 	// Check if expired bookings belong to groups
+	$expired_ids = array();
 	$expired_group_ids = array();
-	foreach( $deactivated_bookings as $deactivated_booking ) {
-		if( ! in_array( $deactivated_booking->group_id, $expired_group_ids, true ) ) {
-			$expired_group_ids[] = $deactivated_booking->group_id;
+	foreach( $expired_bookings as $expired_booking ) {
+		$expired_ids[] = $expired_booking->id;
+		if( $expired_booking->group_id && ! in_array( $expired_booking->group_id, $expired_group_ids, true ) ) {
+			$expired_group_ids[] = $expired_booking->group_id;
 		}
 	}
+	
+	$return = $expired_ids;
 	
 	// Turn bookings state to 'expired'
-	$query_deactivate_expired_bookings	= 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' '
-										. ' SET active = 0, state = "expired" '
-										. ' WHERE expiration_date <= UTC_TIMESTAMP() '
-										. ' AND state = "in_cart" '
-										. ' AND active = 1';
-	$deactivated = $wpdb->query( $query_deactivate_expired_bookings );
-	
-	// Turn booking groups state to 'expired'
-	if( ! empty( $expired_group_ids ) ) {
-		$query_deactivate_expired_groups	= 'UPDATE ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' '
-											. ' SET active = 0, state = "expired" '
-											. ' WHERE state = "in_cart" '
-											. ' AND active = 1'
-											. ' AND id IN ( ';
-		
-		$i = 1;
-		foreach( $expired_group_ids as $expired_group_id ) {
-			$query_deactivate_expired_groups .= '%d';
-			if( $i < count( $expired_group_ids ) ) { 
-				$query_deactivate_expired_groups .= ','; 
-			}
-			$i++;
+	if( $expired_ids ) {
+		$query	= 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' '
+				. ' SET active = 0, state = "expired" '
+				. ' WHERE id IN ( %d';
+		for( $i=1,$len=count($expired_ids); $i < $len; ++$i ) {
+			$query .= ', %d';
 		}
+		$query .= ' ) ';
+		$query	= $wpdb->prepare( $query, $expired_ids );
+		$deactivated = $wpdb->query( $query );
 		
-		$query_deactivate_expired_groups	.= ' ) ';
+		if( $deactivated === false ) { $return = false; }
 		
-		$prep_deactivate_expired_groups	= $wpdb->prepare( $query_deactivate_expired_groups, $expired_group_ids );
-		$wpdb->query( $prep_deactivate_expired_groups );
+		foreach( $expired_bookings as $expired_booking ) {
+			if( ! $expired_booking->group_id ) {
+				do_action( 'bookacti_booking_expired', $expired_booking->id );
+			}
+		}
 	}
 	
-	$return = $deactivated;
-	if( $deactivated ){
-		$return = array();
-		foreach( $deactivated_bookings as $deactivated_booking ) {
-			$return[] = $deactivated_booking->id;
-			if( ! $deactivated_booking->group_id ) {
-				do_action( 'bookacti_booking_expired', $deactivated_booking->id );
-			}
+	// Turn booking groups state to 'expired'
+	if( $return !== false && $expired_group_ids ) {
+		$query	= 'UPDATE ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' '
+				. ' SET active = 0, state = "expired" '
+				. ' WHERE id IN ( %d';
+		for( $i=1,$len=count($expired_group_ids); $i < $len; ++$i ) {
+			$query .= ', %d';
 		}
+		$query .= ' ) ';
+		$query	= $wpdb->prepare( $query, $expired_group_ids );
+		$deactivated = $wpdb->query( $query );
+		
+		if( $deactivated === false ) { $return = false; }
+		
 		foreach( $expired_group_ids as $expired_group_id ) {
 			do_action( 'bookacti_booking_group_expired', $expired_group_id );
 		}
@@ -463,25 +509,99 @@ function bookacti_deactivate_expired_bookings() {
 
 
 /**
- * Cancel all 'in_cart' bookings
+ * Delete expired bookings few days after their expiration date
+ * @since 1.7.4
+ * @global wpdb $wpdb
+ * @param int $delay
+ * @return array|false
+ */
+function bookacti_delete_expired_bookings( $delay = 10 ) {
+	global $wpdb;
+	
+	// Get expired booking and booking groups ids
+	$query	= 'SELECT id, group_id '
+			. ' FROM ' . BOOKACTI_TABLE_BOOKINGS
+			. ' WHERE expiration_date <= DATE_SUB( UTC_TIMESTAMP(), INTERVAL %d DAY ) '
+			. ' AND state IN ( "expired", "removed" ) '
+			. ' AND active = 0 ';
+	$query	= $wpdb->prepare( $query, $delay );
+	$expired_bookings = $wpdb->get_results( $query );
+	
+	$expired_ids = array();
+	$expired_group_ids = array();
+	foreach( $expired_bookings as $expired_booking ) {
+		$expired_ids[] = $expired_booking->id;
+		if( $expired_booking->group_id && ! in_array( $expired_booking->group_id, $expired_group_ids, true ) ) {
+			$expired_group_ids[] = $expired_booking->group_id;
+		}
+	}
+		
+	// Bookings
+	$expired_ids = apply_filters( 'bookacti_expired_bookings_to_delete', $expired_ids );
+	$return = $expired_ids;
+	if( $expired_ids ) {
+		$ids_placeholder_list = '%d';
+		for( $i=1,$len=count($expired_ids); $i < $len; ++$i ) {
+			$ids_placeholder_list .= ', %d';
+		}
+		
+		// Delete expired bookings
+		$query= 'DELETE FROM ' . BOOKACTI_TABLE_BOOKINGS . ' WHERE id IN( ' . $ids_placeholder_list . ' );';
+		$query = $wpdb->prepare( $query, $expired_ids );
+		$deleted = $wpdb->query( $query );
+		
+		if( $deleted === false ) { $return = false; }
+		
+		// Delete bookings meta
+		bookacti_delete_metadata( 'booking', $expired_ids );
+
+		do_action( 'bookacti_expired_bookings_deleted', $expired_ids );
+	}
+	
+	// Booking groups
+	$expired_group_ids = apply_filters( 'bookacti_expired_booking_groups_to_delete', $expired_group_ids );
+	if( $return !== false && $expired_group_ids ) {
+		$ids_placeholder_list = '%d';
+		for( $i=1,$len=count($expired_group_ids); $i < $len; ++$i ) {
+			$ids_placeholder_list .= ', %d';
+		}
+		
+		// Delete expired booking groups
+		$query = 'DELETE FROM ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' WHERE id IN ( ' . $ids_placeholder_list . ' );';
+		$query = $wpdb->prepare( $query, $expired_group_ids );
+		$deleted = $wpdb->query( $query );
+		
+		if( $deleted === false ) { $return = false; }
+		
+		// Delete booking groups meta
+		bookacti_delete_metadata( 'booking_group', $expired_group_ids );
+		
+		do_action( 'bookacti_expired_booking_groups_deleted', $expired_group_ids );
+	}
+	
+	return $return;
+}
+
+
+/**
+ * Turn 'in_cart' bookings to 'removed'
+ * @since 1.7.3 (was bookacti_cancel_in_cart_bookings)
  * @global wpdb $wpdb
  * @return int|false
  */
-function bookacti_cancel_in_cart_bookings() {
+function bookacti_turn_in_cart_bookings_to_removed() {
 	global $wpdb;
 
-	$query_cancel_in_cart = 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' SET active = 0, state = "cancelled" WHERE state = "in_cart" AND active = 1';
-	$cancelled = $wpdb->query( $query_cancel_in_cart );
+	$query = 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' SET active = 0, state = "removed" WHERE state = "in_cart";';
+	$updated = $wpdb->query( $query );
 
-	return $cancelled;
+	return $updated;
 }
 
 
 /**
  * Get booking group events data to store in order item meta
- * 
  * @since 1.1.0
- * 
  * @global wpdb $wpdb
  * @param int $booking_group_id
  * @return array of object
@@ -497,7 +617,7 @@ function bookacti_get_booking_group_events_data( $booking_group_id ) {
 				. ' ORDER BY B.event_start, B.event_id, E.activity_id DESC';
 	$prep		= $wpdb->prepare( $query, $booking_group_id );
 	$bookings	= $wpdb->get_results( $prep, OBJECT );
-
+	
 	return $bookings;
 }
 
@@ -542,12 +662,95 @@ function bookacti_get_booking_group_expiration_date( $booking_group_id ) {
 
 
 /**
+ * Check if a booking group exists and return its id
+ * @since 1.7.10 (was bookacti_booking_group_exists)
+ * @global wpdb $wpdb
+ * @param string $user_id
+ * @param int $event_group_id
+ * @return array
+ */
+function bookacti_get_in_cart_booking_groups_ids( $user_id, $event_group_id ) {
+	global $wpdb;
+
+	$query	= 'SELECT id FROM ' . BOOKACTI_TABLE_BOOKING_GROUPS 
+			. ' WHERE user_id = %s'
+			. ' AND event_group_id = %d'
+			. ' AND state = "in_cart"';
+
+	$variables = array( $user_id, $event_group_id );
+
+	$query = $wpdb->prepare( $query, $variables );
+	$existing_booking_groups = $wpdb->get_results( $query, OBJECT );
+
+	$booking_group_ids = array();
+	if( $existing_booking_groups ) {
+		foreach( $existing_booking_groups as $existing_booking_group ) {
+			$booking_group_ids[] = intval( $existing_booking_group->id );
+		}
+	}
+
+	return $booking_group_ids;
+}
+
+
+/**
  * Get the order item data corresponding to a booking
  * @since 1.6.0
+ * @version 1.7.1
  * @param array $booking_ids
+ * @param array $booking_groups_ids
  * @return array|false
  */
 function bookacti_get_order_items_data_by_bookings( $booking_ids = array(), $booking_groups_ids = array() ) {
+	$order_items_ids = bookacti_get_order_items_ids_by_bookings( $booking_ids, $booking_groups_ids );
+	if( ! $order_items_ids ) { return false; }
+	
+	global $wpdb;
+	
+	$query	= 'SELECT OI.*, IM.meta_key, IM.meta_value '
+			. ' FROM ' . $wpdb->prefix . 'woocommerce_order_items as OI, ' . $wpdb->prefix . 'woocommerce_order_itemmeta as IM '
+			. ' WHERE OI.order_item_id = IM.order_item_id '
+			. ' AND OI.order_item_id IN ( %d';
+	
+	$array_count = count( $order_items_ids );
+	if( $array_count >= 2 ) {
+		for( $i=1; $i<$array_count; ++$i ) {
+			$query .= ', %d';
+		}
+	}
+	$query .= ' )';
+	
+	$query .= ' ORDER BY OI.order_item_id ASC';
+	
+	$variables = $order_items_ids;
+	$query = apply_filters( 'bookacti_get_order_items_data_by_bookings_query', $wpdb->prepare( $query, $variables ), $order_items_ids, $booking_ids, $booking_groups_ids );
+	
+	$order_items_data = $wpdb->get_results( $query );
+	if( ! $order_items_data ) { return false; }
+	
+	$order_items_array = array();
+	foreach( $order_items_data as $order_item_data ) {
+		if( ! isset( $order_items_array[ $order_item_data->order_item_id ] ) ) {
+			$order_items_array[ $order_item_data->order_item_id ] = clone $order_item_data;
+			unset( $order_items_array[ $order_item_data->order_item_id ]->meta_key );
+			unset( $order_items_array[ $order_item_data->order_item_id ]->meta_value );
+		}
+		$order_items_array[ $order_item_data->order_item_id ]->{$order_item_data->meta_key} = $order_item_data->meta_value;
+	}
+	
+	return apply_filters( 'bookacti_get_order_items_data_by_bookings', $order_items_array, $booking_ids, $booking_groups_ids );
+}
+
+
+/**
+ * Get the order item ids corresponding to a booking or a booking group
+ * @since 1.7.1
+ * @global wpdb $wpdb
+ * @param array $booking_ids
+ * @param array $booking_groups_ids
+ * @return array|false
+ */
+function bookacti_get_order_items_ids_by_bookings( $booking_ids = array(), $booking_groups_ids = array() ) {
 	// Format inputs into arrays
 	if( is_numeric( $booking_ids ) )				{ $booking_ids = array( $booking_ids ); }
 	if( is_numeric( $booking_groups_ids ) )			{ $booking_groups_ids = array( $booking_groups_ids ); }
@@ -557,51 +760,34 @@ function bookacti_get_order_items_data_by_bookings( $booking_ids = array(), $boo
 	
 	global $wpdb;
 	
-	// This query transform the meta_key / meta_value pair (of usermeta table) into columns / values for each distinct wanted user
-	$wpdb->query( 'SET SESSION group_concat_max_len = 1000000' );
-	$select_postmeta_columns_query	= " SELECT
-										  GROUP_CONCAT( DISTINCT
-											CONCAT(
-											  'MAX( IF ( IM.meta_key = ''',
-											  meta_key,
-											  ''', IM.meta_value, NULL)) AS `',
-											  meta_key, '`'
-											)
-										  ) as select_postmeta
-										FROM " . $wpdb->prefix . "woocommerce_order_itemmeta as IM;";
-	$select_postmeta_columns = $wpdb->get_var( $select_postmeta_columns_query );
+	$query	= 'SELECT IM.* '
+			. ' FROM ' . $wpdb->prefix . 'woocommerce_order_itemmeta as IM '
+			. ' WHERE true ';
 	
-	$query	= 'SELECT OI.*, ' . $select_postmeta_columns
-			. ' FROM ' . $wpdb->prefix . 'woocommerce_order_items as OI, ' . $wpdb->prefix . 'woocommerce_order_itemmeta as IM '
-			. ' WHERE OI.order_item_id = IM.order_item_id '
-			. ' GROUP BY OI.order_item_id '
-			. ' HAVING TRUE '; // We must use HAVING instead of WHERE to filter by a column alias (which is the case for metadata)
-			
 	$variables = array();
 	$booking_ids_query = '';
 	$booking_groups_ids_query = '';
 	
-	// Comma separated booking ids
 	if( $booking_ids ) {
-		$booking_ids_query = ' bookacti_booking_id IN ( %d';
+		$booking_ids_query = '( IM.meta_key = "bookacti_booking_id" AND IM.meta_value IN ( %d';
 		$array_count = count( $booking_ids );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$booking_ids_query .= ', %d';
 			}
 		}
-		$booking_ids_query .= ' ) ';
+		$booking_ids_query .= ' ) )';
 		$variables = array_merge( $variables, $booking_ids );
 	}
 	if( $booking_groups_ids ) {
-		$booking_groups_ids_query = ' bookacti_booking_group_id IN ( %d';
+		$booking_groups_ids_query = '( IM.meta_key = "bookacti_booking_group_id" AND IM.meta_value IN ( %d';
 		$array_count = count( $booking_groups_ids );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$booking_groups_ids_query .= ', %d';
 			}
 		}
-		$booking_groups_ids_query .= ' ) ';
+		$booking_groups_ids_query .= ' ) )';
 		$variables = array_merge( $variables, $booking_groups_ids );
 	}
 	
@@ -613,18 +799,46 @@ function bookacti_get_order_items_data_by_bookings( $booking_ids = array(), $boo
 		$query .= ' AND ' . $booking_groups_ids_query;
 	}
 	
+	$query .= ' GROUP BY IM.order_item_id'
+			. ' ORDER BY IM.order_item_id ASC';
+	
 	if( $variables ) {
 		$query = $wpdb->prepare( $query, $variables );
 	}
 	
-	$query = apply_filters( 'bookacti_get_order_items_data_by_bookings_query', $query, $booking_ids, $booking_groups_ids );
+	$query = apply_filters( 'bookacti_get_order_items_ids_by_bookings_query', $query, $booking_ids, $booking_groups_ids );
 	
-	$order_items = $wpdb->get_results( $query );
+	$order_items_booking_ids = $wpdb->get_results( $query );
 	
-	$order_items_array = array();
-	foreach( $order_items as $order_item ) {
-		$order_items_array[ $order_item->order_item_id ] = $order_item;
+	if( ! $order_items_booking_ids ) { return false; }
+	
+	$order_items_ids = array();
+	foreach( $order_items_booking_ids as $order_items_booking_id ) {
+		$order_items_ids[] = $order_items_booking_id->order_item_id;
 	}
 	
-	return apply_filters( 'bookacti_get_order_items_data_by_bookings', $order_items_array, $booking_ids, $booking_groups_ids );
+	return apply_filters( 'bookacti_get_order_items_ids_by_bookings', $order_items_ids, $booking_ids, $booking_groups_ids );
+}
+
+
+/**
+ * Delete all booking meta from a WC order item
+ * @since 1.7.6
+ * @global wpdb $wpdb
+ * @param int $item_id
+ * @return int|false
+ */
+function bookacti_delete_order_item_booking_meta( $item_id ) {
+	global $wpdb;
+	
+	$query	= 'DELETE FROM ' . $wpdb->prefix . 'woocommerce_order_itemmeta '
+			. 'WHERE order_item_id = %d '
+			. 'AND meta_key LIKE %s';
+	
+	$variables = array( $item_id, '%' . $wpdb->esc_like( 'bookacti' ) . '%' );
+	
+	$query = $wpdb->prepare( $query, $variables );
+	$deleted = $wpdb->query( $query );
+	
+	return apply_filters( 'bookacti_delete_wc_order_item_booking_meta', $deleted, $item_id );
 }

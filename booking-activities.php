@@ -3,13 +3,13 @@
  * Plugin Name: Booking Activities
  * Plugin URI: https://booking-activities.fr/en/?utm_source=plugin&utm_medium=plugin&utm_content=header
  * Description: Booking system specialized in activities (sports, cultural, leisure, events...). Works great with WooCommerce.
- * Version: 1.6.1
+ * Version: 1.7.20
  * Author: Booking Activities Team
  * Author URI: https://booking-activities.fr/en/?utm_source=plugin&utm_medium=plugin&utm_content=header
  * Text Domain: booking-activities
  * Domain Path: /languages/
  * WC requires at least: 2.6
- * WC tested up to: 3.5
+ * WC tested up to: 3.9
  * License: GPL3
  * License URI: https://www.gnu.org/licenses/gpl-3.0.html
  * 
@@ -40,23 +40,26 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 // GLOBALS AND CONSTANTS
-if( ! defined( 'BOOKACTI_VERSION' ) )		{ define( 'BOOKACTI_VERSION', '1.6.1' ); }
+if( ! defined( 'BOOKACTI_VERSION' ) )		{ define( 'BOOKACTI_VERSION', '1.7.20' ); }
 if( ! defined( 'BOOKACTI_PLUGIN_NAME' ) )	{ define( 'BOOKACTI_PLUGIN_NAME', 'booking-activities' ); }
 
 
 // HEADER STRINGS (For translation)
-__( 'Booking system specialized in activities (sports, cultural, leisure, events...). Works great with WooCommerce.', BOOKACTI_PLUGIN_NAME );
+__( 'Booking system specialized in activities (sports, cultural, leisure, events...). Works great with WooCommerce.', 'booking-activities' );
 
 
 // INCLUDE LANGUAGES FILES
+/**
+ * Load or reload Booking Activities translations
+ * @version 1.7.8
+ */
 function bookacti_load_textdomain() { 
-	
 	$locale = is_admin() && function_exists( 'get_user_locale' ) ? get_user_locale() : get_locale();
-	$locale = apply_filters( 'plugin_locale', $locale, BOOKACTI_PLUGIN_NAME );
+	$locale = apply_filters( 'plugin_locale', $locale, 'booking-activities' );
 	
-	unload_textdomain( BOOKACTI_PLUGIN_NAME );
-	load_textdomain( BOOKACTI_PLUGIN_NAME, WP_LANG_DIR . '/' . BOOKACTI_PLUGIN_NAME . '/' . BOOKACTI_PLUGIN_NAME . '-' . $locale . '.mo' );
-	load_plugin_textdomain( BOOKACTI_PLUGIN_NAME, false, plugin_basename( dirname( __FILE__ ) ) . '/languages/' ); 
+	unload_textdomain( 'booking-activities' );
+	load_textdomain( 'booking-activities', WP_LANG_DIR . '/' . BOOKACTI_PLUGIN_NAME . '/' . BOOKACTI_PLUGIN_NAME . '-' . $locale . '.mo' );
+	load_plugin_textdomain( 'booking-activities', false, plugin_basename( dirname( __FILE__ ) ) . '/languages/' ); 
 }
 add_action( 'plugins_loaded', 'bookacti_load_textdomain' );
 
@@ -66,7 +69,7 @@ add_action( 'plugins_loaded', 'bookacti_load_textdomain' );
 // INCLUDE PHP FUNCTIONS
 include_once( 'functions/functions-global.php' ); 
 include_once( 'functions/functions-booking-system.php' ); 
-include_once( 'functions/functions-template.php' );
+include_once( 'functions/functions-templates.php' );
 include_once( 'functions/functions-templates-forms-control.php' );
 include_once( 'functions/functions-bookings.php' );
 include_once( 'functions/functions-forms.php' );
@@ -85,6 +88,7 @@ include_once( 'controller/controller-shortcodes.php' );
 // INCLUDE DATABASE FUNCTIONS
 require_once( 'model/model-global.php' );
 require_once( 'model/model-install.php' );
+require_once( 'model/model-settings.php' );
 require_once( 'model/model-templates.php' );
 require_once( 'model/model-booking-system.php' );
 require_once( 'model/model-bookings.php' );
@@ -117,9 +121,13 @@ if( bookacti_is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
 
 /**
  * Enqueue high priority scripts
+ * @version 1.7.19
  * @global array $bookacti_translation_array
  */
 function bookacti_enqueue_high_priority_global_scripts() {
+	// On backend, only include these scripts on Booking Activities pages
+	if( is_admin() && ! bookacti_is_booking_activities_screen() ) { return; }
+	
 	// INCLUDE LIBRARIES
 	wp_enqueue_script( 'bookacti-js-moment',					plugins_url( 'lib/fullcalendar/moment.min.js', __FILE__ ),				array( 'jquery' ), BOOKACTI_VERSION, true );
 	wp_enqueue_style ( 'bookacti-css-fullcalendar',				plugins_url( 'lib/fullcalendar/fullcalendar.min.css', __FILE__ ),		array(), BOOKACTI_VERSION );
@@ -129,7 +137,7 @@ function bookacti_enqueue_high_priority_global_scripts() {
 	
 	// INCLUDE JAVASCRIPT FILES
 	wp_register_script( 'bookacti-js-global-var',				plugins_url( 'js/global-var.min.js', __FILE__ ),				array( 'jquery' ), BOOKACTI_VERSION, false ); // Load in header
-	wp_register_script( 'bookacti-js-global-functions',			plugins_url( 'js/global-functions.min.js', __FILE__ ),			array( 'jquery', 'bookacti-js-global-var', 'jquery-ui-autocomplete', 'jquery-ui-tooltip' ), BOOKACTI_VERSION, true );
+	wp_register_script( 'bookacti-js-global-functions',			plugins_url( 'js/global-functions.min.js', __FILE__ ),			array( 'jquery', 'bookacti-js-global-var', 'jquery-ui-tooltip' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-booking-system-functions',	plugins_url( 'js/booking-system-functions.min.js', __FILE__ ),	array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'jquery-effects-highlight' ), BOOKACTI_VERSION, true );
 	
 	// LOCALIZE SCRIPTS
@@ -150,17 +158,36 @@ add_action( 'wp_enqueue_scripts',	'bookacti_enqueue_high_priority_global_scripts
 
 /**
  * Enqueue normal priority scripts
- * @version 1.5.0
+ * @version 1.7.16
  * @global array $bookacti_translation_array
  */
 function bookacti_enqueue_global_scripts() {
+	global $bookacti_translation_array;
+	if( empty( $bookacti_translation_array ) ) { require_once( 'languages/script-translation.php' ); }
+	
+	// Include WooCommerce style and scripts
+	if( bookacti_is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
+		if( ! is_admin() || bookacti_is_wc_screen( array( 'product', 'product_variation', 'shop_order' ) ) ) {
+			wp_enqueue_style ( 'bookacti-css-woocommerce',	plugins_url( 'css/woocommerce.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
+		}
+		if( ! is_admin() ) {
+			wp_register_script( 'bookacti-js-woocommerce-frontend', plugins_url( 'js/woocommerce-frontend.min.js', __FILE__ ),	array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'bookacti-js-global-functions', 'bookacti-js-booking-method-calendar' ), BOOKACTI_VERSION, true );
+			wp_localize_script( 'bookacti-js-woocommerce-frontend', 'bookacti_localized', $bookacti_translation_array );
+			wp_enqueue_script ( 'bookacti-js-woocommerce-frontend' );
+		}
+		wp_register_script( 'bookacti-js-woocommerce-global', plugins_url( 'js/woocommerce-global.min.js', __FILE__ ), array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-global-functions', 'bookacti-js-moment', 'jquery-ui-dialog' ), BOOKACTI_VERSION, true );
+		wp_localize_script( 'bookacti-js-woocommerce-global', 'bookacti_localized', $bookacti_translation_array );
+		wp_enqueue_script( 'bookacti-js-woocommerce-global' );
+	}
+		
+	// On backend, only include these scripts on Booking Activities pages
+	if( is_admin() && ! bookacti_is_booking_activities_screen() ) { return; }
 	
 	// INCLUDE STYLESHEETS
 	wp_enqueue_style ( 'bookacti-css-global',		plugins_url( 'css/global.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
 	wp_enqueue_style ( 'bookacti-css-fonts',		plugins_url( 'css/fonts.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
 	wp_enqueue_style ( 'bookacti-css-bookings',		plugins_url( 'css/bookings.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
 	wp_enqueue_style ( 'bookacti-css-forms',		plugins_url( 'css/forms.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
-	wp_enqueue_style ( 'bookacti-css-woocommerce',	plugins_url( 'css/woocommerce.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
 	wp_enqueue_style ( 'jquery-ui-bookacti-theme',	plugins_url( 'lib/jquery-ui/themes/booking-activities/jquery-ui.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
 	
 	// INCLUDE JAVASCRIPT FILES
@@ -169,18 +196,15 @@ function bookacti_enqueue_global_scripts() {
 	wp_register_script( 'bookacti-js-booking-method-calendar',	plugins_url( 'js/booking-method-calendar.min.js', __FILE__ ),	array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'bookacti-js-global-functions' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-bookings-functions',		plugins_url( 'js/bookings-functions.min.js', __FILE__ ),		array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'bookacti-js-global-functions', ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-bookings-dialogs',			plugins_url( 'js/bookings-dialogs.min.js', __FILE__ ),			array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-global-functions', 'bookacti-js-moment', 'jquery-ui-dialog' ), BOOKACTI_VERSION, true );
-	wp_register_script( 'bookacti-js-forms',					plugins_url( 'js/forms.min.js', __FILE__ ),						array( 'jquery', 'bookacti-js-global-functions', 'jquery-ui-dialog', 'password-strength-meter' ), BOOKACTI_VERSION, true );
-	wp_register_script( 'bookacti-js-woocommerce-global',		plugins_url( 'js/woocommerce-global.min.js', __FILE__ ),		array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-global-functions', 'bookacti-js-moment', 'jquery-ui-dialog' ), BOOKACTI_VERSION, true );
+	wp_register_script( 'bookacti-js-forms',					plugins_url( 'js/forms.min.js', __FILE__ ),						array( 'jquery', 'bookacti-js-global-functions', 'jquery-ui-dialog' ), BOOKACTI_VERSION, true );
 	
 	// LOCALIZE SCRIPTS
-	global $bookacti_translation_array;
 	wp_localize_script( 'bookacti-js-booking-system',			'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-booking-system-dialogs',	'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-booking-method-calendar',	'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-bookings-functions',		'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-bookings-dialogs',			'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-forms',					'bookacti_localized', $bookacti_translation_array );
-	wp_localize_script( 'bookacti-js-woocommerce-global',		'bookacti_localized', $bookacti_translation_array );
 	
 	// ENQUEUE SCRIPTS
 	wp_enqueue_script( 'bookacti-js-booking-system' );
@@ -189,7 +213,6 @@ function bookacti_enqueue_global_scripts() {
 	wp_enqueue_script( 'bookacti-js-bookings-functions' );
 	wp_enqueue_script( 'bookacti-js-bookings-dialogs' );
 	wp_enqueue_script( 'bookacti-js-forms' );
-	wp_enqueue_script( 'bookacti-js-woocommerce-global' );
 }
 add_action( 'admin_enqueue_scripts','bookacti_enqueue_global_scripts', 20 );
 add_action( 'wp_enqueue_scripts',	'bookacti_enqueue_global_scripts', 20 );
@@ -197,11 +220,20 @@ add_action( 'wp_enqueue_scripts',	'bookacti_enqueue_global_scripts', 20 );
 
 /**
  * Enqueue high priority scripts in backend only
+ * @version 1.7.19
  * @global array $bookacti_translation_array
  */
 function bookacti_enqueue_high_priority_backend_scripts() {
+	// On backend, only include these scripts on Booking Activities pages
+	if( ! bookacti_is_booking_activities_screen() ) { return; }
+	
+	// INCLUDE LIBRARIES
+	$select2_version = '4.0.13';
+	wp_enqueue_script( 'select2', plugins_url( 'lib/select2/select2.min.js', __FILE__ ), array( 'jquery' ), $select2_version, true );
+	wp_enqueue_style( 'select2', plugins_url( 'lib/select2/select2.min.css', __FILE__ ), array(), $select2_version );
+	
 	// INCLUDE JAVASCRIPT FILES
-	wp_register_script( 'bookacti-js-backend-functions',	plugins_url( 'js/backend-functions.min.js', __FILE__ ),	array( 'jquery', 'bookacti-js-global-var', 'jquery-ui-dialog', 'jquery-ui-tabs', 'jquery-ui-tooltip' ), BOOKACTI_VERSION, true );
+	wp_register_script( 'bookacti-js-backend-functions',	plugins_url( 'js/backend-functions.min.js', __FILE__ ),	array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-global-functions', 'jquery-ui-dialog', 'jquery-ui-tabs', 'jquery-ui-tooltip' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-bookings',				plugins_url( 'js/bookings.min.js', __FILE__ ),			array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'bookacti-js-global-functions', 'bookacti-js-backend-functions' ), BOOKACTI_VERSION, true );
 	
 	// LOCALIZE SCRIPTS
@@ -209,18 +241,32 @@ function bookacti_enqueue_high_priority_backend_scripts() {
 	wp_localize_script( 'bookacti-js-bookings', 'bookacti_localized', $bookacti_translation_array );
 	
 	// ENQUEUE SCRIPTS
-	wp_enqueue_script ( 'bookacti-js-backend-functions' );
-	wp_enqueue_script ( 'bookacti-js-bookings' );
+	wp_enqueue_script( 'bookacti-js-backend-functions' );
+	wp_enqueue_script( 'bookacti-js-bookings' );
 }
 add_action( 'admin_enqueue_scripts','bookacti_enqueue_high_priority_backend_scripts', 15 );
 
 
 /**
  * Enqueue low priority scripts in backend only
- * @version 1.5.0
+ * @version 1.7.10
  * @global array $bookacti_translation_array
  */
 function bookacti_enqueue_backend_scripts() {
+	global $bookacti_translation_array;
+	if( empty( $bookacti_translation_array ) ) { require_once( 'languages/script-translation.php' ); }
+	
+	// Include WooCommerce scripts
+	if( bookacti_is_plugin_active( 'woocommerce/woocommerce.php' ) ) {
+		if( bookacti_is_wc_screen( array( 'product', 'product_variation', 'shop_order' ) ) || bookacti_is_booking_activities_screen() ) {
+			wp_register_script( 'bookacti-js-woocommerce-backend', plugins_url( 'js/woocommerce-backend.min.js', __FILE__ ), array( 'jquery' ), BOOKACTI_VERSION, true );
+			wp_localize_script( 'bookacti-js-woocommerce-backend', 'bookacti_localized', $bookacti_translation_array );
+			wp_enqueue_script ( 'bookacti-js-woocommerce-backend' );
+		}
+	}
+	
+	// On backend, only include these scripts on Booking Activities pages
+	if( ! bookacti_is_booking_activities_screen() ) { return; }
 
 	// INCLUDE STYLESHEETS
 	wp_enqueue_style ( 'bookacti-css-backend',	plugins_url( 'css/backend.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
@@ -232,18 +278,15 @@ function bookacti_enqueue_backend_scripts() {
 	wp_register_script( 'bookacti-js-templates-functions',		plugins_url( 'js/templates-functions.min.js', __FILE__ ),		array( 'jquery', 'jquery-touch-punch', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'jquery-effects-highlight' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-templates-dialogs',		plugins_url( 'js/templates-dialogs.min.js', __FILE__ ),			array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-global-functions', 'bookacti-js-backend-functions', 'bookacti-js-templates-forms-control', 'bookacti-js-moment', 'jquery-ui-dialog', 'jquery-ui-selectmenu' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-templates',				plugins_url( 'js/templates.min.js', __FILE__ ),					array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'bookacti-js-global-functions', 'bookacti-js-templates-functions', 'bookacti-js-templates-dialogs' ), BOOKACTI_VERSION, true );
-	wp_register_script( 'bookacti-js-woocommerce-backend',		plugins_url( 'js/woocommerce-backend.min.js', __FILE__ ),		array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-moment' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-settings',					plugins_url( 'js/settings.min.js', __FILE__ ),					array( 'jquery' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-form-editor-dialogs',		plugins_url( 'js/form-editor-dialogs.min.js', __FILE__ ),		array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-moment', 'jquery-ui-dialog', 'bookacti-js-backend-functions' ), BOOKACTI_VERSION, true );
 	wp_register_script( 'bookacti-js-form-editor',				plugins_url( 'js/form-editor.min.js', __FILE__ ),				array( 'jquery', 'jquery-touch-punch', 'bookacti-js-global-var', 'bookacti-js-booking-system-functions', 'jquery-ui-sortable', 'bookacti-js-forms', 'bookacti-js-form-editor-dialogs' ), BOOKACTI_VERSION, true );
 	
 	// LOCALIZE SCRIPTS
-	global $bookacti_translation_array;
 	wp_localize_script( 'bookacti-js-templates-forms-control',	'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-templates-functions',		'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-templates-dialogs',		'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-templates',				'bookacti_localized', $bookacti_translation_array );
-	wp_localize_script( 'bookacti-js-woocommerce-backend',		'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-settings',					'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-form-editor-dialogs',		'bookacti_localized', $bookacti_translation_array );
 	wp_localize_script( 'bookacti-js-form-editor',				'bookacti_localized', $bookacti_translation_array );
@@ -253,7 +296,6 @@ function bookacti_enqueue_backend_scripts() {
 	wp_enqueue_script ( 'bookacti-js-templates-functions' );
 	wp_enqueue_script ( 'bookacti-js-templates-dialogs' );
 	wp_enqueue_script ( 'bookacti-js-templates' );
-	wp_enqueue_script ( 'bookacti-js-woocommerce-backend' );
 	wp_enqueue_script ( 'bookacti-js-settings' );
 	wp_enqueue_script ( 'bookacti-js-form-editor-dialogs' );
 	wp_enqueue_script ( 'bookacti-js-form-editor' );
@@ -264,21 +306,12 @@ add_action( 'admin_enqueue_scripts', 'bookacti_enqueue_backend_scripts', 30 );
 /**
  * Enqueue low priority scripts in frontend only
  * @since 1.5.0
+ * @version 1.7.0
  * @global array $bookacti_translation_array
  */
 function bookacti_enqueue_frontend_scripts() {
-	// INCLUDE STYLESHEETS
+	// Include stylesheets
 	wp_enqueue_style ( 'bookacti-css-frontend', plugins_url( 'css/frontend.min.css', __FILE__ ), array(), BOOKACTI_VERSION );
-	
-	// INCLUDE JAVASCRIPT FILES
-	wp_register_script( 'bookacti-js-woocommerce-frontend', plugins_url( 'js/woocommerce-frontend.min.js', __FILE__ ),	array( 'jquery', 'bookacti-js-global-var', 'bookacti-js-fullcalendar', 'bookacti-js-global-functions', 'bookacti-js-booking-method-calendar' ), BOOKACTI_VERSION, true );
-	
-	// LOCALIZE SCRIPTS
-	global $bookacti_translation_array;
-	wp_localize_script( 'bookacti-js-woocommerce-frontend', 'bookacti_localized', $bookacti_translation_array );
-	
-	// ENQUEUE SCRIPTS
-	wp_enqueue_script ( 'bookacti-js-woocommerce-frontend' );
 }
 add_action( 'wp_enqueue_scripts', 'bookacti_enqueue_frontend_scripts', 30 );
 
@@ -289,9 +322,9 @@ add_action( 'wp_enqueue_scripts', 'bookacti_enqueue_frontend_scripts', 30 );
 
 /**
  * Activate Booking Activities
+ * @version 1.7.1
  */
 function bookacti_activate() {
-	
 	// Allow users to manage Bookings
 	bookacti_set_role_and_cap();
 
@@ -304,7 +337,7 @@ function bookacti_activate() {
 		update_option( 'bookacti-install-date', date( 'Y-m-d H:i:s' ) );
 	}
 	
-	// Check if the plugin if being updated
+	// Check if the plugin is being updated
 	bookacti_check_version( true );
 	
 	// Update current version
@@ -321,9 +354,9 @@ register_activation_hook( __FILE__, 'bookacti_activate' );
 
 /**
  * Deactivate Booking Activities
+ * @version 1.7.1
  */
 function bookacti_deactivate() {
-	
 	do_action( 'bookacti_deactivate' );
 }
 register_deactivation_hook( __FILE__, 'bookacti_deactivate' );
@@ -331,12 +364,9 @@ register_deactivation_hook( __FILE__, 'bookacti_deactivate' );
 
 /**
  * Uninstall Booking Activities
- * @version 1.6.0
+ * @version 1.7.3
  */
 function bookacti_uninstall() {
-	// Deregister the hourly reccuring event
-	wp_clear_scheduled_hook( 'bookacti_hourly_event' );
-	
 	// Delete notices acknowledgement
 	bookacti_reset_notices();
 	
@@ -348,8 +378,14 @@ function bookacti_uninstall() {
 		bookacti_delete_user_data();
 		
 		// Drop tables and every Booking Activities Data
-		delete_option( 'bookacti_version' );
 		bookacti_drop_tables();
+		
+		// Delete Booking Activities files
+		$uploads_dir = wp_upload_dir();
+		$bookacti_upload_dir = trailingslashit( str_replace( '\\', '/', $uploads_dir[ 'basedir' ] ) ) . BOOKACTI_PLUGIN_NAME . '/';
+		if( is_dir( $bookacti_upload_dir ) ) {
+			bookacti_delete_files( $bookacti_upload_dir, true );
+		}
 	}
 	
 	// Unset roles and capabilities
@@ -377,6 +413,104 @@ function bookacti_check_version( $from_activate = false ) {
 add_action( 'init', 'bookacti_check_version', 5 );
 
 
+/**
+ * Update the form settings and the template settings that relies on global settings removed in 1.7.16
+ * This function is temporary
+ * @since 1.7.16
+ * @global wpdb $wpdb
+ * @param string $old_version
+ */
+function bookacti_update_removed_global_settings_in_1_7_16( $old_version ) {
+	// Do it only once, when Booking Activities is updated for the first time after 1.7.16
+	if( version_compare( $old_version, '1.7.16', '<' ) ) {
+		// Get the global values
+		$global_booking_method				= bookacti_get_setting_value( 'bookacti_general_settings', 'booking_method' );
+		$global_availability_period_start	= bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_start' );
+		$global_availability_period_end		= bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_end' );
+		
+		global $wpdb;
+		
+		// Update the "Booking method" setting (Calendar form fields)
+		$booking_method_updated = $wpdb->update( 
+			BOOKACTI_TABLE_META, 
+			array( 'meta_value' => $global_booking_method ? $global_booking_method : 'calendar' ),
+			array( 'meta_key' => 'method', 'meta_value' => 'site' ),
+			array( '%s' ),
+			array( '%s', '%s' )
+		);
+		$wc_product_booking_method_updated = $wpdb->update( 
+			$wpdb->postmeta, 
+			array( 'meta_value' => $global_booking_method ? $global_booking_method : 'calendar' ),
+			array( 'meta_key' => '_bookacti_booking_method', 'meta_value' => 'site' ),
+			array( '%s' ),
+			array( '%s', '%s' )
+		);
+		$wc_variation_booking_method_updated = $wpdb->update( 
+			$wpdb->postmeta, 
+			array( 'meta_value' => $global_booking_method ? $global_booking_method : 'calendar' ),
+			array( 'meta_key' => 'bookacti_variable_booking_method', 'meta_value' => 'site' ),
+			array( '%s' ),
+			array( '%s', '%s' )
+		);
+		
+		// Update the "Events will be bookable in" setting (Templates, Calendar form fields)
+		$availability_period_start_updated = $wpdb->update( 
+			BOOKACTI_TABLE_META, 
+			array( 'meta_value' => $global_availability_period_start ? $global_availability_period_start : 0 ),
+			array( 'meta_key' => 'availability_period_start', 'meta_value' => -1 ),
+			array( '%d' ),
+			array( '%s', '%d' )
+		);
+		
+		// Update the "Events will be bookable in" setting (Templates, Calendar form fields)
+		$availability_period_end_updated = $wpdb->update( 
+			BOOKACTI_TABLE_META, 
+			array( 'meta_value' => $global_availability_period_end ? $global_availability_period_end : 0 ),
+			array( 'meta_key' => 'availability_period_end', 'meta_value' => -1 ),
+			array( '%d' ),
+			array( '%s', '%d' )
+		);
+	}
+}
+add_action( 'bookacti_updated', 'bookacti_update_removed_global_settings_in_1_7_16' );
+
+
+/**
+ * Remove the template settings removed in 1.7.17
+ * This function is temporary
+ * @since 1.7.17
+ * @global wpdb $wpdb
+ * @param string $old_version
+ */
+function bookacti_delete_removed_template_settings_in_1_7_17( $old_version ) {
+	// Do it only once, when Booking Activities is updated for the first time after 1.7.17
+	if( version_compare( $old_version, '1.7.17', '<' ) ) {
+		global $wpdb;
+		
+		// Delete templates availability_period_start
+		$availability_period_start_deleted = $wpdb->delete( 
+			BOOKACTI_TABLE_META, 
+			array( 
+				'object_type' => 'template',
+				'meta_key' => 'availability_period_start'
+			), 
+			array( '%s', '%s' ) 
+		);
+		
+		// Delete templates availability_period_end
+		$availability_period_end_deleted = $wpdb->delete( 
+			BOOKACTI_TABLE_META, 
+			array( 
+				'object_type' => 'template',
+				'meta_key' => 'availability_period_end'
+			), 
+			array( '%s', '%s' ) 
+		);
+	}
+}
+add_action( 'bookacti_updated', 'bookacti_delete_removed_template_settings_in_1_7_17' );
+
+
 
 
 // ADMIN MENU
@@ -389,14 +523,14 @@ function bookacti_create_menu() {
     // Add a menu and submenus
     $icon_url = 'dashicons-calendar-alt';
     add_menu_page( 'Booking Activities', 'Booking Activities', 'bookacti_manage_booking_activities', 'booking-activities', null, $icon_url, '56.5' );
-    add_submenu_page( 'booking-activities',	'Booking Activities',							_x( 'Home', 'Landing page tab name', BOOKACTI_PLUGIN_NAME ),'bookacti_manage_booking_activities',			'booking-activities',	'bookacti_landing_page' );
-	add_submenu_page( 'booking-activities',	__( 'Calendar editor', BOOKACTI_PLUGIN_NAME ),	__( 'Calendar editor', BOOKACTI_PLUGIN_NAME ),				'bookacti_manage_templates',					'bookacti_calendars',	'bookacti_templates_page' );
-	add_submenu_page( 'booking-activities',	__( 'Booking forms', BOOKACTI_PLUGIN_NAME ),	__( 'Booking forms', BOOKACTI_PLUGIN_NAME ),				'bookacti_manage_forms',						'bookacti_forms',		'bookacti_forms_page' );
-	add_submenu_page( 'booking-activities',	__( 'Bookings', BOOKACTI_PLUGIN_NAME ),			__( 'Bookings', BOOKACTI_PLUGIN_NAME ),						'bookacti_manage_bookings',						'bookacti_bookings',	'bookacti_bookings_page' );
+    add_submenu_page( 'booking-activities',	'Booking Activities',							_x( 'Home', 'Landing page tab name', 'booking-activities' ),'bookacti_manage_booking_activities',			'booking-activities',	'bookacti_landing_page' );
+	add_submenu_page( 'booking-activities',	__( 'Calendar editor', 'booking-activities' ),	__( 'Calendar editor', 'booking-activities' ),				'bookacti_manage_templates',					'bookacti_calendars',	'bookacti_templates_page' );
+	add_submenu_page( 'booking-activities',	__( 'Booking forms', 'booking-activities' ),	__( 'Booking forms', 'booking-activities' ),				'bookacti_manage_forms',						'bookacti_forms',		'bookacti_forms_page' );
+	add_submenu_page( 'booking-activities',	__( 'Bookings', 'booking-activities' ),			__( 'Bookings', 'booking-activities' ),						'bookacti_manage_bookings',						'bookacti_bookings',	'bookacti_bookings_page' );
     
 	do_action( 'bookacti_admin_menu' );
 	
-	add_submenu_page( 'booking-activities',	__( 'Settings', BOOKACTI_PLUGIN_NAME ),			__( 'Settings', BOOKACTI_PLUGIN_NAME ),						'bookacti_manage_booking_activities_settings',	'bookacti_settings',	'bookacti_settings_page' );
+	add_submenu_page( 'booking-activities',	__( 'Settings', 'booking-activities' ),			__( 'Settings', 'booking-activities' ),						'bookacti_manage_booking_activities_settings',	'bookacti_settings',	'bookacti_settings_page' );
 }
 add_action( 'admin_menu', 'bookacti_create_menu' );
 

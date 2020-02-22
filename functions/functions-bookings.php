@@ -5,16 +5,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 // BOOKINGS
 
 	/**
-	 * Check if a booking is whithin the athorized delay as of now
-	 * 
+	 * Check if a booking is whithin the authorized delay as of now
 	 * @since 1.1.0
-	 * @version 1.4.0
-	 * 
+	 * @version 1.7.12
 	 * @param object|int $booking
+	 * @param string $context
 	 * @return boolean
 	 */
-	function bookacti_is_booking_in_delay( $booking ) {
-
+	function bookacti_is_booking_in_delay( $booking, $context = '' ) {
 		if( is_numeric( $booking ) ) {
 			$booking = bookacti_get_booking_by_id( $booking );
 		}
@@ -31,11 +29,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$booking_group	= bookacti_get_booking_group_by_id( $booking->group_id );
 			$event_group	= bookacti_get_group_of_events( $booking_group->event_group_id );
 			$category_data	= bookacti_get_metadata( 'group_category', $event_group->category_id );
-			$delay_specific	= isset( $category_data[ 'booking_changes_deadline' ] ) ? intval( $category_data[ 'booking_changes_deadline' ] ) : false;
+			if( isset( $category_data[ 'booking_changes_deadline' ] ) && strlen( $category_data[ 'booking_changes_deadline' ] ) ) {
+				$delay_specific	= intval( $category_data[ 'booking_changes_deadline' ] );
+			}
 		} else {
 			$event			= bookacti_get_event_by_id( $booking->event_id );
 			$activity_data	= bookacti_get_metadata( 'activity', $event->activity_id );
-			$delay_specific	= isset( $activity_data[ 'booking_changes_deadline' ] ) ? intval( $activity_data[ 'booking_changes_deadline' ] ) : false;
+			if( isset( $activity_data[ 'booking_changes_deadline' ] ) && strlen( $activity_data[ 'booking_changes_deadline' ] ) ) {
+				$delay_specific	= intval( $activity_data[ 'booking_changes_deadline' ] );
+			}
 		}
 		
 		// Sanitize
@@ -45,13 +47,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Choose the most specific defined value
 		$delay = $delay_specific !== false ? $delay_specific : $delay_global;
 		
-		$event_datetime		= DateTime::createFromFormat( 'Y-m-d H:i:s', $booking->event_start );
-		$delay_datetime		= $event_datetime->sub( new DateInterval( 'P' . $delay . 'D' ) );
+		$date_interval		= apply_filters( 'bookacti_booking_changes_deadline_date_interval', 'P' . $delay . 'D', $booking, $delay, $context );
+		$delay_datetime		= DateTime::createFromFormat( 'Y-m-d H:i:s', $booking->event_start, new DateTimeZone( $timezone ) );
+		$delay_datetime->sub( new DateInterval( $date_interval ) );
 		$current_datetime	= new DateTime( 'now', new DateTimeZone( $timezone ) );
-
+		
 		if( $current_datetime < $delay_datetime ) { $is_in_delay = true; }
 
-		return apply_filters( 'bookacti_is_booking_in_delay', $is_in_delay, $booking );
+		return apply_filters( 'bookacti_is_booking_in_delay', $is_in_delay, $booking, $delay, $context );
 	}
 
 
@@ -61,26 +64,25 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Return the HTML code to display activities by templates in the bookings page
-	 * 
+	 * @version 1.7.4
 	 * @param array $template_ids
 	 * @param array $activity_ids
 	 * @return string
 	 */
 	function bookacti_get_activities_html_for_booking_page( $template_ids, $activity_ids = array() ) {
-
 		$activities = bookacti_get_activities_by_template( $template_ids, false );
 		$j = 0;
 		$html = '';
 		foreach ( $activities as $activity ) {	
-			if( ( empty( $activity_ids )  && $j === 0 ) || in_array( $activity->id, $activity_ids ) ) { $selected = 'selected'; } else { $selected = ''; }
-
+			if( ( empty( $activity_ids )  && $j === 0 ) || in_array( $activity[ 'id' ], $activity_ids ) ) { $selected = 'selected'; } else { $selected = ''; }
+			
 			// Retrieve activity title
-			$title = apply_filters( 'bookacti_translate_text', $activity->title );
-
+			$title = apply_filters( 'bookacti_translate_text', $activity[ 'title' ] );
+			
 			// Display activity
 			$html.=	"<div class='bookacti-bookings-filter-activity bookacti-bookings-filter' "
-				.		"data-activity-id='" . esc_attr( $activity->id ) . "' "
-				.		"style='background-color: " . esc_attr( $activity->color ) . "; border-color: " . esc_attr( $activity->color ) . "' " 
+				.		"data-activity-id='" . esc_attr( $activity[ 'id' ] ) . "' "
+				.		"style='background-color: " . esc_attr( $activity[ 'color' ] ) . "; border-color: " . esc_attr( $activity[ 'color' ] ) . "' " 
 				.		esc_attr( $selected )
 				.	" >"
 				.		"<div class='bookacti-bookings-filter-content' >"
@@ -93,7 +95,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 			$j++;
 		}
-
+		
 		return apply_filters( 'bookacti_activities_html_by_templates', $html, $template_ids, $activity_ids );
 	}
 	
@@ -101,6 +103,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Get Default booking filters
 	 * @since 1.6.0
+	 * @version 1.7.6
 	 * @return array
 	 */
 	function bookacti_get_default_booking_filters() {
@@ -109,11 +112,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			'activities'				=> array(), 
 			'booking_id'				=> 0, 
 			'booking_group_id'			=> 0,
+			'group_category_id'			=> 0, 
 			'event_group_id'			=> 0, 
 			'event_id'					=> 0, 
 			'event_start'				=> '', 
 			'event_end'					=> '', 
 			'status'					=> array(), 
+			'payment_status'			=> array(), 
 			'user_id'					=> 0,
 			'form_id'					=> 0,
 			'from'						=> '',
@@ -126,9 +131,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			'per_page'					=> 0,
 			'in__booking_id'			=> array(),
 			'in__booking_group_id'		=> array(),
+			'in__group_category_id'		=> array(),
+			'in__event_group_id'		=> array(),
+			'in__user_id'				=> array(),
+			'in__form_id'				=> array(),
 			'not_in__booking_id'		=> array(),
 			'not_in__booking_group_id'	=> array(),
+			'not_in__group_category_id'	=> array(),
+			'not_in__event_group_id'	=> array(),
 			'not_in__user_id'			=> array(),
+			'not_in__form_id'			=> array(),
 			'fetch_meta'				=> false
 		));
 	}
@@ -137,7 +149,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Format booking filters
 	 * @since 1.3.0
-	 * @version 1.6.0
+	 * @version 1.7.6
 	 * @param array $filters 
 	 * @return array
 	 */
@@ -175,21 +187,21 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				}
 				else { $current_value = $default_value; }
 				
-			} else if( in_array( $filter, array( 'activities', 'in__booking_id', 'in__booking_group_id', 'not_in__booking_id', 'not_in__booking_group_id' ), true ) ) {
+			} else if( in_array( $filter, array( 'activities', 'in__booking_id', 'in__booking_group_id', 'in__group_category_id', 'in__event_group_id', 'in__form_id', 'not_in__booking_id', 'not_in__booking_group_id', 'not_in__group_category_id', 'not_in__event_group_id', 'not_in__form_id' ), true ) ) {
 				if( is_numeric( $current_value ) )	{ $current_value = array( $current_value ); }
 				if( ! is_array( $current_value ) )	{ $current_value = $default_value; }
 				else if( ( $i = array_search( 'all', $current_value ) ) !== false ) { unset( $current_value[ $i ] ); }
 				
-			} else if( in_array( $filter, array( 'not_in__user_id' ), true ) ) {
+			} else if( in_array( $filter, array( 'in__user_id', 'not_in__user_id' ), true ) ) {
 				if( is_numeric( $current_value ) || is_string( $current_value ) )	{ $current_value = array( $current_value ); }
 				if( ! is_array( $current_value ) )	{ $current_value = $default_value; }
 				
-			} else if( in_array( $filter, array( 'status' ), true ) ) {
+			} else if( in_array( $filter, array( 'status', 'payment_status' ), true ) ) {
 				if( is_string( $current_value ) )	{ $current_value = array( $current_value ); }
 				if( ! is_array( $current_value ) )	{ $current_value = $default_value; }
 				else if( ( $i = array_search( 'all', $current_value ) ) !== false ) { unset( $current_value[ $i ] ); }
 				
-			} else if( in_array( $filter, array( 'booking_id', 'booking_group_id', 'event_group_id', 'event_id', 'offset', 'per_page' ), true ) ) {
+			} else if( in_array( $filter, array( 'booking_id', 'booking_group_id', 'group_category_id', 'event_group_id', 'event_id', 'offset', 'per_page' ), true ) ) {
 				if( ! is_numeric( $current_value ) ){ $current_value = $default_value; }
 			
 			} else if( in_array( $filter, array( 'event_start', 'event_end' ), true ) ) {
@@ -215,6 +227,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					'event_start', 
 					'event_end', 
 					'state', 
+					'payment_status', 
 					'quantity', 
 					'template_id', 
 					'activity_id', 
@@ -224,9 +237,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					if( ! in_array( $current_value, $sortable_columns, true ) ) { $current_value = $default_value; }
 					else { $current_value = array( $current_value ); }
 				}
-				if( ! is_array( $current_value ) )				{ $current_value = $default_value; }
-				if( $current_value[ 0 ] === 'creation_date' )	{ $current_value = array( 'creation_date', 'id', 'event_start' ); }
-				else if( $current_value[ 0 ] === 'id' )			{ $current_value = array( 'id', 'event_start' ); }
+				if( ! is_array( $current_value ) || empty( $current_value[ 0 ] ) )	{ $current_value = $default_value; }
+				if( $current_value[ 0 ] === 'creation_date' )						{ $current_value = array( 'creation_date', 'id', 'event_start' ); }
+				else if( $current_value[ 0 ] === 'id' )								{ $current_value = array( 'id', 'event_start' ); }
 				
 			} else if( $filter === 'order' ) {
 				if( ! in_array( $current_value, array( 'asc', 'desc' ), true ) ) { $current_value = $default_value; }
@@ -248,24 +261,40 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Format booking filters manually input
 	 * @since 1.6.0
+	 * @version 1.7.6
 	 * @param array $filters
 	 * @return array
 	 */
 	function bookacti_format_string_booking_filters( $filters = array() ) {
 		// Format arrays
 		$formatted_arrays = array();
-		$int_arrays = array( 'templates', 'activities', 'in__booking_id', 'in__booking_group_id', 'not_in__booking_id', 'not_in__booking_group_id', 'not_in__user_id' );
-		$str_arrays = array( 'status', 'order_by' );
-		foreach( array_merge( $int_arrays, $str_arrays ) as $att_name ) {
+		$int_arrays = array( 'templates', 'activities', 'in__booking_id', 'in__booking_group_id', 'in__group_category_id', 'in__event_group_id', 'in__form_id', 'not_in__booking_id', 'not_in__booking_group_id', 'not_in__group_category_id', 'not_in__event_group_id', 'not_in__form_id' );
+		$str_arrays = array( 'status', 'payment_status', 'order_by', 'columns' );
+		$user_id_arrays = array( 'in__user_id', 'not_in__user_id' );
+		
+		foreach( array_merge( $int_arrays, $str_arrays, $user_id_arrays ) as $att_name ) {
 			if( empty( $filters[ $att_name ] ) || is_array( $filters[ $att_name ] ) ) { continue; }
-			$formatted_arrays[ $att_name ] = explode( ',', preg_replace( array(
-				'/[^\d,]/',    // Matches anything that's not a comma or number.
+			
+			$formatted_value = preg_replace( array(
 				'/(?<=,),+/',  // Matches consecutive commas.
 				'/^,+/',       // Matches leading commas.
 				'/,+$/'        // Matches trailing commas.
-			), '', 	$filters[ $att_name ] ) );
-			if( in_array( $att_name, $int_arrays, true ) ) { $formatted_arrays[ $att_name ] = array_map( 'intval', $formatted_arrays[ $att_name ] ); }
-			if( in_array( $att_name, $str_arrays, true ) ) { $formatted_arrays[ $att_name ] = array_map( 'sanitize_title_with_dashes', $formatted_arrays[ $att_name ] ); }
+			), '', 	$filters[ $att_name ] );
+			
+			if( in_array( $att_name, $int_arrays, true ) ) { 
+				$formatted_arrays[ $att_name ] = explode( ',', preg_replace( array(
+					'/[^\d,]/',    // Matches anything that's not a comma or number.
+				), '', $formatted_value ) );
+				$formatted_arrays[ $att_name ] = array_map( 'intval', $formatted_arrays[ $att_name ] ); 
+			}
+			if( in_array( $att_name, $str_arrays, true ) ) { 
+				$formatted_arrays[ $att_name ] = explode( ',', $formatted_value );
+				$formatted_arrays[ $att_name ] = array_map( 'sanitize_title_with_dashes', $formatted_arrays[ $att_name ] ); 
+			}
+			if( in_array( $att_name, $user_id_arrays, true ) ) { 
+				// No need to santize user ids because they can be either string or numeric
+				$formatted_arrays[ $att_name ] = explode( ',', $formatted_value );
+			}
 		}
 
 		// Format datetime
@@ -315,160 +344,176 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		/**
 		 * Check if a booking can be cancelled
-		 * @version 1.6.0
-		 * @param object|int $booking_id
+		 * @version 1.7.14
+		 * @param object|int $booking
+		 * @param boolean $bypass_group_check
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_can_be_cancelled( $booking, $bypass_group_check = false ) {
+		function bookacti_booking_can_be_cancelled( $booking, $bypass_group_check = false, $context = '' ) {
 			$is_allowed	= true;
 			
-			if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
-				// Get booking
-				if( ! is_object( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
-				
-				if( ! $booking ) { return apply_filters( 'bookacti_booking_can_be_cancelled', false, $booking ); }
-				
-				$is_cancel_allowed	= bookacti_get_setting_value( 'bookacti_cancellation_settings', 'allow_customers_to_cancel' );
-				$is_grouped			= $bypass_group_check ? false : ! empty( $booking->group_id );
-				$is_in_delay		= apply_filters( 'bookacti_bypass_delay', false, $booking ) ? true : bookacti_is_booking_in_delay( $booking );
-				
-				// Final check and return the actions array without invalid entries
-				if( ! $is_cancel_allowed || ! $booking->active || ! $is_in_delay || $is_grouped ) { $is_allowed = false; }
+			// Get booking
+			if( is_numeric( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
+			if( ! $booking ) { $is_allowed = false; }
+			else {
+				if( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) {
+					$is_cancel_allowed	= bookacti_get_setting_value( 'bookacti_cancellation_settings', 'allow_customers_to_cancel' );
+					$is_grouped			= $bypass_group_check ? false : ! empty( $booking->group_id );
+					$is_in_delay		= apply_filters( 'bookacti_bypass_delay', false, $booking ) ? true : bookacti_is_booking_in_delay( $booking, 'cancel' );
+
+					// Final check and return the actions array without invalid entries
+					if( ! $is_cancel_allowed || $is_grouped || ! $is_in_delay ) { $is_allowed = false; }
+				}
+				if( empty( $booking->active ) ) { $is_allowed = false; }
 			}
 			
-			return apply_filters( 'bookacti_booking_can_be_cancelled', $is_allowed, $booking );
+			return apply_filters( 'bookacti_booking_can_be_cancelled', $is_allowed, $booking, $bypass_group_check, $context );
 		}
 
 
 		/**
 		 * Check if a booking is allowed to be rescheduled
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param object|int $booking
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_can_be_rescheduled( $booking ) {
+		function bookacti_booking_can_be_rescheduled( $booking, $context = '' ) {
 			$is_allowed	= true;
 			
 			// Get booking
-			if( ! is_object( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
-			
-			if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
-				
-				if( ! $booking ) { return apply_filters( 'bookacti_booking_can_be_rescheduled', false, $booking ); }
-				
-				// First check if the booking is part of a group
-				$is_allowed	= empty( $booking->group_id );
-				if( $is_allowed ) {
-					// Init variable
-					$is_reschedule_allowed	= bookacti_get_setting_value( 'bookacti_cancellation_settings', 'allow_customers_to_reschedule' );
-					$is_in_delay			= apply_filters( 'bookacti_bypass_delay', false, $booking ) ? true : bookacti_is_booking_in_delay( $booking );
+			if( is_numeric( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
+			if( ! $booking ) { $is_allowed = false; }
+			else {
+				if( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) {
+					// First check if the booking is part of a group
+					$is_group = empty( $booking->group_id );
+					if( $is_group ) {
+						// Init variable
+						$is_reschedule_allowed	= bookacti_get_setting_value( 'bookacti_cancellation_settings', 'allow_customers_to_reschedule' );
+						$is_in_delay			= apply_filters( 'bookacti_bypass_delay', false, $booking ) ? true : bookacti_is_booking_in_delay( $booking, 'reschedule' );
 
-					if( ! $is_reschedule_allowed || ! $booking->active || ! $is_in_delay ) { $is_allowed = false; }
+						if( ! $is_reschedule_allowed || ! $booking->active || ! $is_in_delay ) { $is_allowed = false; }
+					} else {
+						$is_allowed = false;
+					}
 				}
+
+				// If the booked event has been removed, we cannot know its activity, then, the booking cannot be rescheduled.
+				if( ! bookacti_get_event_by_id( $booking->event_id ) ) { $is_allowed = false; }
 			}
 			
-			// If the booked event has been removed, we cannot know its activity, then, the booking cannot be rescheduled.
-			if( ! bookacti_get_event_by_id( $booking->event_id ) ) { $is_allowed = false; }
-			
-			return apply_filters( 'bookacti_booking_can_be_rescheduled', $is_allowed, $booking );
+			return apply_filters( 'bookacti_booking_can_be_rescheduled', $is_allowed, $booking, $context );
 		}
 		
 		
 		/**
 		 * Check if a booking can be rescheduled to another event
 		 * @since 1.1.0
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param object|int $booking
 		 * @param int $event_id
 		 * @param string $event_start
 		 * @param string $event_end
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_can_be_rescheduled_to( $booking, $event_id, $event_start, $event_end ) {
+		function bookacti_booking_can_be_rescheduled_to( $booking, $event_id, $event_start, $event_end, $context = '' ) {
 			// Get booking
-			if( ! is_object( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
-			
-			$return_array = array( 'status' => 'success' );
-			$is_allowed = bookacti_booking_can_be_rescheduled( $booking );
-			if( ! $is_allowed ) {
+			if( is_numeric( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
+			if( ! $booking ) { 
 				$return_array[ 'status' ] = 'failed';
-				$return_array[ 'error' ] = 'reschedule_not_allowed';
-				$return_array[ 'message' ] = esc_html__( 'You are not allowed to reschedule this event.', BOOKACTI_PLUGIN_NAME );
-				return apply_filters( 'bookacti_booking_can_be_rescheduled_to', $return_array, $booking, $event_id, $event_start, $event_end );
+				$return_array[ 'error' ] = 'booking_not_found';
+				$return_array[ 'message' ] = esc_html__( 'You are not allowed to reschedule this event.', 'booking-activities' );
+				
+			} else {
+				$return_array = array( 'status' => 'success' );
+				$is_allowed = bookacti_booking_can_be_rescheduled( $booking, $context );
+				
+				if( ! $is_allowed ) {
+					$return_array[ 'status' ] = 'failed';
+					$return_array[ 'error' ] = 'reschedule_not_allowed';
+					$return_array[ 'message' ] = esc_html__( 'You are not allowed to reschedule this event.', 'booking-activities' );
+
+				} else {
+					$from_event	= bookacti_get_event_by_id( $booking->event_id );
+					$to_event	= bookacti_get_event_by_id( $event_id );
+
+					if( $from_event->activity_id !== $to_event->activity_id ) {
+						$return_array[ 'status' ] = 'failed';
+						$return_array[ 'error' ] = 'reschedule_to_different_activity';
+						$return_array[ 'message' ] = esc_html__( 'The desired event haven\'t the same activity as the booked event.', 'booking-activities' );
+					}
+				}
 			}
 			
-			$from_event	= bookacti_get_event_by_id( $booking->event_id );
-			$to_event	= bookacti_get_event_by_id( $event_id );
-			
-			if( $from_event->activity_id !== $to_event->activity_id ) {
-				$return_array[ 'status' ] = 'failed';
-				$return_array[ 'error' ] = 'reschedule_to_different_activity';
-				$return_array[ 'message' ] = esc_html__( 'The desired event haven\'t the same activity as the booked event.', BOOKACTI_PLUGIN_NAME );
-			}
-			
-			return apply_filters( 'bookacti_booking_can_be_rescheduled_to', $return_array, $booking, $event_id, $event_start, $event_end );
+			return apply_filters( 'bookacti_booking_can_be_rescheduled_to', $return_array, $booking, $event_id, $event_start, $event_end, $context );
 		}
 
 
 		/**
 		 * Check if a booking can be refunded
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param int $booking
 		 * @param string $refund_action
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_can_be_refunded( $booking, $refund_action = false ) {
+		function bookacti_booking_can_be_refunded( $booking, $refund_action = false, $context = '' ) {
+			$true = true;
+			
 			// Get booking
-			if( ! is_object( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
-			
-			if( ! $booking ) { return apply_filters( 'bookacti_booking_can_be_refunded', false, $booking ); }
-			
-			$refund_actions	= bookacti_get_refund_actions_by_booking_id( $booking );
-			$true			= true;
-			
-			// Disallow refund in those cases:
-			// -> If the booking is already marked as refunded, 
-			if( $booking->state === 'refunded' 
-			// -> If the booking is part of a group
-			||  ! empty( $booking->group_id )
-			// -> If there are no refund action available
-			||  empty( $refund_actions )
-			// -> If the refund action is set but doesn't exist in available refund actions list
-			|| ( ! empty( $refund_action ) && ! array_key_exists( $refund_action, $refund_actions ) ) 
-			// -> If the user is not an admin, the booking state has to be 'cancelled' in the first place
-			|| ( ! current_user_can( 'bookacti_edit_bookings' ) && $booking->state !== 'cancelled' ) )	{ 
+			if( is_numeric( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
+			if( ! $booking ) { $true = false; }
+			else {
+				$refund_actions = bookacti_get_refund_actions_by_booking_id( $booking, $context );
 
-				$true = false; 
+				// Disallow refund in those cases:
+				// -> If the booking is already marked as refunded, 
+				if( $booking->state === 'refunded' 
+				// -> If the booking is part of a group
+				||  ! empty( $booking->group_id )
+				// -> If there are no refund action available
+				||  empty( $refund_actions )
+				// -> If the refund action is set but doesn't exist in available refund actions list
+				|| ( ! empty( $refund_action ) && ! array_key_exists( $refund_action, $refund_actions ) ) 
+				// -> If the user is not an admin, the booking state has to be 'cancelled' in the first place
+				|| ( $booking->state !== 'cancelled' && ( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) ) ) { 
 
+					$true = false;
+				}
 			}
 			
-			return apply_filters( 'bookacti_booking_can_be_refunded', $true, $booking );
+			return apply_filters( 'bookacti_booking_can_be_refunded', $true, $booking, $context );
 		}
 
 
 		/**
 		 * Check if a booking state can be changed to another
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param object|int $booking
 		 * @param string $new_state
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_state_can_be_changed_to( $booking, $new_state ) {
+		function bookacti_booking_state_can_be_changed_to( $booking, $new_state, $context = 'admin' ) {
 			$true = true;
-			if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
+			if( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) {
 				switch ( $new_state ) {
 					case 'delivered':
 						$true = false;
+						break;
 					case 'cancelled':
-						$true = bookacti_booking_can_be_cancelled( $booking );
+						$true = bookacti_booking_can_be_cancelled( $booking, false, $context );
 						break;
 					case 'refund_requested':
 					case 'refunded':
-						$true = bookacti_booking_can_be_refunded( $booking );
+						$true = bookacti_booking_can_be_refunded( $booking, false, $context );
 						break;
 				}
 			}
-			return apply_filters( 'bookacti_booking_state_can_be_changed', $true, $booking, $new_state );
+			return apply_filters( 'bookacti_booking_state_can_be_changed', $true, $booking, $new_state, $context );
 		}
 	
 		
@@ -503,91 +548,101 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Check if a booking group can be cancelled
 		 * @since 1.1.0
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param object $booking_group
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_group_can_be_cancelled( $booking_group ) {
+		function bookacti_booking_group_can_be_cancelled( $booking_group, $context = '' ) {
 			$true = true;
 			
 			// Get booking group
-			if( ! is_object( $booking_group ) ) { $booking_group = bookacti_get_booking_group_by_id( $booking_group ); }
-			
-			if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
-				$filters = bookacti_format_booking_filters( array( 'booking_group_id' => $booking_group->id ) );
-				$bookings = bookacti_get_bookings( $filters );
-				foreach( $bookings as $booking ) {
-					$is_allowed = bookacti_booking_can_be_cancelled( $booking, true );
-					if( ! $is_allowed ) {
-						$true = false;
-						break; // If one of the booking of the group is not allowed, return false immediatly
+			if( is_numeric( $booking_group ) ) { $booking_group = bookacti_get_booking_group_by_id( $booking_group ); }
+			if( ! $booking_group ) { $true = false; }
+			else {
+				if( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) {
+					$filters = bookacti_format_booking_filters( array( 'booking_group_id' => $booking_group->id ) );
+					$bookings = bookacti_get_bookings( $filters );
+					foreach( $bookings as $booking ) {
+						$is_allowed = bookacti_booking_can_be_cancelled( $booking, true, $context );
+						if( ! $is_allowed ) {
+							$true = false;
+							break; // If one of the booking of the group is not allowed, return false immediatly
+						}
 					}
 				}
+				if( ! $booking_group->active ) { $true = false; }
 			}
-			return apply_filters( 'bookacti_booking_group_can_be_cancelled', $true, $booking_group );
+			
+			return apply_filters( 'bookacti_booking_group_can_be_cancelled', $true, $booking_group, $context );
 		}
 
 
 		/**
 		 * Check if a booking group can be refunded
 		 * @since 1.1.0
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param object|int $booking_group
 		 * @param string $refund_action
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_group_can_be_refunded( $booking_group, $refund_action = false ) {
+		function bookacti_booking_group_can_be_refunded( $booking_group, $refund_action = false, $context = '' ) {
+			$true = true;
+			
 			// Get booking group
-			if( ! is_object( $booking_group ) ) { $booking_group = bookacti_get_booking_group_by_id( $booking_group ); }
-			
-			$true			= true;
-			$refund_actions	= bookacti_get_refund_actions_by_booking_group_id( $booking_group );
-			
-			// Disallow refund in those cases:
-			// -> If the booking group is already marked as refunded, 
-			if( $booking_group->state === 'refunded' 
-			// -> If there are no refund action available
-			||  empty( $refund_actions )
-			// -> If the refund action is set but doesn't exist in available refund actions list
-			|| ( ! empty( $refund_action ) && ! array_key_exists( $refund_action, $refund_actions ) ) 
-			// -> If the user is not an admin, the booking group state has to be 'cancelled' in the first place
-			|| ( ! current_user_can( 'bookacti_edit_bookings' ) && $booking_group->state !== 'cancelled' ) )	{ 
+			if( is_numeric( $booking_group ) ) { $booking_group = bookacti_get_booking_group_by_id( $booking_group ); }
+			if( ! $booking_group ) { $true = false; }
+			else {
+				$refund_actions	= bookacti_get_refund_actions_by_booking_group_id( $booking_group, $context );
 
-				$true = false; 
+				// Disallow refund in those cases:
+				// -> If the booking group is already marked as refunded, 
+				if( $booking_group->state === 'refunded' 
+				// -> If there are no refund action available
+				||  empty( $refund_actions )
+				// -> If the refund action is set but doesn't exist in available refund actions list
+				|| ( ! empty( $refund_action ) && ! array_key_exists( $refund_action, $refund_actions ) ) 
+				// -> If the user is not an admin, the booking group state has to be 'cancelled' in the first place
+				|| ( $booking_group->state !== 'cancelled' && ( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) ) ) { 
 
+					$true = false;
+				}
 			}
 
-			return apply_filters( 'bookacti_booking_group_can_be_refunded', $true, $booking_group );
+			return apply_filters( 'bookacti_booking_group_can_be_refunded', $true, $booking_group, $context );
 		}
 
 
 		/**
 		 * Check if a booking group state can be changed to another
 		 * @since 1.1.0
-		 * @version 1.6.0
+		 * @version 1.7.14
 		 * @param object $booking_group
 		 * @param string $new_state
+		 * @param string $context
 		 * @return boolean
 		 */
-		function bookacti_booking_group_state_can_be_changed_to( $booking_group, $new_state ) {
+		function bookacti_booking_group_state_can_be_changed_to( $booking_group, $new_state, $context = 'admin' ) {
 			$true = true;
 			$can_edit_bookings = current_user_can( 'bookacti_edit_bookings' );
 			switch ( $new_state ) {
 				case 'delivered':
 					$true = $can_edit_bookings;
+					break;
 				case 'cancelled':
-					$true = bookacti_booking_group_can_be_cancelled( $booking_group );
+					$true = bookacti_booking_group_can_be_cancelled( $booking_group, $context );
 					break;
 				case 'refund_requested':
-					if( ! $can_edit_bookings ) {
-						$true = bookacti_booking_group_can_be_refunded( $booking_group );
+					if( ! $can_edit_bookings || $context === 'front' ) {
+						$true = bookacti_booking_group_can_be_refunded( $booking_group, false, $context );
 					}
 					break;
 				case 'refunded':
-					$true = bookacti_booking_group_can_be_refunded( $booking_group );
+					$true = bookacti_booking_group_can_be_refunded( $booking_group, false, $context );
 					break;
 			}
-			return apply_filters( 'bookacti_booking_group_state_can_be_changed', $true, $booking_group, $new_state );
+			return apply_filters( 'bookacti_booking_group_state_can_be_changed', $true, $booking_group, $new_state, $context );
 		}
 
 
@@ -599,6 +654,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Get booking actions array
 		 * @since 1.6.0 (replace bookacti_get_booking_actions_array)
+		 * @version 1.7.10
 		 * @param string $admin_or_front Can be "both", "admin", "front. Default "both".
 		 * @return array
 		 */
@@ -606,32 +662,38 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$actions = apply_filters( 'bookacti_booking_actions', array(
 				'change-state' => array( 
 					'class'			=> 'bookacti-change-booking-state',
-					'label'			=> esc_html__( 'Change booking state',  BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Change the booking state to any available state.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> esc_html__( 'Change booking state',  'booking-activities' ),
+					'description'	=> esc_html__( 'Change the booking state to any available state.', 'booking-activities' ),
+					'link'			=> '',
+					'admin_or_front'=> 'admin' ),
+				'change-quantity' => array( 
+					'class'			=> 'bookacti-change-booking-quantity',
+					'label'			=> esc_html__( 'Change booking quantity',  'booking-activities' ),
+					'description'	=> esc_html__( 'Change the quantity to any number.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'admin' ),
 				'cancel' => array( 
 					'class'			=> 'bookacti-cancel-booking',
-					'label'			=> esc_html__( 'Cancel', BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Cancel the booking.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> bookacti_get_message( 'cancel_booking_open_dialog_button' ),
+					'description'	=> esc_html__( 'Cancel the booking.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'front' ),
 				'reschedule' => array( 
 					'class'			=> 'bookacti-reschedule-booking',
-					'label'			=> esc_html__( 'Reschedule', BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Change the booking dates to any other available time slot for this event.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> bookacti_get_message( 'reschedule_dialog_button' ),
+					'description'	=> esc_html__( 'Change the booking dates to any other available time slot for this event.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'both' ),
 				'refund' => array( 
 					'class'			=> 'bookacti-refund-booking',
-					'label'			=> esc_html_x( 'Refund', 'Button label to trigger the refund action', BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Refund the booking with one of the available refund method.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> $admin_or_front === 'both' || $admin_or_front === 'admin' ? esc_html_x( 'Refund', 'Button label to trigger the refund action', 'booking-activities' ) : bookacti_get_message( 'refund_dialog_button' ),
+					'description'	=> esc_html__( 'Refund the booking with one of the available refund method.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'both' ),
 				'delete' => array( 
 					'class'			=> 'bookacti-delete-booking',
-					'label'			=> esc_html__( 'Delete',  BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Delete permanently the booking.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> esc_html__( 'Delete', 'booking-activities' ),
+					'description'	=> esc_html__( 'Delete permanently the booking.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'admin' )
 			), $admin_or_front );
@@ -650,6 +712,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Get booking actions according to booking id
 		 * @since 1.6.0 (replace bookacti_get_booking_actions_array)
+		 * @version 1.7.14
 		 * @param object|int $booking
 		 * @param string $admin_or_front Can be "both", "admin", "front. Default "both".
 		 * @return array
@@ -659,16 +722,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			if( ! is_object( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
 			
 			$actions = bookacti_get_booking_actions( $admin_or_front );
-			if( isset( $actions[ 'change-state' ] ) && ! current_user_can( 'bookacti_edit_bookings' ) ) {
-				unset( $actions[ 'change-state' ] );
+			if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
+				if( isset( $actions[ 'change-state' ] ) )	{ unset( $actions[ 'change-state' ] ); }
+				if( isset( $actions[ 'change-quantity' ] ) ){ unset( $actions[ 'change-quantity' ] ); }
 			}
-			if( isset( $actions[ 'cancel' ] ) && ! bookacti_booking_can_be_cancelled( $booking ) ) {
+			if( isset( $actions[ 'cancel' ] ) && ! bookacti_booking_can_be_cancelled( $booking, false, $admin_or_front ) ) {
 				unset( $actions[ 'cancel' ] );
 			}
-			if( isset( $actions[ 'reschedule' ] ) && ! bookacti_booking_can_be_rescheduled( $booking ) ) {
+			if( isset( $actions[ 'reschedule' ] ) && ! bookacti_booking_can_be_rescheduled( $booking, $admin_or_front ) ) {
 				unset( $actions[ 'reschedule' ] );
 			}
-			if( isset( $actions[ 'refund' ] ) && ! bookacti_booking_can_be_refunded( $booking ) ) {
+			if( isset( $actions[ 'refund' ] ) && ! bookacti_booking_can_be_refunded( $booking, false, $admin_or_front ) ) {
 				unset( $actions[ 'refund' ] );
 			}
 			if( isset( $actions[ 'delete' ] ) && ! current_user_can( 'bookacti_delete_bookings' ) ) {
@@ -728,6 +792,29 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 			return apply_filters( 'bookacti_booking_actions_html', $actions_html, $booking, $admin_or_front );
 		}
+		
+
+		/**
+		 * Get booking price details html
+		 * @version 1.7.10
+		 * @param array $prices_array
+		 * @param object|int $booking
+		 * @return string
+		 */
+		function bookacti_get_booking_price_details_html( $prices_array, $booking ) {
+			$prices_html = '<div class="bookacti-booking-price-details" data-booking-id="' . esc_attr( $booking->id ) . '" >';
+			foreach( $prices_array as $price_id => $price ) {
+				if( ! is_array( $price ) )			{ continue; }
+				if( ! isset( $price[ 'value' ] ) )	{ continue; }
+				if( ! isset( $price[ 'title' ] ) )			{ $price[ 'title' ] = $price_id; }
+				if( ! isset( $price[ 'display_value' ] ) )	{ $price[ 'display_value' ] = $price[ 'value' ]; }
+				
+				$prices_html .= '<div class="bookacti-price-details bookacti-price-details-' . esc_attr( $price_id ) . '" data-price="' . $price[ 'value' ] . '"><span class="bookacti-booking-price-details-title">' . $price[ 'title' ] . ': </span><span class="bookacti-booking-price-details-value">' . $price[ 'display_value' ] . '</span></div>';
+			}
+			$prices_html .= '</div>';
+			
+			return apply_filters( 'bookacti_booking_price_details_html', $prices_html, $prices_array, $booking );
+		}
 	
 	
 	
@@ -735,6 +822,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Get booking group actions array
 		 * @since 1.6.0 (replace bookacti_get_booking_group_actions_array)
+		 * @version 1.7.10
 		 * @param string $admin_or_front Can be "both", "admin", "front. Default "both".
 		 * @return array
 		 */
@@ -742,32 +830,38 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$actions = apply_filters( 'bookacti_booking_group_actions', array(
 				'change-state' => array( 
 					'class'			=> 'bookacti-change-booking-group-state',
-					'label'			=> esc_html__( 'Change booking state',  BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Change the booking group state to any available state.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> esc_html__( 'Change booking state',  'booking-activities' ),
+					'description'	=> esc_html__( 'Change the booking group state to any available state.', 'booking-activities' ),
+					'link'			=> '',
+					'admin_or_front'=> 'admin' ),
+				'change-quantity' => array( 
+					'class'			=> 'bookacti-change-booking-group-quantity',
+					'label'			=> esc_html__( 'Change booking quantity',  'booking-activities' ),
+					'description'	=> esc_html__( 'Change the quantity to any number.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'admin' ),
 				'edit-single' => array( 
 					'class'			=> 'bookacti-show-booking-group-bookings',
-					'label'			=> esc_html__( 'Edit bookings',  BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Edit each booking of the group separately.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> esc_html__( 'Edit bookings',  'booking-activities' ),
+					'description'	=> esc_html__( 'Edit each booking of the group separately.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'admin' ),
 				'cancel' => array( 
 					'class'			=> 'bookacti-cancel-booking-group',
-					'label'			=> esc_html__( 'Cancel', BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Cancel the booking group.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> bookacti_get_message( 'cancel_booking_open_dialog_button' ),
+					'description'	=> esc_html__( 'Cancel the booking group.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'front' ),
 				'refund' => array( 
 					'class'			=> 'bookacti-refund-booking-group',
-					'label'			=> esc_html_x( 'Refund', 'Button label to trigger the refund action', BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Refund the booking group with one of the available refund method.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> $admin_or_front === 'both' || $admin_or_front === 'admin' ? esc_html_x( 'Refund', 'Button label to trigger the refund action', 'booking-activities' ) : bookacti_get_message( 'refund_dialog_button' ),
+					'description'	=> esc_html__( 'Refund the booking group with one of the available refund method.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'both' ),
 				'delete' => array( 
 					'class'			=> 'bookacti-delete-booking-group',
-					'label'			=> esc_html__( 'Delete', BOOKACTI_PLUGIN_NAME ),
-					'description'	=> esc_html__( 'Delete permanently the booking group.', BOOKACTI_PLUGIN_NAME ),
+					'label'			=> esc_html__( 'Delete', 'booking-activities' ),
+					'description'	=> esc_html__( 'Delete permanently the booking group.', 'booking-activities' ),
 					'link'			=> '',
 					'admin_or_front'=> 'admin' )
 			), $admin_or_front );
@@ -786,6 +880,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Get booking actions according to booking id
 		 * @since 1.6.0 (replace bookacti_get_booking_actions_array)
+		 * @version 1.7.14
 		 * @param object|int $booking_group
 		 * @param string $admin_or_front Can be "both", "admin", "front. Default "both".
 		 * @return array
@@ -795,14 +890,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			if( ! is_object( $booking_group ) ) { $booking_group = bookacti_get_booking_group_by_id( $booking_group ); }
 			
 			$actions = bookacti_get_booking_group_actions( $admin_or_front );
-			if( ( isset( $actions[ 'change-state' ] ) || isset( $actions[ 'edit-single' ] ) ) && ! current_user_can( 'bookacti_edit_bookings' ) ) {
-				if( isset( $actions[ 'change-state' ] ) ) { unset( $actions[ 'change-state' ] ); }
-				if( isset( $actions[ 'edit-single' ] ) ) { unset( $actions[ 'edit-single' ] ); }
+			if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
+				if( isset( $actions[ 'change-state' ] ) )	{ unset( $actions[ 'change-state' ] ); }
+				if( isset( $actions[ 'change-quantity' ] ) ){ unset( $actions[ 'change-quantity' ] ); }
+				if( isset( $actions[ 'edit-single' ] ) )	{ unset( $actions[ 'edit-single' ] ); }
 			}
-			if( isset( $actions[ 'cancel' ] ) && ! bookacti_booking_group_can_be_cancelled( $booking_group ) ) {
+			if( isset( $actions[ 'cancel' ] ) && ! bookacti_booking_group_can_be_cancelled( $booking_group, $admin_or_front ) ) {
 				unset( $actions[ 'cancel' ] );
 			}
-			if( isset( $actions[ 'refund' ] ) && ! bookacti_booking_group_can_be_refunded( $booking_group ) ) {
+			if( isset( $actions[ 'refund' ] ) && ! bookacti_booking_group_can_be_refunded( $booking_group, false, $admin_or_front ) ) {
 				unset( $actions[ 'refund' ] );
 			}
 			if( isset( $actions[ 'delete' ] ) && ! current_user_can( 'bookacti_delete_bookings' ) ) {
@@ -865,7 +961,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 
 	
-	// BOTH SINGLE AND GROUPS
+	// BOTH SINGLE AND GROUPS		
 		/**
 		 * Booking data that can be exported
 		 * @since 1.6.0
@@ -873,51 +969,57 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		 */
 		function bookacti_get_bookings_export_columns() {
 			return apply_filters( 'bookacti_bookings_export_columns_labels', array(
-				'booking_id'			=> esc_html__( 'Booking ID', BOOKACTI_PLUGIN_NAME ),
-				'booking_type'			=> esc_html__( 'Booking type (single or group)', BOOKACTI_PLUGIN_NAME ),
-				'status'				=> esc_html__( 'Booking status', BOOKACTI_PLUGIN_NAME ),
-				'payment_status'		=> esc_html__( 'Payment status', BOOKACTI_PLUGIN_NAME ),
-				'quantity'				=> esc_html__( 'Quantity', BOOKACTI_PLUGIN_NAME ),
-				'creation_date'			=> esc_html__( 'Creation date', BOOKACTI_PLUGIN_NAME ),
-				'customer_id'			=> esc_html__( 'Customer ID', BOOKACTI_PLUGIN_NAME ),
-				'customer_display_name'	=> esc_html__( 'Customer display name', BOOKACTI_PLUGIN_NAME ),
-				'customer_first_name'	=> esc_html__( 'Customer first name', BOOKACTI_PLUGIN_NAME ),
-				'customer_last_name'	=> esc_html__( 'Customer last name', BOOKACTI_PLUGIN_NAME ),
-				'customer_email'		=> esc_html__( 'Customer Email', BOOKACTI_PLUGIN_NAME ),
-				'customer_phone'		=> esc_html__( 'Customer Phone', BOOKACTI_PLUGIN_NAME ),
-				'event_id'				=> esc_html__( 'Event ID', BOOKACTI_PLUGIN_NAME ),
-				'event_title'			=> esc_html__( 'Event title', BOOKACTI_PLUGIN_NAME ),
-				'start_date'			=> esc_html__( 'Start date', BOOKACTI_PLUGIN_NAME ),
-				'end_date'				=> esc_html__( 'End date', BOOKACTI_PLUGIN_NAME ),
-				'template_id'			=> esc_html__( 'Calendar ID', BOOKACTI_PLUGIN_NAME ),
-				'template_title'		=> esc_html__( 'Calendar title', BOOKACTI_PLUGIN_NAME ),
-				'activity_id'			=> esc_html__( 'Activity / Category ID', BOOKACTI_PLUGIN_NAME ),
-				'activity_title'		=> esc_html__( 'Activity / Category title', BOOKACTI_PLUGIN_NAME ),
-				'form_id'				=> esc_html__( 'Form ID', BOOKACTI_PLUGIN_NAME ),
-				'order_id'				=> esc_html__( 'Order ID', BOOKACTI_PLUGIN_NAME )
+				'booking_id'			=> esc_html__( 'Booking ID', 'booking-activities' ),
+				'booking_type'			=> esc_html__( 'Booking type (single or group)', 'booking-activities' ),
+				'status'				=> esc_html__( 'Booking status', 'booking-activities' ),
+				'payment_status'		=> esc_html__( 'Payment status', 'booking-activities' ),
+				'quantity'				=> esc_html__( 'Quantity', 'booking-activities' ),
+				'creation_date'			=> esc_html__( 'Creation date', 'booking-activities' ),
+				'customer_id'			=> esc_html__( 'Customer ID', 'booking-activities' ),
+				'customer_display_name'	=> esc_html__( 'Customer display name', 'booking-activities' ),
+				'customer_first_name'	=> esc_html__( 'Customer first name', 'booking-activities' ),
+				'customer_last_name'	=> esc_html__( 'Customer last name', 'booking-activities' ),
+				'customer_email'		=> esc_html__( 'Customer Email', 'booking-activities' ),
+				'customer_phone'		=> esc_html__( 'Customer Phone', 'booking-activities' ),
+				'event_id'				=> esc_html__( 'Event ID', 'booking-activities' ),
+				'event_title'			=> esc_html__( 'Event title', 'booking-activities' ),
+				'start_date'			=> esc_html__( 'Start date', 'booking-activities' ),
+				'end_date'				=> esc_html__( 'End date', 'booking-activities' ),
+				'template_id'			=> esc_html__( 'Calendar ID', 'booking-activities' ),
+				'template_title'		=> esc_html__( 'Calendar title', 'booking-activities' ),
+				'activity_id'			=> esc_html__( 'Activity / Category ID', 'booking-activities' ),
+				'activity_title'		=> esc_html__( 'Activity / Category title', 'booking-activities' ),
+				'form_id'				=> esc_html__( 'Form ID', 'booking-activities' ),
+				'order_id'				=> esc_html__( 'Order ID', 'booking-activities' )
 			) );
 		}
 		
 		
 		/**
-		 * Default booking data to export by default
+		 * Default booking data to export
 		 * @since 1.6.0
+		 * @version 1.7.4
 		 * @return array
 		 */
 		function bookacti_get_bookings_export_default_columns() {
-			return apply_filters( 'bookacti_bookings_export_default_columns', array(
-				'booking_id',
-				'booking_type',
-				'status',
-				'payment_status',
-				'quantity',
-				'creation_date',
-				'customer_display_name',
-				'customer_email',
-				'event_title',
-				'start_date',
-				'end_date'
+			$columns = apply_filters( 'bookacti_bookings_export_default_columns', array(
+				10 => 'booking_id',
+				20 => 'booking_type',
+				30 => 'status',
+				40 => 'payment_status',
+				50 => 'quantity',
+				60 => 'creation_date',
+				70 => 'customer_display_name',
+				80 => 'customer_email',
+				90 => 'event_title',
+				100 => 'start_date',
+				110 => 'end_date'
 			) );
+			
+			// Order columns
+			ksort( $columns );
+			
+			return $columns;
 		}
 		
 		
@@ -965,32 +1067,35 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Get an array of bookings data formatted to be exported
 		 * @since 1.6.0
+		 * @version 1.7.9
 		 * @param array $filters
 		 * @param array $columns
 		 * @return array
 		 */
 		function bookacti_get_bookings_for_export( $filters, $columns ) {
+			// Check if we will need user data
+			$has_user_data = false;
+			foreach( $columns as $column_name ) {
+				if( $column_name !== 'customer_id' && substr( $column_name, 0, 9 ) === 'customer_' ) { 
+					$has_user_data = true; break; 
+				}
+			}
+			$get_user_data = apply_filters( 'bookacti_bookings_export_get_users_data', $has_user_data, $filters, $columns );
+			if( $get_user_data ) { $filters[ 'fetch_meta' ] = true; }
 			
 			$bookings = bookacti_get_bookings( $filters );
 			
-			// Check if the bookings list can contain groups
+			// Check if the booking list can contain groups
 			$may_have_groups = false; 
 			$single_only = $filters[ 'group_by' ] === 'none';
 			if( ( ! $filters[ 'booking_group_id' ] || $filters[ 'group_by' ] === 'booking_group' ) && ! $filters[ 'booking_id' ] ) {
 				$may_have_groups = true;
 			}
 			
-			// Check if we will need user data
-			$has_user_data = false;
-			foreach( $columns as $column_name ) {
-				if( $column_name !== 'customer_id' && substr( $column_name, 0, 9 ) === 'customer_' ) { 
-					$has_user_data = true; break; 
-				} 
-			}
-			
-			if( ( $may_have_groups || $single_only ) || $has_user_data ) {
-				$group_ids = array();
-				$user_ids = array();
+			// Gether all IDs in arrays
+			$user_ids = array();
+			$group_ids = array();
+			if( ( $may_have_groups || $single_only ) || $get_user_data ) {
 				foreach( $bookings as $booking ) {
 					if( $booking->user_id && is_numeric( $booking->user_id ) && ! in_array( $booking->user_id, $user_ids, true ) ) { $user_ids[] = $booking->user_id; }
 					if( $booking->group_id && ! in_array( $booking->group_id, $group_ids, true ) )	{ $group_ids[] = $booking->group_id; }
@@ -1013,7 +1118,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			// Retrieve information about users and stock them into an array sorted by user id
 			$users = array();
-			if( $has_user_data ) {
+			if( $get_user_data ) {
 				$users = bookacti_get_users_data( array( 'include' => $user_ids ) );
 			}
 			$unknown_user_id = esc_attr( apply_filters( 'bookacti_unknown_user_id', 'unknown_user' ) );
@@ -1087,7 +1192,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				
 				// Format customer column
 				$user = null;
-				if( $has_user_data ) {
+				if( $get_user_data ) {
 					// If the customer has an account
 					if( ! empty( $users[ $user_id ] ) ) {
 						$user = $users[ $user_id ];
@@ -1145,8 +1250,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$possible_actions_array = array(
 			'email' => array( 
 				'id'			=> 'email',
-				'label'			=> __( 'Email', BOOKACTI_PLUGIN_NAME ),
-				'description'	=> __( 'Send a refund request by email to the administrator.', BOOKACTI_PLUGIN_NAME ) )
+				'label'			=> __( 'Email', 'booking-activities' ),
+				'description'	=> __( 'Send a refund request by email to the administrator.', 'booking-activities' ) )
 		);
 
 		return apply_filters( 'bookacti_refund_actions', $possible_actions_array );
@@ -1155,41 +1260,42 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Get refund actions for a specific booking
-	 * @version 1.6.0
+	 * @version 1.7.14
 	 * @param int|object $booking
+	 * @param string $context
 	 * @return array
 	 */
-	function bookacti_get_refund_actions_by_booking_id( $booking ) {
-		return bookacti_get_refund_actions_by_booking_type( $booking, 'single' );
+	function bookacti_get_refund_actions_by_booking_id( $booking, $context = '' ) {
+		return bookacti_get_refund_actions_by_booking_type( $booking, 'single', $context );
 	}
 	
 	
 	/**
 	 * Get refund actions for a specific booking group
-	 * 
 	 * @since 1.1.0
-	 * 
+	 * @version 1.7.14
 	 * @param int|object $booking_group
+	 * @param string $context
 	 * @return array
 	 */
-	function bookacti_get_refund_actions_by_booking_group_id( $booking_group ) {
-		return bookacti_get_refund_actions_by_booking_type( $booking_group, 'group' );
+	function bookacti_get_refund_actions_by_booking_group_id( $booking_group, $context = '' ) {
+		return bookacti_get_refund_actions_by_booking_type( $booking_group, 'group', $context );
 	}
 
 	/**
 	 * Get refund actions for a specific booking or booking group
 	 * @since 1.1.0
-	 * @version 1.6.0
+	 * @version 1.7.14
 	 * @param int|object $booking
 	 * @param string $booking_type Defined if the given id is a booking id or a booking group id. Accepted values are 'single' and 'group'.
+	 * @param string $context
 	 * @return array
 	 */
-	function bookacti_get_refund_actions_by_booking_type( $booking, $booking_type = 'single' ) {
-		
+	function bookacti_get_refund_actions_by_booking_type( $booking, $booking_type = 'single', $context = '' ) {
 		$possible_actions = bookacti_get_refund_actions();
 		
 		// If current user is a customer
-		if( ! current_user_can( 'bookacti_edit_bookings' ) ) {
+		if( ! current_user_can( 'bookacti_edit_bookings' ) || $context === 'front' ) {
 			// Keep only allowed action
 			$allowed_actions = bookacti_get_setting_value( 'bookacti_cancellation_settings', 'refund_actions_after_cancellation' );
 			if( ! is_array( $allowed_actions ) ) {
@@ -1209,9 +1315,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 		
 		if( $booking_type === 'single' ) {
-			$possible_actions = apply_filters( 'bookacti_refund_actions_by_booking', $possible_actions, $booking );
+			$possible_actions = apply_filters( 'bookacti_refund_actions_by_booking', $possible_actions, $booking, $context );
 		} else if( $booking_type === 'group' ) {
-			$possible_actions = apply_filters( 'bookacti_refund_actions_by_booking_group', $possible_actions, $booking );
+			$possible_actions = apply_filters( 'bookacti_refund_actions_by_booking_group', $possible_actions, $booking, $context );
 		}
 		
 		return $possible_actions;
@@ -1220,47 +1326,44 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Get dialog refund text for a specific booking
-	 * 
-	 * @version 1.1.0
-	 * 
+	 * @version 1.7.14
 	 * @param int $booking_id
+	 * @param string $context
 	 * @return string
 	 */
-	function bookacti_get_refund_dialog_html_by_booking_id( $booking_id ) {
-		return bookacti_get_refund_dialog_html_by_booking_type( $booking_id, 'single' );
+	function bookacti_get_refund_dialog_html_by_booking_id( $booking_id, $context = '' ) {
+		return bookacti_get_refund_dialog_html_by_booking_type( $booking_id, 'single', $context );
 	}
 	
 	
 	/**
 	 * Get dialog refund text for a specific booking
-	 * 
-	 * @version 1.1.0
-	 * 
+	 * @version 1.7.14
 	 * @param int $booking_group_id
+	 * @param string $context
 	 * @return string
 	 */
-	function bookacti_get_refund_dialog_html_by_booking_group_id( $booking_group_id ) {
-		return bookacti_get_refund_dialog_html_by_booking_type( $booking_group_id, 'group' );
+	function bookacti_get_refund_dialog_html_by_booking_group_id( $booking_group_id, $context = '' ) {
+		return bookacti_get_refund_dialog_html_by_booking_type( $booking_group_id, 'group', $context );
 	}
 	
 	
 	/**
 	 * Get dialog refund text for a specific booking
-	 * 
 	 * @since 1.1.0
-	 * 
+	 * @version 1.7.14
 	 * @param int $booking_or_booking_group_id
 	 * @param string $booking_type Defined if the given id is a booking id or a booking group id. Accepted values are 'single' and 'group'.
+	 * @param string $context
 	 * @return string
 	 */
-	function bookacti_get_refund_dialog_html_by_booking_type( $booking_or_booking_group_id, $booking_type = 'single' ) {
-
-		$possible_actions = bookacti_get_refund_actions_by_booking_type( $booking_or_booking_group_id, $booking_type );
+	function bookacti_get_refund_dialog_html_by_booking_type( $booking_or_booking_group_id, $booking_type = 'single', $context = '' ) {
+		$possible_actions = bookacti_get_refund_actions_by_booking_type( $booking_or_booking_group_id, $booking_type, $context );
 
 		$actions_list = '';
 		foreach( $possible_actions as $possible_action ){
 			$actions_list .= '<div class="bookacti-refund-option" >'
-								. '<span class="bookacti-refund-option-radio" >'
+								. '<div class="bookacti-refund-option-radio" >'
 									. '<input '
 										. ' type="radio" '
 										. ' name="refund-action" '
@@ -1268,11 +1371,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 										. ' id="bookacti-refund-action-' . esc_attr( $possible_action['id'] ) . '" '
 										. ' class="bookacti-refund-action" '
 									. '/>'
-								. '</span>'
-								. '<label for="bookacti-refund-action-' . esc_attr( $possible_action['id'] ) . '" class="bookacti-refund-option-label-and-description" >'
-									. '<strong class="bookacti-refund-option-label" >' . esc_html( $possible_action['label'] ). ':</strong> '
+								. '</div>'
+								. '<div for="bookacti-refund-action-' . esc_attr( $possible_action['id'] ) . '" class="bookacti-refund-option-text" >'
+									. '<label class="bookacti-refund-option-label" >' . esc_html( $possible_action['label'] ). '</label> '
 									. '<span class="bookacti-refund-option-description" >' . esc_html( $possible_action['description'] ) . '</span>'
-								. '</label>'
+								. '</div>'
 							. '</div>';
 		}
 
@@ -1280,7 +1383,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$html_to_return		= '';
 		if( empty( $possible_actions ) ) {
 			$html_to_return .= '<div id="bookacti-no-refund-option" >';
-			$html_to_return .= esc_html__( 'Sorry, no available refund option were found. Please contact the administrator.', BOOKACTI_PLUGIN_NAME );
+			$html_to_return .= esc_html__( 'Sorry, no available refund option were found. Please contact the administrator.', 'booking-activities' );
 			$html_to_return .= '</div>';
 		} else {
 
@@ -1288,9 +1391,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 			$html_to_return .= '<div id="bookacti-refund-option-title" >';
 			if( count( $possible_actions ) === 1 ) {
-				$html_to_return .= esc_html__( 'There is only one available refund option:', BOOKACTI_PLUGIN_NAME );
+				$html_to_return .= esc_html__( 'There is only one available refund option:', 'booking-activities' );
 			} else {
-				$html_to_return .= esc_html__( 'Pick a refund option:', BOOKACTI_PLUGIN_NAME );
+				$html_to_return .= esc_html__( 'Pick a refund option:', 'booking-activities' );
 			}
 			$html_to_return .= '</div>';
 
@@ -1306,7 +1409,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Send a refund request by email for a specific booking
-	 * @version 1.6.0
+	 * @version 1.7.0
 	 * @param int $booking_id
 	 * @param string $booking_type Defined if the given id is a booking id or a booking group id. Accepted values are 'single' and 'group'.
 	 * @param string $user_message
@@ -1317,7 +1420,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$to = apply_filters( 'bookacti_refund_request_email_to', array( get_option( 'admin_email' ) ), $booking_id, $booking_type );
 		
 		/* translators: %1$s is the booking id */
-		$subject	= $booking_type === 'group' ? esc_html__( 'Refund request for booking group %1$s', BOOKACTI_PLUGIN_NAME ) : esc_html__( 'Refund request for booking %1$s', BOOKACTI_PLUGIN_NAME );
+		$subject	= $booking_type === 'group' ? esc_html__( 'Refund request for booking group %1$s', 'booking-activities' ) : esc_html__( 'Refund request for booking %1$s', 'booking-activities' );
 		$subject	= apply_filters( 'bookacti_refund_request_email_subject', sprintf( $subject, $booking_id ), $booking_id, $booking_type );
 		
 		$data = array();
@@ -1379,7 +1482,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$data = apply_filters( 'bookacti_refund_request_email_data', $data, $booking_id, $booking_type );
 
 		/* translators: %1$s is a user name and %2$s is the booking ID. */
-		$message = '<h3>' . sprintf( esc_html__( '%1$s wants to be refunded for booking %2$s', BOOKACTI_PLUGIN_NAME ), $data['user']['name'], $booking_id ) . '</h3>';
+		$message = '<h3>' . sprintf( esc_html__( '%1$s wants to be refunded for booking %2$s', 'booking-activities' ), $data['user']['name'], $booking_id ) . '</h3>';
 		foreach( $data as $category_name => $category_data ) {
 			$message .= '<h4>' . esc_html( ucfirst ( str_replace( '_', ' ', $category_name ) ) ) . '</h4>';
 			$message .= '<table style="border: none;" >';
@@ -1391,14 +1494,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		/* translators: Message left by the user */
 		if( $user_message ) {
-			$message	.= '<h4>' . esc_html__( 'User message', BOOKACTI_PLUGIN_NAME ). '</h4>';
+			$message	.= '<h4>' . esc_html__( 'User message', 'booking-activities' ). '</h4>';
 			$message	.= '<em>' . esc_html( $user_message ) . '</em><br/>';
 		}
 
 		$message	= apply_filters( 'bookacti_refund_request_email_message', $message, $booking_id, $booking_type, $data, $user_message );
 		$headers	= apply_filters( 'bookacti_refund_request_email_headers', array( 'Content-Type: text/html; charset=UTF-8' ) );
 
-		$sent = wp_mail( $to, $subject, $message, $headers );
+		$sent = bookacti_send_email( $to, $subject, $message, $headers );
 
 		return $sent;
 	}
@@ -1415,12 +1518,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 */
 	function bookacti_get_booking_state_labels() {
 		return apply_filters( 'bookacti_booking_states_labels_array', array(
-			'delivered'			=> array( 'display_state' => 'good',	'label' => esc_html__( 'Delivered', BOOKACTI_PLUGIN_NAME ) ),
-			'booked'			=> array( 'display_state' => 'good',	'label' => esc_html__( 'Booked', BOOKACTI_PLUGIN_NAME ) ),
-			'pending'			=> array( 'display_state' => 'warning',	'label' => esc_html__( 'Pending', BOOKACTI_PLUGIN_NAME ) ),
-			'cancelled'			=> array( 'display_state' => 'bad',		'label' => esc_html__( 'Cancelled', BOOKACTI_PLUGIN_NAME ) ),
-			'refunded'			=> array( 'display_state' => 'bad',		'label' => esc_html__( 'Refunded', BOOKACTI_PLUGIN_NAME ) ),
-			'refund_requested'	=> array( 'display_state' => 'bad',		'label' => esc_html__( 'Refund requested', BOOKACTI_PLUGIN_NAME ) )
+			'delivered'			=> array( 'display_state' => 'good',	'label' => esc_html__( 'Delivered', 'booking-activities' ) ),
+			'booked'			=> array( 'display_state' => 'good',	'label' => esc_html__( 'Booked', 'booking-activities' ) ),
+			'pending'			=> array( 'display_state' => 'warning',	'label' => esc_html__( 'Pending', 'booking-activities' ) ),
+			'cancelled'			=> array( 'display_state' => 'bad',		'label' => esc_html__( 'Cancelled', 'booking-activities' ) ),
+			'refunded'			=> array( 'display_state' => 'bad',		'label' => esc_html__( 'Refunded', 'booking-activities' ) ),
+			'refund_requested'	=> array( 'display_state' => 'bad',		'label' => esc_html__( 'Refund requested', 'booking-activities' ) )
 		) );
 	}
 	
@@ -1433,9 +1536,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 */
 	function bookacti_get_payment_status_labels() {
 		return apply_filters( 'bookacti_payment_status_labels_array', array(
-			'none'	=> array( 'display_state' => 'disabled','label' => esc_html__( 'No payment required', BOOKACTI_PLUGIN_NAME ) ),
-			'owed'	=> array( 'display_state' => 'warning',	'label' => esc_html__( 'Owed', BOOKACTI_PLUGIN_NAME ) ),
-			'paid'	=> array( 'display_state' => 'good',	'label' => esc_html__( 'Paid', BOOKACTI_PLUGIN_NAME ) )
+			'none'	=> array( 'display_state' => 'disabled','label' => esc_html__( 'No payment required', 'booking-activities' ) ),
+			'owed'	=> array( 'display_state' => 'warning',	'label' => esc_html__( 'Owed', 'booking-activities' ) ),
+			'paid'	=> array( 'display_state' => 'good',	'label' => esc_html__( 'Paid', 'booking-activities' ) )
 		) );
 	}
 	
@@ -1459,7 +1562,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$formatted_value = '<span class="bookacti-booking-state bookacti-booking-state-' . esc_attr( $booking_states_labels[ $state ][ 'display_state' ] ) . '" data-booking-state="' . esc_attr( $state ) . '" >' . esc_html( $booking_states_labels[ $state ][ 'label' ] ) . '</span>';
 			}
 		} else if( $state ) {
-			$formatted_value = '<span class="bookacti-booking-state" data-booking-state="' . esc_attr( $state ) . '" >' . esc_html__( $state, BOOKACTI_PLUGIN_NAME ) . '</span>';
+			$formatted_value = '<span class="bookacti-booking-state" data-booking-state="' . esc_attr( $state ) . '" >' . esc_html__( $state, 'booking-activities' ) . '</span>';
 		}
 
 		return apply_filters( 'bookacti_booking_states_display', $formatted_value, $state, $icon_only );
@@ -1485,7 +1588,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$formatted_value = '<span class="bookacti-payment-status bookacti-payment-status-' . esc_attr( $payment_status_labels[ $status ][ 'display_state' ] ) . '" data-payment-status="' . esc_attr( $status ) . '" >' . esc_html( $payment_status_labels[ $status ][ 'label' ] ) . '</span>';
 			}
 		} else if( $status ) {
-			$formatted_value = '<span class="bookacti-payment-status" data-payment-status="' . esc_attr( $status ) . '" >' . esc_html__( $status, BOOKACTI_PLUGIN_NAME ) . '</span>';
+			$formatted_value = '<span class="bookacti-payment-status" data-payment-status="' . esc_attr( $status ) . '" >' . esc_html__( $status, 'booking-activities' ) . '</span>';
 		}
 
 		return apply_filters( 'bookacti_payment_status_display', $formatted_value, $status, $icon_only );
@@ -1504,145 +1607,471 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 
-// SHORTCODE BOOKING LIST
+// BOOKING LIST
 
 /**
- * Get booking list columns 
- * 
- * @since 1.3.0
- * @param int|string $user_id
+ * Booking list column labels
+ * @since 1.7.4
  * @return array
  */
-function bookacti_get_booking_list_columns( $user_id = 0 ) {
-	
-	// Set up booking list columns
-	$columns = apply_filters( 'bookacti_user_bookings_list_columns_titles', array(
-		10	=> array( 'id' => 'id',			'title' => esc_html_x( 'id', 'An id is a unique identification number' ), BOOKACTI_PLUGIN_NAME ),
-		20	=> array( 'id' => 'activity',	'title' => esc_html__( 'Activity', BOOKACTI_PLUGIN_NAME ) ),
-		40	=> array( 'id' => 'quantity',	'title' => esc_html__( 'Quantity', BOOKACTI_PLUGIN_NAME ) ),
-		50	=> array( 'id' => 'state',		'title' => esc_html_x( 'State', 'State of a booking', BOOKACTI_PLUGIN_NAME ) ),
-		100 => array( 'id' => 'actions',	'title' => esc_html__( 'Actions', BOOKACTI_PLUGIN_NAME ) )
-	), $user_id );
-	
+function bookacti_get_user_booking_list_columns_labels() {
+	return apply_filters( 'bookacti_user_booking_list_columns_labels', array(
+		'booking_id'			=> _x( 'id', 'An id is a unique identification number', 'booking-activities' ),
+		'booking_type'			=> esc_html_x( 'Type', 'Booking type (single or group)', 'booking-activities' ),
+		'status'				=> esc_html_x( 'Status', 'Booking status', 'booking-activities' ),
+		'payment_status'		=> esc_html_x( 'Paid', 'Payment status column name', 'booking-activities' ),
+		'quantity'				=> esc_html_x( 'Qty', 'Short for "Quantity"', 'booking-activities' ),
+		'creation_date'			=> esc_html__( 'Date', 'booking-activities' ),
+		'customer_id'			=> esc_html__( 'Customer ID', 'booking-activities' ),
+		'customer_display_name'	=> esc_html__( 'Customer', 'booking-activities' ),
+		'customer_first_name'	=> esc_html__( 'First name', 'booking-activities' ),
+		'customer_last_name'	=> esc_html__( 'Last name', 'booking-activities' ),
+		'customer_email'		=> esc_html__( 'Email', 'booking-activities' ),
+		'customer_phone'		=> esc_html__( 'Phone', 'booking-activities' ),
+		'events'				=> esc_html__( 'Events', 'booking-activities' ),
+		'event_id'				=> esc_html__( 'Event ID', 'booking-activities' ),
+		'event_title'			=> esc_html__( 'Title', 'booking-activities' ),
+		'start_date'			=> esc_html__( 'Start', 'booking-activities' ),
+		'end_date'				=> esc_html__( 'End', 'booking-activities' ),
+		'template_id'			=> esc_html__( 'Calendar ID', 'booking-activities' ),
+		'template_title'		=> esc_html__( 'Calendar', 'booking-activities' ),
+		'activity_id'			=> esc_html__( 'Activity ID', 'booking-activities' ),
+		'activity_title'		=> esc_html__( 'Activity', 'booking-activities' ),
+		'form_id'				=> esc_html__( 'Form ID', 'booking-activities' ),
+		'order_id'				=> esc_html__( 'Order ID', 'booking-activities' ),
+		'actions'				=> esc_html__( 'Actions', 'booking-activities' )
+	) );
+}
+
+
+/**
+ * Default booking list columns
+ * @since 1.7.4
+ * @return array
+ */
+function bookacti_get_user_booking_list_default_columns() {
+	$columns = apply_filters( 'bookacti_user_booking_list_default_columns', array(
+		10	=> 'booking_id',
+		20	=> 'events',
+		30	=> 'quantity',
+		40	=> 'status',
+		100 => 'actions'
+	) );
+
 	// Order columns
 	ksort( $columns );
-	
+
 	return $columns;
 }
-	
+
+
 /**
- * Get booking list rows
- * @since 1.3.0
- * @version 1.6.0
- * @param array $bookings
+ * Get booking list items
+ * @since 1.7.4
+ * @version 1.7.15
+ * @param array $filters
  * @param array $columns
- * @param int|string $user_id
  * @return string
  */
-function bookacti_get_booking_list_rows( $bookings, $columns = array(), $user_id = 0 ) {
+function bookacti_get_user_booking_list_items( $filters, $columns = array() ) {
+	if( ! $columns ) { $columns = bookacti_get_user_booking_list_default_columns(); }
 	
-	if( ! $columns ) { $columns = bookacti_get_booking_list_columns( $user_id ); }
+	$booking_list_items = array();
 	
-	$list_items				= array();
-	$groups_already_added	= array();
-	$group_ids				= array();
-	$booking_groups			= array();
-	
-	// Get required booking groups
-	foreach( $bookings as $booking ) {
-		if( ! empty( $booking->group_id ) && ! in_array( $booking->group_id, $group_ids, true ) ) {
-			$group_ids[] = $booking->group_id;
+	// Check if we will need user data
+	$has_user_data = false;
+	foreach( $columns as $column_name ) {
+		if( $column_name !== 'customer_id' && substr( $column_name, 0, 9 ) === 'customer_' ) { 
+			$has_user_data = true; break; 
 		}
 	}
+	$get_user_data = apply_filters( 'bookacti_user_booking_list_get_users_data', $has_user_data, $filters, $columns );
+	if( $get_user_data ) { $filters[ 'fetch_meta' ] = true; }
 	
-	if( $group_ids ) {
-		$group_filters = bookacti_format_booking_filters( array( 'in__booking_group_id' => $group_ids, 'templates' => '' ) );
-		
-		// If the booking are grouped by booking groups, 
-		// booking group meta will already be attached to the booking representing its group 
-		if( $group_filters[ 'fetch_meta' ] && $group_filters[ 'group_by' ] === 'booking_group' ) { $group_filters[ 'fetch_meta' ] = false; }
-
-		$booking_groups = bookacti_get_booking_groups( $group_filters );
+	// Get bookings
+	$bookings = bookacti_get_bookings( $filters );
+	
+	// Check if the booking list can contain groups
+	$single_only = $filters[ 'group_by' ] === 'none';
+	$may_have_groups = false; 
+	if( ( ! $filters[ 'booking_group_id' ] || in_array( $filters[ 'group_by' ], array( 'booking_group', 'none' ), true ) ) && ! $filters[ 'booking_id' ] ) {
+		$may_have_groups = true;
 	}
+	
+	// Gether all IDs in arrays
+	$user_ids = array();
+	$group_ids = array();
+	foreach( $bookings as $booking ) {
+		if( $booking->user_id && is_numeric( $booking->user_id ) && ! in_array( $booking->user_id, $user_ids, true ) ){ $user_ids[] = $booking->user_id; }
+		if( $booking->group_id && ! in_array( $booking->group_id, $group_ids, true ) ){ $group_ids[] = $booking->group_id; }
+	}
+	
+	// Retrieve the required groups data only
+	$booking_groups		= array();
+	$displayed_groups	= array();
+	$bookings_per_group	= array();
+	if( ( $may_have_groups || $single_only ) && $group_ids ) {
+		$group_filters		= bookacti_format_booking_filters( array( 'in__booking_group_id' => $group_ids, 'templates' => '', 'fetch_meta' => $filters[ 'fetch_meta' ] ) );
+		$booking_groups		= bookacti_get_booking_groups( $group_filters );
+		$groups_bookings	= bookacti_get_bookings( $group_filters );
+		foreach( $groups_bookings as $booking ) {
+			if( ! isset( $bookings_per_group[ $booking->group_id ] ) ) { $bookings_per_group[ $booking->group_id ] = array(); }
+			$bookings_per_group[ $booking->group_id ][] = $booking;
+		}
+	}
+
+	// Retrieve information about users and stock them into an array sorted by user id
+	$users = array();
+	if( $get_user_data ) {
+		$users = bookacti_get_users_data( array( 'include' => $user_ids ) );
+	}
+	$unknown_user_id = esc_attr( apply_filters( 'bookacti_unknown_user_id', 'unknown_user' ) );
+	
+	// Get datetime format
+	$datetime_format	= bookacti_get_message( 'date_format_long' );
+	$quantity_separator	= bookacti_get_message( 'quantity_separator' );
 	
 	// Build an array of bookings rows
 	foreach( $bookings as $booking ) {
-		// Single Bookings
-		if( empty( $booking->group_id ) ) {
+		$group				= $booking->group_id && ! empty( $booking_groups[ $booking->group_id ] ) ? $booking_groups[ $booking->group_id ] : null;
+		$grouped_bookings	= $booking->group_id && ! empty( $bookings_per_group[ $booking->group_id ] ) ? $bookings_per_group[ $booking->group_id ] : array( $booking );
+		
+		// Display one single row for a booking group, instead of each bookings of the group
+		if( $booking->group_id && $may_have_groups && ! $single_only ) {
+			// If the group row has already been displayed, or if it is not found, continue
+			if( isset( $displayed_groups[ $booking->group_id ] ) 
+			||  empty( $booking_groups[ $booking->group_id ] ) ) { continue; }
 
-			$list_items[] = apply_filters( 'bookacti_user_bookings_list_columns_value', array(
-				'id'		=> $booking->id,
-				'activity'	=> bookacti_get_formatted_booking_events_list( array( $booking ) ),
-				'quantity'	=> $booking->quantity,
-				'state'		=> bookacti_format_booking_state( $booking->state ),
-				'actions'	=> bookacti_get_booking_actions_html( $booking, 'front' ),
-				'type'		=> 'single'
-			), $booking, $user_id );
-
-		// Booking groups
-		} else if( ! in_array( $booking->group_id, $groups_already_added, true ) ) {
+			$raw_id			= $group->id;
+			$tr_class		= 'bookacti-booking-group';
+			$id				= $group->id . '<span class="bookacti-booking-group-indicator">' . esc_html_x( 'Group', 'noun', 'booking-activities' ) . '</span>';
+			$user_id		= $group->user_id;
+			$status			= bookacti_format_booking_state( $group->state );
+			$paid			= bookacti_format_payment_status( $group->payment_status );
+			$event_id		= $group->event_group_id;
+			$title			= $group->group_title;
+			$start			= $group->start;
+			$end			= $group->end;
+			$quantity		= $group->quantity;
+			$form_id		= $group->form_id;
+			$order_id		= $group->order_id;
+			$actions		= in_array( 'actions', $columns, true ) ? bookacti_get_booking_group_actions_by_booking_group( $group, 'front' ) : array();
+			$activity_id	= $group->category_id;
+			$activity_title	= $group->category_title;
+			$booking_type	= 'group';
 			
-			$group_filters = bookacti_format_booking_filters( array( 'in__booking_group_id' => $booking->group_id, 'templates' => '' ) );
-			$group_bookings = bookacti_get_bookings( $group_filters ); 
+			$displayed_groups[ $booking->group_id ] = $booking->id;
 
-			$list_items[] = apply_filters( 'bookacti_user_bookings_list_columns_value', array(
-				'id'		=> $booking->group_id,
-				'activity'	=> bookacti_get_formatted_booking_events_list( $group_bookings ),
-				'quantity'	=> $booking_groups[ $booking->group_id ]->quantity,
-				'state'		=> bookacti_format_booking_state( $booking_groups[ $booking->group_id ]->state ),
-				'actions'	=> bookacti_get_booking_group_actions_html( $booking_groups[ $booking->group_id ], 'front' ),
-				'type'		=> 'group'
-			), $booking, $user_id );
+		// Single booking
+		} else {
+			$raw_id			= $booking->id;
+			$tr_class		= $booking->group_id ? 'bookacti-single-booking bookacti-gouped-booking bookacti-booking-group-id-' . $booking->group_id : 'bookacti-single-booking';
+			$id				= $booking->group_id ? $booking->id . '<span class="bookacti-booking-group-id" >' . $booking->group_id . '</span>' : $booking->id;
+			$user_id		= $booking->user_id;
+			$status			= bookacti_format_booking_state( $booking->state );
+			$paid			= bookacti_format_payment_status( $booking->payment_status );
+			$event_id		= $booking->event_id;
+			$title			= $booking->event_title;
+			$start			= $booking->event_start;
+			$end			= $booking->event_end;
+			$quantity		= $booking->quantity;
+			$form_id		= $booking->form_id;
+			$order_id		= $booking->order_id;
+			$actions		= in_array( 'actions', $columns, true ) ? bookacti_get_booking_actions_by_booking( $booking, 'front' ) : array();
+			$activity_id	= $booking->activity_id;
+			$activity_title	= $booking->activity_title;
+			$booking_type	= 'single';
+		}
+		
+		// Format customer column
+		// If the customer has an account
+		if( ! empty( $users[ $user_id ] ) ) {
+			$user = $users[ $user_id ];
+			$customer	= ! empty( $user->first_name ) && ! empty( $user->last_name ) ? $user->first_name . ' ' . $user->last_name : $user->display_name;
+			$first_name	= ! empty( $user->first_name ) ? $user->first_name : '';
+			$last_name	= ! empty( $user->last_name ) ? $user->last_name : '';
+			$email		= ! empty( $user->user_email ) ? $user->user_email : '';
+			$phone		= ! empty( $user->phone ) ? $user->phone : '';
 
-			// Flag the group as 'already added' to make it appears only once in the list
-			$groups_already_added[] = $booking->group_id;
+		// If the booking was made without account
+		} else if( $user_id === $unknown_user_id || is_email( $user_id ) ) {
+			$user		= null;
+			$customer	= ! empty( $user_id ) ? $user_id : '';
+			$booking_meta = $group && $filters[ 'group_by' ] !== 'booking_group' ? $group : $booking;
+			if( ! empty( $booking_meta->user_first_name ) || ! empty( $booking_meta->user_last_name ) ) {
+				$customer = ! empty( $booking_meta->user_first_name ) ? $booking_meta->user_first_name . ' ' : '';
+				$customer .= ! empty( $booking_meta->user_last_name ) ? $booking_meta->user_last_name . ' ' : '';
+				$customer .= $user_id !== $unknown_user_id ? '<br/>(' . $user_id . ')' : '';
+			}
+			$first_name	= ! empty( $booking_meta->user_first_name ) ? $booking_meta->user_first_name : '';
+			$last_name	= ! empty( $booking_meta->user_last_name ) ? $booking_meta->user_last_name : '';
+			$email		= ! empty( $booking_meta->user_email ) ? $booking_meta->user_email : '';
+			$phone		= ! empty( $booking_meta->user_phone ) ? $booking_meta->user_phone : '';
+
+		// Any other cases
+		} else {
+			$user		= null;
+			$customer	= esc_html( __( 'Unknown user', 'booking-activities' ) . ' (' . $user_id . ')' );
+			$first_name	= '';
+			$last_name	= '';
+			$email		= '';
+			$phone		= '';
+		}
+
+		/**
+		 * Third parties can add or change columns content, do your best to optimize your process
+		 */
+		$booking_item = apply_filters( 'bookacti_user_booking_list_item', array( 
+			'tr_class'				=> $tr_class,
+			'booking_id_raw'		=> $raw_id,
+			'booking_id'			=> $id,
+			'booking_type'			=> $booking_type,
+			'status'				=> $status,
+			'payment_status'		=> $paid,
+			'quantity'				=> $quantity,
+			/* translators: Datetime format. Must be adapted to each country. Use wp date_i18n documentation to find the appropriated combinaison https://wordpress.org/support/article/formatting-date-and-time/ */
+			'creation_date'			=> bookacti_format_datetime( $booking->creation_date, esc_html__( 'F d, Y', 'booking-activities' ) ),
+			'customer_id'			=> $user_id,
+			'customer_display_name'	=> $customer,
+			'customer_first_name'	=> $first_name,
+			'customer_last_name'	=> $last_name,
+			'customer_email'		=> $email,
+			'customer_phone'		=> $phone,
+			'events'				=> in_array( 'events', $columns, true ) ? bookacti_get_formatted_booking_events_list( $grouped_bookings ) : '',
+			'event_id'				=> $event_id,
+			'event_title'			=> apply_filters( 'bookacti_translate_text', $title ),
+			'start_date'			=> bookacti_format_datetime( $start, $datetime_format ),
+			'end_date'				=> bookacti_format_datetime( $end, $datetime_format ),
+			'template_id'			=> $booking->template_id,
+			'template_title'		=> apply_filters( 'bookacti_translate_text', $booking->template_title ),
+			'activity_id'			=> $activity_id,
+			'activity_title'		=> apply_filters( 'bookacti_translate_text', $activity_title ),
+			'form_id'				=> $form_id,
+			'order_id'				=> $order_id,
+			'actions'				=> $actions,
+			'refund_actions'		=> array()
+		), $booking, $group, $grouped_bookings, $user, $filters, $columns );
+		
+		$booking_list_items[ $booking->id ] = $booking_item;
+	}
+	
+	/**
+	 * Third parties can add or change rows and columns, do your best to optimize your process
+	 */
+	$booking_list_items = apply_filters( 'bookacti_user_booking_list_items', $booking_list_items, $bookings, $booking_groups, $bookings_per_group, $displayed_groups, $users, $filters, $columns );
+	
+	$get_empty_items = apply_filters( 'bookacti_user_booking_list_empty_items', false, $booking_list_items, $bookings, $booking_groups, $bookings_per_group, $displayed_groups, $users, $filters, $columns );
+	foreach( $booking_list_items as $booking_id => $booking_list_item ) {
+		// Turn the action array to HTML
+		if( empty( $booking_list_item[ 'refund_actions' ] ) && isset( $booking_list_item[ 'actions' ][ 'refund' ] ) ) { unset( $booking_list_item[ 'actions' ][ 'refund' ] ); }
+		if( $booking_list_item[ 'booking_type' ] === 'group' ) {
+			$booking_list_items[ $booking_id ][ 'actions' ] = ! empty( $booking_list_item[ 'actions' ] ) ? bookacti_get_booking_group_actions_html( $booking_groups[ $booking_list_item[ 'booking_id_raw' ] ], 'front', $booking_list_item[ 'actions' ] ) : '';
+		} else if( $booking_list_item[ 'booking_type' ] === 'single' ) {
+			$booking_list_items[ $booking_id ][ 'actions' ] = ! empty( $booking_list_item[ 'actions' ] ) ? bookacti_get_booking_actions_html( $bookings[ $booking_list_item[ 'booking_id_raw' ] ], 'front', $booking_list_item[ 'actions' ] ) : '';
+		}
+		
+		// Remove the booking item if all the desired columns are empty
+		$empty_row = true;
+		foreach( $columns as $column ) {
+			if( ! empty( $booking_list_item[ $column ] ) || ( isset( $booking_list_item[ $column ] ) && in_array( $booking_list_item[ $column ], array( '0', 0 ), true ) ) ) {
+				$empty_row = false;
+				break;
+			}
+		}
+		if( $empty_row ) { 
+			if( ! $get_empty_items ) {
+				unset( $booking_list_items[ $booking_id ] );
+			} else {
+				if( empty( $booking_list_items[ $booking_id ][ 'tr_class' ] ) ) { $booking_list_items[ $booking_id ][ 'tr_class' ] = ''; }
+				$booking_list_items[ $booking_id ][ 'tr_class' ] .= ' bookacti_empty_row';
+			}
 		}
 	}
-
 	
-	// Build the HTML booking rows
-	$rows = '';
-	foreach( $list_items as $list_item ) {
-		$rows .= "<tr>";
-		foreach( $columns as $column ) {
+	return $booking_list_items;
+}
 
-			// Format output values
-			switch ( $column[ 'id' ] ) {
-				case 'id':
-					$value = isset( $list_item[ 'id' ] ) ? intval( $list_item[ 'id' ] ) : '';
-					break;
-				case 'activity':
-					$value = isset( $list_item[ 'activity' ] ) ? $list_item[ 'activity' ] : '';
-					break;
-				case 'quantity':
-					$value = isset( $list_item[ 'quantity' ] ) ? intval( $list_item[ 'quantity' ] ) : '';
-					break;
-				case 'state':
-				case 'actions':
-				default:
-					$value = isset( $list_item[ $column[ 'id' ] ] ) ? $list_item[ $column[ 'id' ] ] : '';
+
+/**
+ * Display a booking list
+ * @since 1.7.6
+ * @version 1.7.18
+ * @param array $filters
+ * @param array $columns
+ * @param int $per_page
+ * @return string
+ */
+function bookacti_get_user_booking_list( $filters, $columns = array(), $per_page = 10 ) {
+	if( ! $columns ) { $columns = bookacti_get_user_booking_list_default_columns(); }
+	
+	// Set a counter of bookings list displayed on the same page
+	if( empty( $GLOBALS[ 'bookacti_booking_list_count' ] ) ) { $GLOBALS[ 'bookacti_booking_list_count' ] = 0; }
+	global $bookacti_booking_list_count;
+	++$bookacti_booking_list_count;
+	
+	// Total number of bookings to display
+	$bookings_nb = bookacti_get_number_of_booking_rows( $filters );	
+	
+	// Pagination
+	$page_nb				= ! empty( $_GET[ 'bookacti_booking_list_paged_' . $bookacti_booking_list_count ] ) ? intval( $_GET[ 'bookacti_booking_list_paged_' . $bookacti_booking_list_count ] ) : 1;
+	$page_max				= ceil( $bookings_nb / intval( $per_page ) );
+	$filters[ 'per_page' ]	= intval( $per_page );
+	$filters[ 'offset' ]	= ( $page_nb - 1 ) * $filters[ 'per_page' ];
+	
+	ob_start();
+	?>
+	<div id='bookacti-user-booking-list-<?php echo $bookacti_booking_list_count; ?>' class='bookacti-user-booking-list' data-user-id='<?php echo $filters[ 'user_id' ] ? $filters[ 'user_id' ] : ''; ?>' >
+		<table>
+			<thead>
+				<tr>
+				<?php
+					$columns_labels = bookacti_get_user_booking_list_columns_labels();
+					foreach( $columns as $column_id ) {
+					?>
+						<th class='bookacti-column-<?php echo sanitize_title_with_dashes( $column_id ); ?>' >
+							<div class='bookacti-column-title-<?php echo $column_id; ?>' >
+								<?php echo ! empty( $columns_labels[ $column_id ] ) ? esc_html( $columns_labels[ $column_id ] ) : $column_id; ?>
+							</div>
+						</th>
+					<?php
+					} 
+				?>
+				</tr>
+			</thead>
+			<tbody>
+			<?php
+				$booking_list_items = bookacti_get_user_booking_list_items( $filters, $columns );
+				echo bookacti_get_user_booking_list_rows( $booking_list_items, $columns );
+			?>
+			</tbody>
+		</table>
+		
+		<?php if( $page_max > 1 ) { ?>
+		<div class='bookacti-user-booking-list-pagination'>
+		<?php
+			if( $page_nb > 1 ) {
+			?>
+				<span class='bookacti-user-booking-list-previous-page'>
+					<a href='<?php echo esc_url( add_query_arg( 'bookacti_booking_list_paged_' . $bookacti_booking_list_count, ( $page_nb - 1 ) ) ); ?>' class='button'>
+						<?php esc_html_e( 'Previous', 'booking-activities' ); ?>
+					</a>
+				</span>
+			<?php
 			}
-			
-			$column_id	 = sanitize_title_with_dashes( $column[ 'id' ] );
-			$class_empty = empty( $value ) ? 'bookacti-empty-column' : '';
-			$class_group = $list_item[ 'type' ] === 'group' ? 'bookacti-booking-group-' . $column_id : '';
-			
-			$rows .=  "<td data-title='" . esc_attr( $column[ 'title' ] ) 
-					. "' class='bookacti-column-" . $column_id . ' ' . $class_empty . "' >"
-					.	"<div class='bookacti-booking-" . $column_id . " " . $class_group . "' >"  
-					.		$value 
-					.	"</div>"
-					. "</td>";
-		} 
-		$rows .= "</tr>";
+			?>
+			<span class='bookacti-user-booking-list-current-page'>
+				<span class='bookacti-user-booking-list-page-counter'><strong><?php echo $page_nb; ?></strong><span> / </span><em><?php echo $page_max; ?></em></span>
+				<span class='bookacti-user-booking-list-total-bookings'><?php /* translators: %s is the number of bookings */ echo esc_html( sprintf( _n( '%s booking', '%s bookings', $bookings_nb ), $bookings_nb ) ); ?></span>
+			</span>
+			<?php
+			if( $page_nb < $page_max ) {
+			?>
+				<span class='bookacti-user-booking-list-next-page'>
+					<a href='<?php echo esc_url( add_query_arg( 'bookacti_booking_list_paged_' . $bookacti_booking_list_count, ( $page_nb + 1 ) ) ); ?>' class='button'>
+						<?php esc_html_e( 'Next', 'booking-activities' ); ?>
+					</a>
+				</span>
+			<?php
+			}
+		?>
+		</div>
+		<?php } ?>
+	</div>
+	<?php
+	
+	// Include bookings dialogs if they are not already
+	if( in_array( 'actions', $columns, true ) ) {
+		include_once( WP_PLUGIN_DIR . '/' . BOOKACTI_PLUGIN_NAME . '/view/view-bookings-dialogs.php' );
 	}
+	
+	return apply_filters( 'bookacti_user_booking_list_html', ob_get_clean(), $booking_list_items, $columns, $filters, $per_page, $bookings_nb );
+}
+
+
+/**
+ * Display booking list rows
+ * @since 1.7.6
+ * @version 1.7.13
+ * @param array $booking_list_items
+ * @param array $columns
+ * @return string
+ */
+function bookacti_get_user_booking_list_rows( $booking_list_items, $columns = array() ) {
+	if( ! $columns ) { $columns = bookacti_get_user_booking_list_default_columns(); }
+	
+	$columns_labels = bookacti_get_user_booking_list_columns_labels();
+	
+	ob_start();
 	
 	// If there are no booking rows
-	if( empty( $list_items ) ) {
-		$rows	.= '<tr>'
-				.	'<td colspan="' . esc_attr( count( $columns ) ) . '">' . esc_html__( "You don't have any bookings.", BOOKACTI_PLUGIN_NAME ) . '</td>'
-				. '</tr>';
+	if( empty( $booking_list_items ) ) {
+	?>
+		<tr>
+			<td colspan='<?php echo esc_attr( count( $columns ) ); ?>'>
+				<?php esc_html_e( 'You don\'t have any bookings.', 'booking-activities' ); ?>
+			</td>
+		</tr>
+	<?php
+	} 
+	
+	// Display rows
+	else {
+		foreach( $booking_list_items as $list_item ) {
+		?>
+			<tr class='<?php echo ! empty( $list_item[ 'tr_class' ] ) ? $list_item[ 'tr_class' ] : ''; ?>'>
+			<?php
+				foreach( $columns as $column_id ) {
+					$value			= isset( $list_item[ $column_id ] ) && ( is_string( $list_item[ $column_id ] ) || is_numeric( $list_item[ $column_id ] ) ) ? $list_item[ $column_id ] : '';
+					$class_empty	= empty( $value ) ? 'bookacti-empty-column' : '';
+					$class_group	= $list_item[ 'booking_type' ] === 'group' ? 'bookacti-booking-group-' . $column_id : '';
+					$column_label	= ! empty( $columns_labels[ $column_id ] ) ? $columns_labels[ $column_id ] : $column_id;
+				?>
+					<td data-column-id='<?php echo esc_attr( $column_id ); ?>' data-column-label='<?php echo esc_attr( $column_label ); ?>' class='bookacti-column-<?php echo $column_id . ' ' . $class_empty; ?>' >
+						<div class='bookacti-booking-<?php echo $column_id . ' ' . $class_group; ?>' >
+							<?php echo $value; ?>
+						</div>
+					</td>
+				<?php
+				}
+			?>
+			</tr>
+		<?php
+		}
 	}
+	
+	return apply_filters( 'bookacti_user_booking_list_rows_html', ob_get_clean(), $booking_list_items, $columns );
+}
+
+
+/**
+ * Get some booking list rows according to filters
+ * @since 1.7.4
+ * @version 1.7.6
+ * @param string $context
+ * @param array $filters
+ * @param array $columns
+ * @return string
+ */
+function bookacti_get_booking_list_rows_according_to_context( $context = 'user_booking_list', $filters = array(), $columns = array() ) {
+	// Switch language
+	if( ! empty( $_REQUEST[ 'locale' ] ) ) { bookacti_switch_locale( $_REQUEST[ 'locale' ] ); }
+	
+	$rows = '';
+	if( $context === 'admin_booking_list' ) {
+		$Bookings_List_Table = new Bookings_List_Table();
+		$Bookings_List_Table->prepare_items( $filters, true );
+		$rows = $Bookings_List_Table->get_rows_or_placeholder();
+	} else if( $context === 'user_booking_list' ) {
+		if( ! $columns ) { $columns = bookacti_get_user_booking_list_default_columns(); }
+		$filters	= bookacti_format_booking_filters( $filters );
+		$list_items = bookacti_get_user_booking_list_items( $filters, $columns );
+		$rows		= bookacti_get_user_booking_list_rows( $list_items, $columns );
+	}
+	
+	$rows = apply_filters( 'booking_list_rows_according_to_context', $rows, $context, $filters, $columns );
+	
+	// Restore language
+	if( ! empty( $_REQUEST[ 'locale' ] ) ) { bookacti_restore_locale();	}
 	
 	return $rows;
 }

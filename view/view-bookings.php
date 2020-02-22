@@ -1,14 +1,16 @@
 <?php
 /**
  * Booking list page
- * @version 1.6.0
+ * @version 1.7.19
  */
 
 // Exit if accessed directly
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 echo "<div class='wrap'>";
-echo "<h1>" . esc_html__( 'Bookings', BOOKACTI_PLUGIN_NAME ) . "</h1>";
+echo "<h1 class='wp-heading-inline'>" . esc_html__( 'Bookings', 'booking-activities' ) . "</h1>";
+do_action( 'bookacti_booking_list_page_header' );
+echo "<hr class='wp-header-end'>";
 
 $templates = bookacti_fetch_templates();
 
@@ -20,10 +22,7 @@ if( ! $templates ) {
 		<h2>
 			<?php
 			/* translators: %1$s and %2$s delimit the link to Calendar Editor page. */
-			echo sprintf(	
-					esc_html__( 'Welcome! It seems you don\'t have any calendar yet. Go to %1$sCalendar Editor%2$s to create your first calendar.', BOOKACTI_PLUGIN_NAME ),
-					'<a href="' . esc_url( $editor_url ) . '" >', 
-					'</a>' );
+			echo sprintf( esc_html__( 'Welcome! It seems you don\'t have any calendar yet. Go to %1$sCalendar Editor%2$s to create your first calendar.', 'booking-activities' ), '<a href="' . esc_url( $editor_url ) . '" >', '</a>' );
 			?>
 		</h2>
 	</div>
@@ -38,6 +37,25 @@ if( ! $templates ) {
 		<form id='bookacti-booking-list-filters-form' action=''>
 			<input type='hidden' name='page' value='bookacti_bookings' />
 			<?php
+				// Display sorting data
+				if( ! empty( $_GET[ 'orderby' ] ) || ! empty( $_GET[ 'order_by' ] ) ) {
+					$order_by = ! empty( $_GET[ 'order_by' ] ) ? $_GET[ 'order_by' ] : $_GET[ 'orderby' ];
+					if( ! is_array( $order_by ) ) {
+						$order_by = array( $order_by );
+					}
+					$i=0;
+					foreach( $order_by as $column_name ) {
+						if( $i === 0 ) {
+							echo '<input type="hidden" name="orderby" value="' . esc_attr( $column_name ) . '" />';
+						}
+						echo '<input type="hidden" name="order_by[' . $i . ']" value="' . esc_attr( $column_name ) . '" />';
+						++$i;
+					}
+				}
+				if( ! empty( $_GET[ 'order' ] ) ) {
+					echo '<input type="hidden" name="order" value="' . esc_attr( $_GET[ 'order' ] ) . '" />';
+				}
+				
 				// Display nonce field
 				wp_nonce_field( 'bookacti_filter_booking_list', 'nonce_filter_booking_list', false );
 		
@@ -45,7 +63,7 @@ if( ! $templates ) {
 			?>
 			<div id='bookacti-templates-filter-container' class='bookacti-bookings-filter-container' >
 				<div id='bookacti-templates-filter-title' class='bookacti-bookings-filter-title' >
-					<?php echo esc_html__( 'Calendars', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php echo esc_html__( 'Calendars', 'booking-activities' ); ?>
 				</div>
 				<div id='bookacti-templates-filter-content'  class='bookacti-bookings-filter-content' >
 					<input type='hidden' name='templates[]' value='all' />
@@ -78,7 +96,7 @@ if( ! $templates ) {
 			</div>
 			<div id='bookacti-activities-filter-container' class='bookacti-bookings-filter-container' >
 				<div class='bookacti-bookings-filter-title' >
-					<?php echo esc_html__( 'Activities', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php echo esc_html__( 'Activities', 'booking-activities' ); ?>
 				</div>
 				<div class='bookacti-bookings-filter-content' >
 					<input type='hidden' name='activities[]' value='all' />
@@ -112,7 +130,7 @@ if( ! $templates ) {
 			</div>
 			<div id='bookacti-status-filter-container' class='bookacti-bookings-filter-container' >
 				<div class='bookacti-bookings-filter-title' >
-					<?php echo esc_html_x( 'Status', 'Booking status', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php echo esc_html_x( 'Status', 'Booking status', 'booking-activities' ); ?>
 				</div>
 				<div class='bookacti-bookings-filter-content' >
 					<input type='hidden' name='status[]' value='all' />
@@ -146,7 +164,7 @@ if( ! $templates ) {
 					bookacti_display_field( $args );
 					
 					// Update user default status filter
-					if( $selected_status != $default_status ) {
+					if( $selected_status != $default_status && empty( $_REQUEST[ 'keep_default_status' ] ) ) {
 						update_user_meta( get_current_user_id(), 'bookacti_status_filter', $selected_status );
 					}
 				?>
@@ -154,31 +172,41 @@ if( ! $templates ) {
 			</div>
 			<div id='bookacti-dates-filter-container' class='bookacti-bookings-filter-container' >
 				<div class='bookacti-bookings-filter-title' >
-					<?php echo esc_html__( 'Date', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php echo esc_html__( 'Date', 'booking-activities' ); ?>
 				</div>
 				<div class='bookacti-bookings-filter-content' >
 					<?php
 					$from	= isset( $_REQUEST[ 'from' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'from' ] ) : ''; 
-					$to		= isset( $_REQUEST[ 'to' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'to' ] ) : ''; 
+					$to		= isset( $_REQUEST[ 'to' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'to' ] ) : '';
+					
+					// If Internet Explorer is used, do not change field type dynamically
+					$user_agent = ! empty( $_SERVER[ 'HTTP_USER_AGENT' ] ) ? $_SERVER[ 'HTTP_USER_AGENT' ] : '';
+					if( strpos( $user_agent, 'MSIE' ) || strpos( $user_agent, 'Trident/7' ) ) {
 					?>
-					<div><input type='text' onfocus="(this.type='date')" onblur="(this.type='text')" name='from' id='bookacti-booking-filter-dates-from' placeholder='<?php _e( 'From', BOOKACTI_PLUGIN_NAME ); ?>' value='<?php echo $from; ?>' ></div>
-					<div><input type='text' onfocus="(this.type='date')" onblur="(this.type='text')" name='to'  id='bookacti-booking-filter-dates-to' placeholder='<?php _e( 'To', BOOKACTI_PLUGIN_NAME ); ?>' value='<?php echo $to; ?>' ></div>
+						<div><label for='bookacti-booking-filter-dates-from'><?php echo esc_html__( 'From', 'booking-activities' ) . ' '; ?></label><input type='date' name='from' id='bookacti-booking-filter-dates-from' value='<?php echo $from; ?>' ></div>
+						<div><label for='bookacti-booking-filter-dates-to'><?php echo esc_html__( 'To', 'booking-activities' ) . ' '; ?></label><input type='date' name='to'  id='bookacti-booking-filter-dates-to' value='<?php echo $to; ?>' ></div>
+					<?php } else { ?>
+						<div><input type='text' onfocus="(this.type='date')" onblur="(this.type='text')" name='from' id='bookacti-booking-filter-dates-from' placeholder='<?php esc_html_e( 'From', 'booking-activities' ); ?>' value='<?php echo $from; ?>' ></div>
+						<div><input type='text' onfocus="(this.type='date')" onblur="(this.type='text')" name='to'  id='bookacti-booking-filter-dates-to' placeholder='<?php esc_html_e( 'To', 'booking-activities' ); ?>' value='<?php echo $to; ?>' ></div>
+					<?php } ?>
 				</div>
 			</div>
 			<div id='bookacti-customer-filter-container' class='bookacti-bookings-filter-container' >
 				<div class='bookacti-bookings-filter-title' >
-					<?php esc_html_e( 'Customer', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php esc_html_e( 'Customer', 'booking-activities' ); ?>
 				</div>
 				<div class='bookacti-bookings-filter-content' >
 				<?php
-					$selected_user = isset( $_REQUEST[ 'user_id' ] ) ? esc_attr( $_REQUEST[ 'user_id' ] ) : 0;
+					$selected_user = isset( $_REQUEST[ 'user_id' ] ) ? esc_attr( $_REQUEST[ 'user_id' ] ) : '';
 					$args = apply_filters( 'bookacti_booking_list_user_selectbox_args', array(
 						'name'				=> 'user_id',
 						'id'				=> 'bookacti-booking-filter-customer',
-						'show_option_all'	=> esc_html__( 'All', BOOKACTI_PLUGIN_NAME ),
-						'option_label'		=> array( 'user_login', ' (', 'user_email', ')' ),
+						'show_option_all'	=> esc_html__( 'All', 'booking-activities' ),
+						'option_label'		=> array( 'first_name', ' ', 'last_name', ' (', 'user_login', ' / ', 'user_email', ')' ),
 						'selected'			=> $selected_user,
-						'echo'				=> true
+						'allow_clear'		=> 1,
+						'allow_tags'		=> 1,
+						'echo'				=> 1
 					));
 					bookacti_display_user_selectbox( $args );
 				?>
@@ -186,7 +214,7 @@ if( ! $templates ) {
 			</div>
 			<div id='bookacti-event-filter-container' class='bookacti-bookings-filter-container' >
 				<div class='bookacti-bookings-filter-title' >
-					<?php echo esc_html__( 'Event', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php echo esc_html__( 'Event', 'booking-activities' ); ?>
 				</div>
 				<div class='bookacti-bookings-filter-content' >
 					<?php
@@ -202,33 +230,25 @@ if( ! $templates ) {
 						if( isset( $_REQUEST[ 'bookacti_event_end' ] ) )	{ $event_end	= bookacti_sanitize_datetime( $_REQUEST[ 'bookacti_event_end' ] ); }
 						if( isset( $_REQUEST[ 'event_end' ] ) )				{ $event_end	= bookacti_sanitize_datetime( $_REQUEST[ 'event_end' ] ); }
 
-						// Fill picked events array
-						if( $event_group_id === 0 && $event_id !== 0 ) {
-							$picked_events[] = array(
-								'id'	=> $event_id,
-								'start'	=> $event_start,
-								'end'	=> $event_end
-							);
-						} else if( $event_group_id ) {
-							$picked_events = bookacti_get_group_events( $event_group_id );
-						}
-
+						// Check if there is an event picked by default
+						$has_event_picked = ( ! $event_group_id && $event_id ) || $event_group_id;
+						
 						// Fill booking system default inputs
 						$default_inputs = array(
-							'group_id'	=> $event_group_id,
-							'id'		=> $event_id,
-							'start'		=> $event_start,
-							'end'		=> $event_end
+							'group_id'		=> $event_group_id ? $event_group_id : ( $event_id ? 'single' : '' ),
+							'event_id'		=> $event_id,
+							'event_start'	=> $event_start,
+							'event_end'		=> $event_end
 						);
 						
-						$display_calendar		= $picked_events ? 'block' : 'none';
-						$calendar_button_label	= $picked_events ? __( 'Hide calendar', BOOKACTI_PLUGIN_NAME ) : __( 'Pick an event', BOOKACTI_PLUGIN_NAME );
+						$display_calendar		= $has_event_picked ? 'block' : 'none';
+						$calendar_button_label	= $has_event_picked ? esc_html__( 'Hide calendar', 'booking-activities' ) : esc_html__( 'Pick an event', 'booking-activities' );
 					?>
 					<a class='button' id='bookacti-pick-event-filter' title='<?php echo $calendar_button_label; ?>' >
 						<?php echo $calendar_button_label; ?>
 					</a>
-					<a class='button' id='bookacti-unpick-events-filter' title='<?php _e( 'Unpick events', BOOKACTI_PLUGIN_NAME ); ?>' style='display:<?php echo $display_calendar; ?>' >
-						<?php _e( 'Unpick events', BOOKACTI_PLUGIN_NAME ); ?>
+					<a class='button' id='bookacti-unpick-events-filter' title='<?php _e( 'Unpick events', 'booking-activities' ); ?>' style='display:<?php echo $display_calendar; ?>' >
+						<?php _e( 'Unpick events', 'booking-activities' ); ?>
 					</a>
 				</div>
 			</div>
@@ -237,10 +257,10 @@ if( ! $templates ) {
 			?>
 			<div id='bookacti-submit-filter-container' class='bookacti-bookings-filter-container' >
 				<div class='bookacti-bookings-filter-title' >
-					<?php echo esc_html_x( 'Filter', 'verb', BOOKACTI_PLUGIN_NAME ); ?>
+					<?php echo esc_html_x( 'Filter', 'verb', 'booking-activities' ); ?>
 				</div>
 				<div class='bookacti-bookings-filter-content' >
-					<input type='submit' class='button button-primary button-large' value='<?php _e( 'Apply filters', BOOKACTI_PLUGIN_NAME ); ?>' title='<?php _e( 'Apply filters', BOOKACTI_PLUGIN_NAME ); ?>' />
+					<input type='submit' class='button button-primary button-large' value='<?php _e( 'Apply filters', 'booking-activities' ); ?>' title='<?php _e( 'Apply filters', 'booking-activities' ); ?>' />
 				</div>
 			</div>
 			<div id='bookacti-booking-system-filter-container' style='display:<?php echo $display_calendar; ?>'>
@@ -250,6 +270,7 @@ if( ! $templates ) {
 						'bookings_only'			=> 1,
 						'calendars'				=> $selected_templates,
 						'status'				=> $selected_status,
+						'payment_status'		=> isset( $_REQUEST[ 'payment_status' ] ) ? $_REQUEST[ 'payment_status' ] : array(),
 						'user_id'				=> $selected_user,
 						'group_categories'		=> array(),
 						'groups_only'			=> 0,
@@ -257,53 +278,65 @@ if( ! $templates ) {
 						'method'				=> 'calendar',
 						'id'					=> 'bookacti-booking-system-bookings-page',
 						'class'					=> 'admin-booking-system',
-						'template_data'			=> array(
-							'start'		=> ! empty( $_REQUEST[ 'from' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'from' ] ) : '',
-							'end'		=> ! empty( $_REQUEST[ 'to' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'to' ] ) : '',
-							'settings'	=> bookacti_format_template_settings( array(
-								'minTime' => '00:00',
-								'maxTime' => '24:00'
-							) ),
-						),
+						'start'					=> ! empty( $_REQUEST[ 'from' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'from' ] ) : '',
+						'end'					=> ! empty( $_REQUEST[ 'to' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'to' ] ) : '',
 						'past_events'			=> 1,
 						'past_events_bookable'	=> 1,
 						'check_roles'			=> 0,
-						'auto_load'				=> 1 // Force to load on page load
-					);					
+						'auto_load'				=> 0, // Prevent to load on page load to save some performance
+						'picked_events'			=> $default_inputs
+					);
+					
+					// Format booking system attributes
+					$atts = bookacti_format_booking_system_attributes( $atts );
+					
 					bookacti_get_booking_system( $atts, true );
 				?>
 				<script>
-					bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'templates_per_activities' ]	= <?php echo json_encode( $activities ); ?>;
-					bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'picked_events' ]				= <?php echo json_encode( $picked_events ); ?>;
-					bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'default_inputs' ]				= <?php echo json_encode( $default_inputs ); ?>;
+					bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'templates_per_activities' ] = <?php echo json_encode( $activities ); ?>;
 				</script>
 			</div>
 		</form>
 	</div>
 	
-	<div id='bookacti-bookings-list-container' >
+	<div id='bookacti-booking-list-container' >
 		<?php
 			do_action( 'bookacti_before_booking_list' );
 		?>
-		<div id='bookacti-bookings-list' >
+		<div id='bookacti-booking-list' >
 		<?php
 			$filters = array(
 				'templates'					=> $selected_templates, 
 				'activities'				=> $selected_activities, 
 				'booking_id'				=> isset( $_REQUEST[ 'booking_id' ] )		? intval( $_REQUEST[ 'booking_id' ] ) : 0, 
 				'booking_group_id'			=> isset( $_REQUEST[ 'booking_group_id' ] )	? intval( $_REQUEST[ 'booking_group_id' ] ) : 0, 
+				'group_category_id'			=> isset( $_REQUEST[ 'group_category_id' ] )? intval( $_REQUEST[ 'group_category_id' ] ): 0,
 				'event_group_id'			=> $event_group_id, 
 				'event_id'					=> $event_id, 
 				'event_start'				=> $event_start, 
 				'event_end'					=> $event_end,
 				'status'					=> $selected_status,
+				'payment_status'			=> isset( $_REQUEST[ 'payment_status' ] ) ? $_REQUEST[ 'payment_status' ] : array(),
 				'user_id'					=> $selected_user,
+				'form_id'					=> isset( $_REQUEST[ 'form_id' ] ) ? $_REQUEST[ 'form_id' ] : 0,
 				'from'						=> $from,
 				'to'						=> $to,
 				'group_by'					=> isset( $_REQUEST[ 'group_by' ] )	? $_REQUEST[ 'group_by' ] : '',
-				'order_by'					=> isset( $_REQUEST[ 'orderby' ] )	? $_REQUEST[ 'orderby' ] : array( 'creation_date', 'id' ),
+				'order_by'					=> isset( $_REQUEST[ 'order_by' ] )	? $_REQUEST[ 'order_by' ] : ( isset( $_REQUEST[ 'orderby' ] ) ? $_REQUEST[ 'orderby' ] : array( 'creation_date', 'id' ) ),
 				'order'						=> isset( $_REQUEST[ 'order' ] )	? $_REQUEST[ 'order' ] : 'DESC',
-				'fetch_meta'				=> true
+				'fetch_meta'				=> true,
+				'in__booking_id'			=> isset( $_REQUEST[ 'in__booking_id' ] )			? $_REQUEST[ 'in__booking_id' ] : array(), 
+				'in__booking_group_id'		=> isset( $_REQUEST[ 'in__booking_group_id' ] )		? $_REQUEST[ 'in__booking_group_id' ] : array(), 
+				'in__group_category_id'		=> isset( $_REQUEST[ 'in__group_category_id' ] )	? $_REQUEST[ 'in__group_category_id' ] : array(), 
+				'in__event_group_id'		=> isset( $_REQUEST[ 'in__event_group_id' ] )		? $_REQUEST[ 'in__event_group_id' ] : array(), 
+				'in__user_id'				=> isset( $_REQUEST[ 'in__user_id' ] )				? $_REQUEST[ 'in__user_id' ] : array(), 
+				'in__form_id'				=> isset( $_REQUEST[ 'in__form_id' ] )				? $_REQUEST[ 'in__form_id' ] : array(), 
+				'not_in__booking_id'		=> isset( $_REQUEST[ 'not_in__booking_id' ] )		? $_REQUEST[ 'not_in__booking_id' ] : array(), 
+				'not_in__booking_group_id'	=> isset( $_REQUEST[ 'not_in__booking_group_id' ] )	? $_REQUEST[ 'not_in__booking_group_id' ] : array(), 
+				'not_in__group_category_id'	=> isset( $_REQUEST[ 'not_in__group_category_id' ] )? $_REQUEST[ 'not_in__group_category_id' ] : array(),
+				'not_in__event_group_id'	=> isset( $_REQUEST[ 'not_in__event_group_id' ] )	? $_REQUEST[ 'not_in__event_group_id' ] : array(), 
+				'not_in__user_id'			=> isset( $_REQUEST[ 'not_in__user_id' ] )			? $_REQUEST[ 'not_in__user_id' ] : array(), 
+				'not_in__form_id'			=> isset( $_REQUEST[ 'not_in__form_id' ] )			? $_REQUEST[ 'not_in__form_id' ] : array()
 			);
 			
 			$bookings_list_table = new Bookings_List_Table();

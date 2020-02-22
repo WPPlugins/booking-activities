@@ -14,15 +14,18 @@
 #bookacti-template-container .fc-unthemed th,
 #bookacti-template-container .fc-unthemed thead { border-color: #bbb; }
 
-#bookacti-template-sidebar, #bookacti-first-template-container { display: table-cell; vertical-align: top; }
-
 #bookacti-template-container + hr { margin: 30px auto; }
 
 
 
 /***** Events *****/
-#bookacti-template-container .fc-event.fc-draggable { cursor: move; }
-.bookacti-event-over .fc-bg::after					{ content: ' '; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 3; background: -moz-linear-gradient(top, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 75%); background: -webkit-linear-gradient(top, rgba(0,0,0,0.5) 0%,rgba(0,0,0,0) 75%); background: linear-gradient(to bottom, rgba(0,0,0,0.5) 0%,rgba(0,0,0,0) 75%); filter: progid:DXImageTransform.Microsoft.gradient( startColorstr='#000000', endColorstr='#00000000',GradientType=0 ); }
+#bookacti-template-container .fc-event.fc-draggable,
+#bookacti-template-container .fc-helper								{ cursor: move; }
+#bookacti-template-container .fc-event.bookacti-duplicate-event,
+#bookacti-template-container .fc-helper.bookacti-duplicate-event	{ cursor: copy; }
+#bookacti-template-container .fc-event.bookacti-event-dragged.bookacti-duplicate-event { visibility: visible !important; }
+
+.bookacti-event-over .fc-bg::after { content: ' '; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 3; background: -moz-linear-gradient(top, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 75%); background: -webkit-linear-gradient(top, rgba(0,0,0,0.5) 0%,rgba(0,0,0,0) 75%); background: linear-gradient(to bottom, rgba(0,0,0,0.5) 0%,rgba(0,0,0,0) 75%); filter: progid:DXImageTransform.Microsoft.gradient( startColorstr='#000000', endColorstr='#00000000',GradientType=0 ); }
 
 #bookacti-template-calendar .bookacti-picked-event						{ border-width: 1px; }
 #bookacti-template-calendar .bookacti-picked-event .fc-bg				{ opacity: 0.25; }
@@ -47,7 +50,7 @@
 
 
 /***** Sidebar *****/
-#bookacti-template-sidebar		{ display: table-cell; min-width: 240px; width: 240px; max-width: 240px; padding-right: 20px; border-right: 1px dashed #aaa; }
+#bookacti-template-sidebar		{ min-width: 240px; width: 240px; padding-right: 20px; border-right: 1px dashed #aaa; resize: both; overflow: auto; }
 
 #bookacti-template-sidebar .dashicons:before		{ color: #565d61; }
 #bookacti-template-sidebar .dashicons:hover:before	{ color: #418FB6; }
@@ -65,13 +68,15 @@
 #bookacti-update-template			{ display: table-cell; vertical-align: middle; padding-left: 10px; cursor: pointer; }
 
 .activity-row			{ width: 100%; height: 24px; }
-.activity-container		{ display: table-cell; width: 100%; vertical-align: middle; overflow: hidden; }
+.activity-container		{ display: table-cell; width: 100%; max-width: 120px; vertical-align: middle; overflow: hidden; }
 .activity-show-hide		{ display: table-cell; vertical-align: middle; padding-right: 10px; cursor: pointer; }
 .activity-gear			{ display: table-cell; vertical-align: middle; padding-left: 10px; cursor: pointer; }
-#bookacti-template-activities-container .fc-event { cursor: move; max-height: 16px; padding-left: 5px; width: 100%; }
+#bookacti-template-activities-container .fc-event { cursor: move; max-height: 16px; padding: 0 5px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+#bookacti-template-activities-container,
 #bookacti-template-groups-of-events-container	{ padding-right: 6px; }
-#bookacti-group-categories						{ max-height: 400px; overflow-y: auto; padding-right: 4px; }
+#bookacti-template-activity-list,
+#bookacti-group-categories						{ overflow-y: auto; resize: vertical; padding-right: 4px; }
 .bookacti-group-category-title,
 .bookacti-update-group-category,
 .bookacti-group-of-events-title,
@@ -79,7 +84,7 @@
 .bookacti-group-category-title span		{ display: table-cell; vertical-align: middle; }
 .bookacti-update-group-category			{ padding-left: 10px; cursor: pointer; }
 .bookacti-update-group-of-events		{ padding-right: 8px; cursor: pointer; }
-.bookacti-groups-of-events-editor-list	{ margin-left: 8px; padding-left: 7px; margin-top: 8px; border-left: 1px dotted rgba(0,0,0,0.3); max-height: 150px; overflow-y: auto; overflow-x: hidden; cursor: pointer; }
+.bookacti-groups-of-events-editor-list	{ margin-left: 8px; padding-left: 7px; margin-top: 8px; border-left: 1px dotted rgba(0,0,0,0.3); overflow-y: auto; resize: vertical; overflow-x: hidden; cursor: pointer; }
 .bookacti-group-category-title			{ width: 100%; cursor: pointer; }
 .bookacti-group-category-title span		{ font-weight: 600; }
 .bookacti-group-category-title,
@@ -119,12 +124,14 @@
 
 /***** Template dialogs *****/
 /* General */
-.bookacti-addon-promo			{ border: 2px solid #52b7e9; border-radius: 3px; padding: 10px; text-align: center; }
-.bookacti-addon-promo .button	{ margin-top: 10px; }
-
 .bookacti-promo-events-examples	a.fc-event { display: inline-block; width: 120px; text-align: left; cursor: auto; }
 .bookacti-tabs .bookacti-tab-content .bookacti-promo-events-examples div { margin-bottom: 0; }
 .bookacti-tabs .bookacti-tab-content .bookacti-promo-events-examples { margin: 10px 0 0 0; }
+
+/* Calendar dialog */
+.bookacti-editor-settings-only-notice			{ color: #f89b2f; }
+.bookacti-editor-settings-only-notice a			{ color: #d47408; }
+.bookacti-editor-settings-only-notice:before	{ content: '\26A0  '; }
 
 /* Activity dialog */
 #bookacti-activity-import-dialog label			{ display: inline-block; width: 150px; font-weight: bold; }

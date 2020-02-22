@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Change booking quantity when admin changes order item quantity
 	 * 
-	 * @version 1.3.0
+	 * @version 1.7.8
 	 * 
 	 * @param boolean $check
 	 * @param int $item_id
@@ -40,16 +40,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			if( ! in_array( $response[ 'status' ], array( 'success', 'no_change' ), true ) ) {
 				if( $response[ 'error' ] === 'qty_sup_to_avail' ) {
-					$message =  /* translators: %1$s is a variable number of bookings. This sentence is followed by two others : 'but only %1$s is available on this time slot.' and 'Please choose another event or decrease the quantity.' */
-								sprintf( _n( 'You want to make %1$s booking', 'You want to make %1$s bookings', $meta_value, BOOKACTI_PLUGIN_NAME ), $meta_value )
-								/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking' */
-						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], BOOKACTI_PLUGIN_NAME ), $response[ 'availability' ] );
+					$message =  /* translators: %1$s is a variable number of bookings. */
+								sprintf( _n( 'You want to make %1$s booking', 'You want to make %1$s bookings', $meta_value, 'booking-activities' ), $meta_value )
+								/* translators: %1$s is a variable number of bookings. */
+						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], 'booking-activities' ), $response[ 'availability' ] );
 							
 				} else if( $response[ 'error' ] === 'no_availability' ) {
-					$message = __( 'This event is no longer available. Please choose another event.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'This event is no longer available. Please choose another event.', 'booking-activities' );
 
 				} else {
-					$message = __( 'Error occurs while trying to update booking quantity.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'Error occurs while trying to update booking quantity.', 'booking-activities' );
 				}
 
 				// Stop the script execution
@@ -179,8 +179,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Change booking quantity and status when a refund is deleted
-	 * @since 1.0.0
-	 * @version 1.5.4
+	 * @version 1.7.8
 	 * @param int $refund_id
 	 * @param int $order_id
 	 */
@@ -270,17 +269,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 					// Prepare message
 					if( $response['error'] === 'qty_sup_to_avail' ) {
-						$message =
-						sprintf( __( 'You want to add %1$s bookings to your cart but only %2$s are available on this time slot. '
-								. 'Please choose another event or decrease the quantity. '
-								, BOOKACTI_PLUGIN_NAME ), 
-								$new_qty, $response[ 'availability' ] );
+						$message = /* translators: %1$s is a variable number of bookings. */
+								sprintf( _n( 'You want to add %1$s booking to your cart', 'You want to add %1$s bookings to your cart', $new_qty, 'booking-activities' ), $new_qty )
+						. ' ' . sprintf( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $response[ 'availability' ], 'booking-activities' ), $response[ 'availability' ] )
+						. ' ' . __( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 
 					} else if( $response['error'] === 'no_availability' ) {
-						$message = __( 'This event is no longer available. Please choose another event.', BOOKACTI_PLUGIN_NAME );
+						$message = __( 'This event is no longer available. Please choose another event.', 'booking-activities' );
 
 					} else {
-						$message = __( 'Error occurs while trying to update booking quantity.', BOOKACTI_PLUGIN_NAME );
+						$message = __( 'Error occurs while trying to update booking quantity.', 'booking-activities' );
 					}
 
 					// Stop the script execution and feedback user
@@ -333,7 +331,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				}
 				
 				if( $updated1 === false || $updated2 === false ) {
-					$message = __( 'Error occurs while trying to update booking quantity.', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'Error occurs while trying to update booking quantity.', 'booking-activities' );
 					wp_die( esc_html( $message ) );
 				}
 			}
@@ -360,13 +358,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Format order item mata values in order pages in admin panel
-	 * 
 	 * Must be used since WC 3.0.0
-	 * 
 	 * @since 1.0.4
+	 * @version 1.7.13
 	 */
 	function bookacti_format_order_item_meta_values( $meta_value ) {
-		
 		if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
 			// Format booking state
 			$available_states = bookacti_get_booking_state_labels();
@@ -384,19 +380,72 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			// Deprecated data
 			// Format datetime
-			else if( preg_match( '/\d{4}-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d/', $meta_value ) 
-			||  preg_match( '/\d{4}-[01]\d-[0-3]\d [0-2]\d:[0-5]\d:[0-5]\d/', $meta_value ) ) {
+			else if( bookacti_sanitize_datetime( $meta_value ) ) {
 				return bookacti_format_datetime( $meta_value );
 			}
 		}
-		
 		return $meta_value;
 	}
 	add_filter( 'woocommerce_order_item_display_meta_value', 'bookacti_format_order_item_meta_values', 10, 1 );
 	
 	
-	
-	
+	/**
+	 * Display order item meta action buttons
+	 * @since 1.7.10
+	 * @param int $item_id
+	 * @param WC_Order_Item $item
+	 * @param WC_Product $product
+	 */
+	function bookacti_display_order_item_meta_action_buttons( $item_id, $item, $product ) {
+		$booking_id = 0;
+		$booking_type = '';
+
+		// WOOCOMMERCE 3.0.0 backward compatibility
+		if( version_compare( WC_VERSION, '3.0.0', '>=' ) ) {
+			$meta_data = $item->get_formatted_meta_data();
+			if( $meta_data ) {
+				foreach( $meta_data as $meta_id => $meta ) {
+					if( $meta->key === 'bookacti_booking_id'
+					||  $meta->key === 'bookacti_booking_group_id' ) {
+						$booking_id = $meta->value;
+						$booking_type = $meta->key === 'bookacti_booking_group_id' ? 'group' : 'single';
+						break;
+					}
+				}
+			}
+		} else if( ! empty( $item[ 'item_meta' ] ) ) {
+			if( ! empty( $item[ 'item_meta' ][ 'bookacti_booking_id' ] ) 
+			||  ! empty( $item[ 'item_meta' ][ 'bookacti_booking_group_id' ] ) ) { 
+				$booking_id = ! empty( $item[ 'item_meta' ][ 'bookacti_booking_group_id' ] ) ? $item[ 'item_meta' ][ 'bookacti_booking_group_id' ] : $item[ 'item_meta' ][ 'bookacti_booking_id' ];
+				$booking_type = ! empty( $item[ 'item_meta' ][ 'bookacti_booking_group_id' ] ) ? 'group' : 'single';
+			}
+		}
+	?>
+		<div class='bookacti-order-item-action-buttons' style='display: none;'>
+			<?php if( $booking_id ) { ?>
+			<div class='bookacti-order-item-go-to-booking-button'>
+				<?php
+					$link_to_booking = admin_url( 'admin.php?page=bookacti_bookings&status%5B0%5D=all&keep_default_status=1' );
+					if( $booking_type === 'group' ) {
+						$link_to_booking .= '&booking_group_id=' . $booking_id . '&group_by=booking_group';
+					} else if( $booking_type === 'single' ) {
+						$link_to_booking .= '&booking_id=' . $booking_id;
+					}
+				?>
+				<a href='<?php echo esc_url( $link_to_booking ); ?>' target='_blank' class='edit_booking button'><?php esc_html_e( 'Edit the booking', 'booking-activities' ); ?></a>
+			</div>
+			<?php }
+			
+			do_action( 'bookacti_order_item_meta_booking_action_buttons', $item_id, $item, $product, $booking_id, $booking_type ); 
+			?>
+		</div>
+	<?php
+	}
+	add_action( 'woocommerce_after_order_itemmeta', 'bookacti_display_order_item_meta_action_buttons', 10, 3 );
+
+
+
+
 // TEMPLATES
 
 	/**
@@ -414,7 +463,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Bypass template manager check for shop managers
-	 * 
+	 * @version 1.7.19
 	 * @param boolean $allowed
 	 * @return boolean
 	 */
@@ -423,10 +472,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	add_filter( 'bookacti_bypass_template_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
 	add_filter( 'bookacti_bypass_activity_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
-	
-	
-	
-	
+	add_filter( 'bookacti_bypass_form_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
+
+
+
+
 // CUSTOM PRODUCTS OPTIONS
 
 	/**
@@ -440,15 +490,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				'id'            => '_bookacti_is_activity',
 				'wrapper_class' => 'show_if_simple',
 				/* translators: 'Activity' is the new type of product in WooCommerce */
-				'label'         => __( 'Activity', BOOKACTI_PLUGIN_NAME ),
+				'label'         => __( 'Activity', 'booking-activities' ),
 				/* translators: Description of the 'Activity' type of product in WooCommerce */
-				'description'   => __( 'Activities are bookable according to the defined calendar, and expire in cart.', BOOKACTI_PLUGIN_NAME ),
+				'description'   => __( 'Activities are bookable according to the defined calendar, and expire in cart.', 'booking-activities' ),
 				'default'       => 'no'
 			);
 		
 		return $options_array; 
 	}
-	add_filter( 'product_type_options', 'bookacti_add_product_type_option', 10, 1 ); 
+	add_filter( 'product_type_options', 'bookacti_add_product_type_option', 100, 1 ); 
 	
 	
 	/**
@@ -458,7 +508,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 */
 	function bookacti_create_activity_tab( $tabs ) {
 		$tabs[ 'activity' ] = array(
-			'label'     => __( 'Activity', BOOKACTI_PLUGIN_NAME ),
+			'label'     => __( 'Activity', 'booking-activities' ),
 			'target'    => 'bookacti_activity_options',
 			'class'     => array( 'bookacti_show_if_activity', 'hide_if_grouped', 'hide_if_external' ),
 			'priority'  => 20
@@ -471,7 +521,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Content of the activity tab
-	 * @version 1.5.0
+	 * @version 1.7.16
 	 * @global int $thepostid
 	 */
 	function bookacti_activity_tab_content() {
@@ -491,7 +541,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<p class='form-field <?php echo $form_id; ?>_field' >
 					<label for='<?php echo $form_id; ?>'>
 					<?php
-						echo esc_html__( 'Booking form', BOOKACTI_PLUGIN_NAME );
+						echo esc_html__( 'Booking form', 'booking-activities' );
 					?>
 					</label>
 					<select id='<?php echo $form_id; ?>' 
@@ -501,7 +551,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<?php 
 						/** START BACKWARD COMPATIBILITY < 1.5.0 **/
 						if( $current_templates ) { 
-							echo '<option value="0" selected >' . esc_html__( 'Use the deprecated settings', BOOKACTI_PLUGIN_NAME ) . '</option>';
+							echo '<option value="0" selected >' . esc_html__( 'Use the deprecated settings', 'booking-activities' ) . '</option>';
 						}
 						/** END BACKWARD COMPATIBILITY < 1.5.0 **/
 						$forms_nb = 0;
@@ -525,12 +575,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<?php 
 						if( $can_edit_forms ) {
 							if( $forms_nb ) {
-								echo '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) . '" target="_blank">' 
-										. __( 'Edit this form', BOOKACTI_PLUGIN_NAME ) 
+								echo '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) ) . '" target="_blank">' 
+										. __( 'Edit this form', 'booking-activities' ) 
 									. '</a>';
 							} else {
-								echo '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=new' ) . '" target="_blank">' 
-										. __( 'Create a form', BOOKACTI_PLUGIN_NAME ) 
+								echo '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=new' ) ) . '" target="_blank">' 
+										. __( 'Create a form', 'booking-activities' ) 
 									. '</a>';
 							}
 						}
@@ -548,27 +598,27 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<span>
 					<?php 
 						/* translators: %1$s and %2$s are <a> and </a> tags to go to the admin booking forms page. */
-						echo sprintf( esc_html__( 'As of Booking Activities 1.5, calendar settings have been moved to %1$sbooking forms%2$s.', BOOKACTI_PLUGIN_NAME ),
-									  '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms' ) . '" target="_blank">',
+						echo sprintf( esc_html__( 'As of Booking Activities 1.5, calendar settings have been moved to %1$sbooking forms%2$s.', 'booking-activities' ),
+									  '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms' ) ) . '" target="_blank">',
 									  '</a>' );
 						if( ! $current_form ) {
-							echo '<br/>' . esc_html__( 'Please manually migrate your settings as soon as possible or click on this button to do it automatically:', BOOKACTI_PLUGIN_NAME )
-							. ' <a href="#" class="button bookacti-generate-product-booking-form">' . esc_html__( 'Generate the booking form', BOOKACTI_PLUGIN_NAME ) . '</a>';
+							echo '<br/>' . esc_html__( 'Please manually migrate your settings as soon as possible or click on this button to do it automatically:', 'booking-activities' )
+							. ' <a href="#" class="button bookacti-generate-product-booking-form">' . esc_html__( 'Generate the booking form', 'booking-activities' ) . '</a>';
 						}
-						echo '<br/>' . esc_html__( 'However, if you still need to access your old settings, click on this link:', BOOKACTI_PLUGIN_NAME ) 
-							. ' <a href="#" class="bookacti-show-deprecated">' . esc_html__( 'Show the deprecated settings', BOOKACTI_PLUGIN_NAME )  . '</a>';
+						echo '<br/>' . esc_html__( 'However, if you still need to access your old settings, click on this link:', 'booking-activities' ) 
+							. ' <a href="#" class="bookacti-show-deprecated">' . esc_html__( 'Show the deprecated settings', 'booking-activities' )  . '</a>';
 					?>
 					</span>
 				</p>
 			</div>
 			<div class='options_group bookacti-deprecated-hidden'>
 			<?php
-				$booking_methods_array = array_merge( array( 'site' => __( 'Site setting', BOOKACTI_PLUGIN_NAME ) ), bookacti_get_available_booking_methods() );
+				$booking_methods_array = bookacti_get_available_booking_methods();
 		
 				woocommerce_wp_select( 
 					array( 
 						'id'      => '_bookacti_booking_method', 
-						'label'   => __( 'Booking method', BOOKACTI_PLUGIN_NAME ), 
+						'label'   => __( 'Booking method', 'booking-activities' ), 
 						'options' => $booking_methods_array
 					)
 				);
@@ -582,15 +632,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<p class="form-field <?php echo $template_field_id; ?>_field" >
 					<label for="<?php echo $template_field_id; ?>">
 					<?php
-						echo wp_kses_post( __( 'Calendar', BOOKACTI_PLUGIN_NAME ) );
+						echo wp_kses_post( __( 'Calendar', 'booking-activities' ) );
 					?>
 					</label>
 					<select id="<?php echo $template_field_id; ?>" 
-							name="<?php echo $template_field_id; if( count( $current_templates ) > 1 ) { echo '[]'; } ?>" 
+							name="<?php echo $template_field_id; if( is_array( $current_templates ) && count( $current_templates ) > 1 ) { echo '[]'; } ?>" 
 							class="select short" 
 							<?php 
 							if( count( $templates ) > 1 ) { echo 'style="margin-right:10px;"'; } 
-							if( count( $current_templates ) > 1 ) { echo 'multiple'; } 
+							if( is_array( $current_templates ) && count( $current_templates ) > 1 ) { echo 'multiple'; } 
 							?> >
 					<?php 
 						$templates_options = '';
@@ -611,8 +661,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 								   class='bookacti-multiple-select' 
 								   id='bookacti-multiple-select-<?php echo $template_field_id; ?>' 
 								   data-select-id='<?php echo $template_field_id; ?>' 
-									<?php checked( count( $current_templates ) > 1, true, true ); ?>/>
-							<label for='bookacti-multiple-select-<?php echo $template_field_id; ?>' ><?php _e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?></label>
+									<?php checked( ( is_array( $current_templates ) && count( $current_templates ) > 1 ), true, true ); ?>/>
+							<label for='bookacti-multiple-select-<?php echo $template_field_id; ?>' ><?php _e( 'Multiple selection', 'booking-activities' ); ?></label>
 						</span>
 					<?php } ?>
 				</p>
@@ -629,15 +679,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<p class="form-field <?php echo $activity_field_id; ?>_field" >
 					<label for="<?php echo $activity_field_id; ?>">
 					<?php
-						echo wp_kses_post( __( 'Activity', BOOKACTI_PLUGIN_NAME ) );
+						echo wp_kses_post( __( 'Activity', 'booking-activities' ) );
 					?>
 					</label>
 					<select id="<?php echo $activity_field_id; ?>" 
-							name="<?php echo $activity_field_id; if( count( $current_activities ) > 1 ) { echo '[]'; } ?>" 
+							name="<?php echo $activity_field_id; if( is_array( $current_activities ) && count( $current_activities ) > 1 ) { echo '[]'; } ?>" 
 							class="select short" 
 							<?php 
 							if( count( $activities ) > 1 ) { echo 'style="margin-right:10px;"'; } 
-							if( count( $current_activities ) > 1 ) { echo 'multiple'; } 
+							if( is_array( $current_activities ) && count( $current_activities ) > 1 ) { echo 'multiple'; } 
 							?> >
 					<?php 
 						$activities_options = '';
@@ -659,8 +709,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 								   class='bookacti-multiple-select' 
 								   id='bookacti-multiple-select-<?php echo $activity_field_id; ?>' 
 								   data-select-id='<?php echo $activity_field_id; ?>' 
-									<?php checked( count( $current_activities ) > 1, true, true ); ?>/>
-							<label for='bookacti-multiple-select-<?php echo $activity_field_id; ?>' ><?php _e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?></label>
+									<?php checked( ( is_array( $current_activities ) && count( $current_activities ) > 1 ), true, true ); ?>/>
+							<label for='bookacti-multiple-select-<?php echo $activity_field_id; ?>' ><?php _e( 'Multiple selection', 'booking-activities' ); ?></label>
 						</span>
 					<?php } ?>
 				</p>
@@ -677,7 +727,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<p class="form-field <?php echo $groups_field_id; ?>_field" >
 					<label for="<?php echo $groups_field_id; ?>">
 					<?php
-						echo wp_kses_post( __( 'Group category', BOOKACTI_PLUGIN_NAME ) );
+						echo wp_kses_post( __( 'Group category', 'booking-activities' ) );
 					?>
 					</label>
 					<select id="<?php echo $groups_field_id; ?>" 
@@ -687,7 +737,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							if( count( $categories ) > 1 ) { echo 'style="margin-right:10px;"'; } 
 							if( is_array( $current_categories ) && count( $current_categories ) > 1 ) { echo 'multiple'; } 
 							?> >
-						<option value='none' <?php if( count( $current_categories ) > 1 ) { echo 'disabled'; } ?> ><?php _ex( 'None', 'About group category', BOOKACTI_PLUGIN_NAME ); ?></option>
+						<option value='none' <?php if( count( $current_categories ) > 1 ) { echo 'disabled'; } ?> ><?php _ex( 'None', 'About group category', 'booking-activities' ); ?></option>
 					<?php 
 						$groups_options	= '';
 						foreach( $categories as $category ) {
@@ -712,7 +762,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 								   id='bookacti-multiple-select-<?php echo $groups_field_id; ?>' 
 								   data-select-id='<?php echo $groups_field_id; ?>' 
 									<?php echo $checked; ?> />
-							<label for='bookacti-multiple-select-<?php echo $groups_field_id; ?>' ><?php _e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?></label>
+							<label for='bookacti-multiple-select-<?php echo $groups_field_id; ?>' ><?php _e( 'Multiple selection', 'booking-activities' ); ?></label>
 						</span>
 					<?php } ?>
 				</p>
@@ -734,11 +784,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						</span>
 						<label for='<?php echo $groups_only_field_id; ?>' >
 						<?php
-							echo wp_kses_post( __( 'Display only the groups', BOOKACTI_PLUGIN_NAME ) );
+							echo wp_kses_post( __( 'Display only the groups', 'booking-activities' ) );
 						?>
 						</label>
 						<?php
-							$tip = __( 'Display only groups of events if checked. Else, also display the other single events (if any).', BOOKACTI_PLUGIN_NAME );
+							$tip = __( 'Display only groups of events if checked. Else, also display the other single events (if any).', 'booking-activities' );
 							echo wc_help_tip( $tip );
 						?>
 					</span>
@@ -760,11 +810,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						</span>
 						<label for='<?php echo $groups_events_alone_field_id; ?>' >
 						<?php
-							echo wp_kses_post( __( "Allow to book grouped events also as single events", BOOKACTI_PLUGIN_NAME ) );
+							echo wp_kses_post( __( "Allow to book grouped events also as single events", 'booking-activities' ) );
 						?>
 						</label>
 						<?php
-							$tip = __( 'When a customer picks an event belonging to a group, let him choose between the group or the event alone.', BOOKACTI_PLUGIN_NAME );
+							$tip = __( 'When a customer picks an event belonging to a group, let him choose between the group or the event alone.', 'booking-activities' );
 							echo wc_help_tip( $tip );
 						?>
 					</span>
@@ -780,17 +830,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Save custom activity product type and activity tab content
 	 * @version 1.5.0
+	 * @version 1.7.18
 	 * @param int $post_id
 	 */
 	function bookacti_save_custom_product_type_and_tab_content( $post_id ) { 
 		
 		if( ! empty( $_POST['_bookacti_is_activity'] ) ) {
 			update_post_meta( $post_id, '_bookacti_is_activity', sanitize_text_field( 'yes' ) );
-			
-			//Force the product to be flagged as virtual if it is an activity
-			if( empty( $_POST['_virtual'] ) ) {
-				update_post_meta( $post_id, '_virtual', wc_clean( 'yes' ) );
-			}
 		} else {
 			update_post_meta( $post_id, '_bookacti_is_activity', sanitize_text_field( 'no' ) );
 		}
@@ -844,7 +890,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Add custom variation product type option
-	 * @version 1.5.0
+	 * @version 1.7.14
 	 * @param int $loop
 	 * @param array $variation_data
 	 * @param WP_Post $variation
@@ -855,16 +901,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			<input type='hidden' name='bookacti_variable_is_activity[<?php echo $loop; ?>]' value='no' />
 			<input 
 				type='checkbox' 
-				id='bookacti_variable_is_activity[<?php echo esc_attr( $loop ); ?>]' 
+				id='bookacti_variable_is_activity_<?php echo esc_attr( $loop ); ?>' 
 				class='checkbox bookacti_variable_is_activity' 
 				name='bookacti_variable_is_activity[<?php echo esc_attr( $loop ); ?>]' 
 				value='yes'
 				<?php checked( 'yes', esc_attr( get_post_meta( $variation->ID, 'bookacti_variable_is_activity', true ) ), true ); ?> 
 			/> 
-			<?php esc_html_e( 'Activity', BOOKACTI_PLUGIN_NAME ); ?> 
+			<?php esc_html_e( 'Activity', 'booking-activities' ); ?> 
 			<?php 
 				/* translators: Help tip to explain why and when you should check the 'Activity' type of product in WooCommerce */
-				echo wc_help_tip( esc_html__( 'Enable this option if the product is a bookable activity', BOOKACTI_PLUGIN_NAME ) ); 
+				echo wc_help_tip( esc_html__( 'Enable this option if the product is a bookable activity', 'booking-activities' ) ); 
 			?>
 		</label>
 	<?php
@@ -874,7 +920,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Add custom fields for activity variation product type
-	 * @version 1.4.0
+	 * @version 1.7.16
 	 * @param int $loop
 	 * @param array $variation_data
 	 * @param WP_Post $variation
@@ -931,12 +977,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		<div class='show_if_variation_activity <?php echo $is_active; ?>'>
 			
 			<p class='form-row form-row-full bookacti-woo-title'>
-				<strong><?php _e( 'Activity', BOOKACTI_PLUGIN_NAME ) ?></strong>
+				<strong><?php _e( 'Activity', 'booking-activities' ) ?></strong>
 			</p>
 			
 			
 			<p class='form-row form-row-full' >
-				<label for='<?php echo $form_id . '_' . esc_attr( $loop ); ?>' ><?php esc_html_e( 'Booking form', BOOKACTI_PLUGIN_NAME ); ?></label>
+				<label for='<?php echo $form_id . '_' . esc_attr( $loop ); ?>' ><?php esc_html_e( 'Booking form', 'booking-activities' ); ?></label>
 				<select name='<?php echo $form_id; ?>[<?php echo esc_attr( $loop ); ?>]' 
 						id='<?php echo $form_id . '_' . esc_attr( $loop ); ?>' 
 						class='<?php echo $form_id; ?>' 
@@ -945,7 +991,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<?php
 					/** START BACKWARD COMPATIBILITY < 1.5.0 **/
 					if( $current_templates ) { 
-						echo '<option value="0" selected >' . esc_html__( 'Use the deprecated settings', BOOKACTI_PLUGIN_NAME ) . '</option>';
+						echo '<option value="0" selected >' . esc_html__( 'Use the deprecated settings', 'booking-activities' ) . '</option>';
 					}
 					/** END BACKWARD COMPATIBILITY < 1.5.0 **/
 					
@@ -970,12 +1016,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<?php 
 					if( $can_edit_forms ) {
 						if( $forms_nb ) {
-							echo '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) . '" target="_blank">' 
-									. __( 'Edit this form', BOOKACTI_PLUGIN_NAME ) 
+							echo '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) ) . '" target="_blank">' 
+									. __( 'Edit this form', 'booking-activities' ) 
 								. '</a>';
 						} else {
-							echo '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=new' ) . '" target="_blank">' 
-									. __( 'Create a form', BOOKACTI_PLUGIN_NAME ) 
+							echo '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=new' ) ) . '" target="_blank">' 
+									. __( 'Create a form', 'booking-activities' ) 
 								. '</a>';
 						}
 					}
@@ -993,32 +1039,26 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<span>
 				<?php 
 				/* translators: %1$s and %2$s are <a> and </a> tags to go to the admin booking forms page. */
-					echo sprintf( esc_html__( 'As of Booking Activities 1.5, calendar settings have been moved to %1$sbooking forms%2$s.', BOOKACTI_PLUGIN_NAME ),
-								  '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms' ) . '" target="_blank">',
+					echo sprintf( esc_html__( 'As of Booking Activities 1.5, calendar settings have been moved to %1$sbooking forms%2$s.', 'booking-activities' ),
+								  '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms' ) ) . '" target="_blank">',
 								  '</a>' );
 					if( ! $current_form ) {
-						echo '<br/>' . esc_html__( 'Please manually migrate your settings as soon as possible or click on this button to do it automatically:', BOOKACTI_PLUGIN_NAME )
-						. ' <a href="#" class="button bookacti-generate-variation-booking-form" data-loop="' . esc_attr( $loop ) . '">' . esc_html__( 'Generate the booking form', BOOKACTI_PLUGIN_NAME ) . '</a>';
+						echo '<br/>' . esc_html__( 'Please manually migrate your settings as soon as possible or click on this button to do it automatically:', 'booking-activities' )
+						. ' <a href="#" class="button bookacti-generate-variation-booking-form" data-loop="' . esc_attr( $loop ) . '">' . esc_html__( 'Generate the booking form', 'booking-activities' ) . '</a>';
 					}
 					
-					echo '<br/>' . __( 'However, if you still need to access your old settings, click on this link:', BOOKACTI_PLUGIN_NAME ) 
-						. ' <a href="#" class="bookacti-show-deprecated">' . esc_html__( 'Show the deprecated settings', BOOKACTI_PLUGIN_NAME )  . '</a>';
+					echo '<br/>' . __( 'However, if you still need to access your old settings, click on this link:', 'booking-activities' ) 
+						. ' <a href="#" class="bookacti-show-deprecated">' . esc_html__( 'Show the deprecated settings', 'booking-activities' )  . '</a>';
 				?>
 				</span>
 			</p>
 			
 				
 			<p class='form-row form-row-full bookacti-deprecated-hidden'>
-				<label for='bookacti_variable_booking_method_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Booking method', BOOKACTI_PLUGIN_NAME ); ?></label>
+				<label for='bookacti_variable_booking_method_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Booking method', 'booking-activities' ); ?></label>
 				<select name='bookacti_variable_booking_method[<?php echo esc_attr( $loop ); ?>]' id='bookacti_variable_booking_method_<?php echo esc_attr( $loop ); ?>' class='bookacti_variable_booking_method' data-loop='<?php echo esc_attr( $loop ); ?>' >
 					<option value='parent' <?php selected( true, $is_default_booking_method, true ); ?> >
-						<?php esc_html_e( 'Parent setting', BOOKACTI_PLUGIN_NAME ); ?>
-					</option>
-					<option value='site' <?php selected( 'site', esc_attr( $current_booking_method ), true ); ?> >
-						<?php 
-							/* translators: This is an option in a select box that means 'Use the setting of the whole website' */
-							esc_html_e( 'Site setting', BOOKACTI_PLUGIN_NAME ); 
-						?>
+						<?php esc_html_e( 'Parent setting', 'booking-activities' ); ?>
 					</option>
 					<?php
 					$available_booking_methods = bookacti_get_available_booking_methods();
@@ -1033,8 +1073,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			
 			
 			<p class='form-row form-row-full bookacti-deprecated-hidden'>
-				<label for='bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Calendar', BOOKACTI_PLUGIN_NAME ); ?></label>
-				<select name='bookacti_variable_template[<?php echo esc_attr( $loop ); ?>]<?php if( count( $current_templates ) > 1 ) { echo '[]'; } ?>' 
+				<label for='bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Calendar', 'booking-activities' ); ?></label>
+				<select name='bookacti_variable_template[<?php echo esc_attr( $loop ); ?>]<?php if( is_array( $current_templates ) && count( $current_templates ) > 1 ) { echo '[]'; } ?>' 
 						id='bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' 
 						class='bookacti_variable_template' 
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
@@ -1048,7 +1088,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						<option value='parent' <?php selected( true, $is_default_template, true ); ?> >
 							<?php 
 								/* translators: This is an option in a select box that means 'Use the setting of the parent' */
-								esc_html_e( 'Parent setting', BOOKACTI_PLUGIN_NAME ); 
+								esc_html_e( 'Parent setting', 'booking-activities' ); 
 							?>
 						</option>
 					<?php
@@ -1070,7 +1110,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					?>
 				</select>
 				<?php if( count( $templates ) > 1 ) { 
-					$checked = is_array( $current_templates ) ? checked( count( $current_templates ) > 1, true, false ) : '';
+					$checked = is_array( $current_templates ) ? checked( ( is_array( $current_templates ) && count( $current_templates ) > 1 ), true, false ) : '';
 				?>
 					<span class='bookacti-multiple-select-container' >
 						<input type='checkbox' 
@@ -1078,15 +1118,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							   id='bookacti-multiple-select-bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' 
 							   data-select-id='bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' 
 								<?php echo $checked; ?> />
-						<label for='bookacti-multiple-select-bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' ><?php _e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?></label>
+						<label for='bookacti-multiple-select-bookacti_variable_template_<?php echo esc_attr( $loop ); ?>' ><?php _e( 'Multiple selection', 'booking-activities' ); ?></label>
 					</span>
 				<?php } ?>
 			</p>
 			
 			
 			<p class='form-row form-row-full bookacti-deprecated-hidden'>
-				<label for='bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Activity', BOOKACTI_PLUGIN_NAME ); ?></label>
-				<select name='bookacti_variable_activity[<?php echo esc_attr( $loop ); ?>]<?php if( count( $current_activities ) > 1 ) { echo '[]'; } ?>' 
+				<label for='bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Activity', 'booking-activities' ); ?></label>
+				<select name='bookacti_variable_activity[<?php echo esc_attr( $loop ); ?>]<?php if( is_array( $current_activities ) && count( $current_activities ) > 1 ) { echo '[]'; } ?>' 
 						id='bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' 
 						class='bookacti_variable_activity' 
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
@@ -1098,7 +1138,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<option value='parent' <?php selected( true, $is_default_activity, true ); ?> >
 						<?php 
 							/* translators: This is an option in a select box that means 'Use the setting of the parent' */
-							esc_html_e( 'Parent setting', BOOKACTI_PLUGIN_NAME ); 
+							esc_html_e( 'Parent setting', 'booking-activities' ); 
 						?>
 					</option>
 					<?php
@@ -1117,7 +1157,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					?>
 				</select>
 				<?php if( count( $activities ) > 1 ) { 
-					$checked = is_array( $current_activities ) ? checked( count( $current_activities ) > 1, true, false ) : '';
+					$checked = is_array( $current_activities ) ? checked( (is_array( $current_activities ) && count( $current_activities ) > 1 ), true, false ) : '';
 				?>
 					<span class='bookacti-multiple-select-container' >
 						<input type='checkbox' 
@@ -1125,15 +1165,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							   id='bookacti-multiple-select-bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' 
 							   data-select-id='bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' 
 								<?php echo $checked; ?> />
-						<label for='bookacti-multiple-select-bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' ><?php _e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?></label>
+						<label for='bookacti-multiple-select-bookacti_variable_activity_<?php echo esc_attr( $loop ); ?>' ><?php _e( 'Multiple selection', 'booking-activities' ); ?></label>
 					</span>
 				<?php } ?>
 			</p>
 			
 			
 			<p class='form-row form-row-full bookacti-deprecated-hidden'>
-				<label for='bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Group category', BOOKACTI_PLUGIN_NAME ); ?></label>
-				<select name='bookacti_variable_group_categories[<?php echo esc_attr( $loop ); ?>]<?php if( count( $current_group_categories ) > 1 ) { echo '[]'; } ?>' 
+				<label for='bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' ><?php esc_html_e( 'Group category', 'booking-activities' ); ?></label>
+				<select name='bookacti_variable_group_categories[<?php echo esc_attr( $loop ); ?>]<?php if( is_array( $current_group_categories ) && count( $current_group_categories ) > 1 ) { echo '[]'; } ?>' 
 						id='bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' 
 						class='bookacti_variable_group_categories' 
 						data-loop='<?php echo esc_attr( $loop ); ?>' 
@@ -1145,10 +1185,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<option value='parent' <?php selected( true, $is_default_group_categories, true ); ?> >
 						<?php 
 							/* translators: This is an option in a select box that means 'Use the setting of the parent' */
-							esc_html_e( 'Parent setting', BOOKACTI_PLUGIN_NAME ); 
+							esc_html_e( 'Parent setting', 'booking-activities' ); 
 						?>
 					</option>
-					<option value='none' <?php selected( true, $current_group_categories === 'none', true ) ?> <?php if( count( $current_group_categories ) > 1 ) { echo 'disabled'; } ?>><?php _ex( 'None', 'About group category', BOOKACTI_PLUGIN_NAME ); ?></option>
+					<option value='none' <?php selected( true, $current_group_categories === 'none', true ) ?> <?php if( is_array( $current_group_categories ) && count( $current_group_categories ) > 1 ) { echo 'disabled'; } ?>><?php _ex( 'None', 'About group category', 'booking-activities' ); ?></option>
 					<?php
 					$groups_options	= '';
 					foreach( $categories as $category ) {
@@ -1165,7 +1205,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					?>
 				</select>
 				<?php if( count( $categories ) > 1 ) { 
-					$checked = is_array( $current_group_categories ) ? checked( count( $current_group_categories ) > 1, true, false ) : '';
+					$checked = is_array( $current_group_categories ) ? checked( ( is_array( $current_group_categories ) && count( $current_group_categories ) > 1), true, false ) : '';
 				?>
 					<span class='bookacti-multiple-select-container' >
 						<input type='checkbox' 
@@ -1173,7 +1213,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							   id='bookacti-multiple-select-bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' 
 							   data-select-id='bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' 
 								<?php echo $checked; ?> />
-						<label for='bookacti-multiple-select-bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' ><?php _e( 'Multiple selection', BOOKACTI_PLUGIN_NAME ); ?></label>
+						<label for='bookacti-multiple-select-bookacti_variable_group_categories_<?php echo esc_attr( $loop ); ?>' ><?php _e( 'Multiple selection', 'booking-activities' ); ?></label>
 					</span>
 				<?php } ?>
 			</p>
@@ -1196,11 +1236,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					</span>
 					<label for='<?php echo 'bookacti_variable_groups_only_' . esc_attr( $loop ); ?>' >
 					<?php
-						echo wp_kses_post( __( 'Display only the groups', BOOKACTI_PLUGIN_NAME ) );
+						echo wp_kses_post( __( 'Display only the groups', 'booking-activities' ) );
 					?>
 					</label>
 					<?php
-						$tip = __( 'Display only groups of events if checked. Else, also display the other single events (if any).', BOOKACTI_PLUGIN_NAME );
+						$tip = __( 'Display only groups of events if checked. Else, also display the other single events (if any).', 'booking-activities' );
 						echo wc_help_tip( $tip );
 					?>
 				</span>
@@ -1221,11 +1261,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					</span>
 					<label for='<?php echo 'bookacti_variable_groups_single_events_' . esc_attr( $loop ); ?>' >
 					<?php
-						echo wp_kses_post( __( "Allow to book grouped events also as single events", BOOKACTI_PLUGIN_NAME ) );
+						echo wp_kses_post( __( "Allow to book grouped events also as single events", 'booking-activities' ) );
 					?>
 					</label>
 					<?php
-						$tip = __( 'When a customer picks an event belonging to a group, let him choose between the group or the event alone.', BOOKACTI_PLUGIN_NAME );
+						$tip = __( 'When a customer picks an event belonging to a group, let him choose between the group or the event alone.', 'booking-activities' );
 						echo wc_help_tip( $tip );
 					?>
 				</span>
@@ -1239,7 +1279,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Save custom variation product
-	 * @version 1.5.0
+	 * @version 1.7.18
 	 * @param int $post_id
 	 */
 	function bookacti_save_variation_option( $post_id ) {
@@ -1255,11 +1295,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				if ( isset( $_POST[ 'bookacti_variable_is_activity' ][ $key ] ) ) {
 					$variable_is_activity = $_POST[ 'bookacti_variable_is_activity' ][ $key ] === 'yes' ? 'yes' : 'no';
 					update_post_meta( $variation_id, 'bookacti_variable_is_activity', $variable_is_activity );
-
-					// Force the variation to be flagged as virtual if it is an activity
-					if( $variable_is_activity === 'yes' ) {
-						update_post_meta( $variation_id, '_virtual', 'yes' );
-					}
 				}
 				
 				// Save form
@@ -1276,8 +1311,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					// Build array of available booking methods
 					$avail_booking_methods = array_keys( bookacti_get_available_booking_methods() );
 					$avail_booking_methods[] = 'parent';
-					$avail_booking_methods[] = 'site';
-
+					
 					// Check selected booking methods against available ones
 					$sanitized_booking_method	= sanitize_title_with_dashes( $_POST[ 'bookacti_variable_booking_method' ][ $key ] );
 					$variable_booking_method	= in_array( $sanitized_booking_method, $avail_booking_methods, true ) ? $sanitized_booking_method : 'parent';
@@ -1378,6 +1412,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * AJAX Controller - Migrate product or variation settings to a new booking form
 	 * @since 1.5.0
+	 * @version 1.7.17
 	 */
 	function bookacti_controller_migrate_product_settings_to_booking_form() {
 		$json_action = 'migrate_product_settings';
@@ -1396,7 +1431,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$return_array = array(
 				'status' => 'failed',
 				'error' => 'invalid_product',
-				'message' => esc_html__( 'Invalid product.', BOOKACTI_PLUGIN_NAME )
+				'message' => esc_html__( 'Invalid product.', 'booking-activities' )
 			);
 			bookacti_send_json( $return_array, $json_action );
 		}
@@ -1404,9 +1439,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Format product meta
 		$booking_method		= get_post_meta( $product_id, '_bookacti_booking_method', true );
 		$group_categories	= get_post_meta( $product_id, '_bookacti_group_categories', true );
-		if( ! $group_categories ) { $group_categories = false; }
+		if( ! $group_categories ) { $group_categories = array( 'none' ); }
 		$product_booking_system_meta = array(
-			'method'				=> $booking_method !== 'site' ? $booking_method : bookacti_get_setting_value( 'bookacti_general_settings', 'booking_method' ),
+			'method'				=> $booking_method,
 			'calendars'				=> get_post_meta( $product_id, '_bookacti_template', true ),
 			'activities'			=> get_post_meta( $product_id, '_bookacti_activity', true ),
 			'group_categories'		=> $group_categories,
@@ -1421,14 +1456,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$return_array = array(
 					'status'	=> 'failed',
 					'error'		=> 'invalid_variation',
-					'message'	=> esc_html__( 'Invalid product.', BOOKACTI_PLUGIN_NAME )
+					'message'	=> esc_html__( 'Invalid product.', 'booking-activities' )
 				);
 				bookacti_send_json( $return_array, $json_action );
 			}
 			
 			// Format variation meta
 			$booking_method		= get_post_meta( $variation_id, 'bookacti_variable_booking_method', true );
-			if( $booking_method === 'site' ) { $booking_method = bookacti_get_setting_value( 'bookacti_general_settings', 'booking_method' ); }
 			$calendars			= get_post_meta( $variation_id, 'bookacti_variable_template', true );
 			$activities			= get_post_meta( $variation_id, 'bookacti_variable_activity', true );
 			$group_categories	= get_post_meta( $variation_id, 'bookacti_variable_group_categories', true );
@@ -1461,7 +1495,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$return_array = array(
 				'status'	=> 'failed',
 				'error'		=> 'form_not_created',
-				'message'	=> esc_html__( 'An error occurs while trying to create the form.', BOOKACTI_PLUGIN_NAME )
+				'message'	=> esc_html__( 'An error occurs while trying to create the form.', 'booking-activities' )
 			);
 			bookacti_send_json( $return_array, $json_action );
 		}
@@ -1477,9 +1511,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		// Insert calendar metadata
 		$template_data = bookacti_get_mixed_template_data( $booking_system_meta[ 'calendars' ], false );
-		$default_calendar_meta				= $template_data[ 'settings' ];
-		$default_calendar_meta[ 'start' ]	= $template_data[ 'start' ];
-		$default_calendar_meta[ 'end' ]		= $template_data[ 'end' ];
+		$default_calendar_meta = $template_data[ 'settings' ];
 		$raw_calendar_field_meta = array_merge( $default_calendar_meta, $booking_system_meta );
 		$meta_updated = bookacti_update_form_field_meta( $raw_calendar_field_meta, 'calendar', $form_id );
 		
@@ -1490,25 +1522,25 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			'message'		=> array()
 		);
 		
-		$edit_form_link = ' <a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id ) . '" target="_blank">' 
-							. esc_html__( 'Edit the form', BOOKACTI_PLUGIN_NAME ) 
+		$edit_form_link = ' <a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id ) ) . '" target="_blank">' 
+							. esc_html__( 'Edit the form', 'booking-activities' ) 
 						. '</a>';
 		
 		if( $meta_updated !== false && $bound !== false ) {
-			$return_array[ 'message' ][] = esc_html__( 'The booking form has been created, configured and bound to the product. The migration is complete.', BOOKACTI_PLUGIN_NAME ) . $edit_form_link;
+			$return_array[ 'message' ][] = esc_html__( 'The booking form has been created, configured and bound to the product. The migration is complete.', 'booking-activities' ) . $edit_form_link;
 		} else {
-			$return_array[ 'message' ][] = esc_html__( 'The booking form has been created, but a problem occurred.', BOOKACTI_PLUGIN_NAME ) . $edit_form_link;
+			$return_array[ 'message' ][] = esc_html__( 'The booking form has been created, but a problem occurred.', 'booking-activities' ) . $edit_form_link;
 		}
 		
 		if( $meta_updated === false ) { 
 			$return_array[ 'error' ]	= 'meta_not_inserted';
-			$return_array[ 'message' ][]= esc_html__( 'The form hasn\'t been properly configured. Please configure it manually.', BOOKACTI_PLUGIN_NAME );
+			$return_array[ 'message' ][]= esc_html__( 'The form hasn\'t been properly configured. Please configure it manually.', 'booking-activities' );
 			bookacti_send_json( $return_array, $json_action );
 		}
 		
 		if( $bound === false ) { 
 			$return_array[ 'error' ]	= 'not_bound';
-			$return_array[ 'message' ][]= esc_html__( 'The form isn\'t bound to the product. Please refresh the page, bind it manually, and update the product.', BOOKACTI_PLUGIN_NAME );
+			$return_array[ 'message' ][]= esc_html__( 'The form isn\'t bound to the product. Please refresh the page, bind it manually, and update the product.', 'booking-activities' );
 		}
 		
 		// Send form id and title
@@ -1526,7 +1558,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 	/**
 	 * Set Booking Activities roles and capabilities related to WooCommerce
-	 * @version 1.5.0
+	 * @version 1.7.12
 	 */
 	function bookacti_set_role_and_cap_for_woocommerce() {
 		$shop_manager = get_role( 'shop_manager' );
@@ -1541,7 +1573,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$shop_manager->add_cap( 'bookacti_create_activities' );
 		$shop_manager->add_cap( 'bookacti_edit_activities' );
 		$shop_manager->add_cap( 'bookacti_delete_activities' );
-		$shop_manager->add_cap( 'bookacti_create_bookings' );
 		$shop_manager->add_cap( 'bookacti_edit_bookings' );
 		$shop_manager->add_cap( 'bookacti_delete_bookings' );
 	}
@@ -1562,7 +1593,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Unset Booking Activities roles and capabilities related to WooCommerce
-	 * @version 1.5.0
+	 * @version 1.7.12
 	 */
 	function bookacti_unset_role_and_cap_for_woocommerce() {
 		$shop_manager = get_role( 'shop_manager' );
@@ -1577,7 +1608,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$shop_manager->remove_cap( 'bookacti_create_activities' );
 		$shop_manager->remove_cap( 'bookacti_edit_activities' );
 		$shop_manager->remove_cap( 'bookacti_delete_activities' );
-		$shop_manager->remove_cap( 'bookacti_create_bookings' );
 		$shop_manager->remove_cap( 'bookacti_edit_bookings' );
 		$shop_manager->remove_cap( 'bookacti_delete_bookings' );
 	}

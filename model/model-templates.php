@@ -9,8 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * Fetch all events of a template or an event
 	 * 
 	 * @since 1.1.0 (replace bookacti_fetch_events from 1.0.0)
-	 * @version 1.2.2
-	 * 
+	 * @version 1.7.3
 	 * @global wpdb $wpdb
 	 * @param int $template_id
 	 * @param int $event_id
@@ -63,7 +62,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						AND (	UNIX_TIMESTAMP( CONVERT_TZ( E.start, %s, @@global.time_zone ) ) >= 
 								UNIX_TIMESTAMP( CONVERT_TZ( %s, %s, @@global.time_zone ) ) 
 							AND
-								UNIX_TIMESTAMP( CONVERT_TZ( E.end, %s, @@global.time_zone ) ) <= 
+								UNIX_TIMESTAMP( CONVERT_TZ( E.start, %s, @@global.time_zone ) ) <= 
 								UNIX_TIMESTAMP( CONVERT_TZ( ( %s + INTERVAL 24 HOUR ), %s, @@global.time_zone ) ) 
 							) 
 					) 
@@ -112,13 +111,23 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		$events = $wpdb->get_results( $prep_query, OBJECT );
 
 		// Transform raw events from database to array of individual events
-		$events_array = bookacti_get_events_array_from_db_events( $events, true, $interval );
+		$events_array = bookacti_get_events_array_from_db_events( $events, true, $interval, false );
 
 		return $events_array;
 	}
 	
 	
-    //INSERT AN EVENT
+	/**
+	 * Insert an event
+	 * @global wpdb $wpdb
+	 * @param int $template_id
+	 * @param int $activity_id
+	 * @param string $event_title
+	 * @param string $event_start
+	 * @param string $event_end
+	 * @param int $availability
+	 * @return int
+	 */
     function bookacti_insert_event( $template_id, $activity_id, $event_title, $event_start, $event_end, $availability = 0 ) {
         global $wpdb;
 
@@ -340,7 +349,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Unbind selected occurence of an event
 	 * 
-	 * @version 1.4.4
+	 * @version 1.7.0
 	 * @global wpdb $wpdb
 	 * @param int $event_id
 	 * @param string $event_start
@@ -367,7 +376,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		// Create an exception on the day of the occurence
         $dates_excep_array = array ( substr( $event_start, 0, 10 ) );
-        $insert_excep = bookacti_insert_exeptions( $event_id, $dates_excep_array );
+        $insert_excep = bookacti_insert_exceptions( $event_id, $dates_excep_array );
 		
 		// If the event was booked, move its bookings to the new single event
 		$bookings_moved = $wpdb->update( 
@@ -391,8 +400,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Unbind booked occurences of an event
 	 * 
-	 * @version 1.2.2
-	 * 
+	 * @version 1.7.0
 	 * @global wpdb $wpdb
 	 * @param int $event_id
 	 * @return int
@@ -425,7 +433,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 			// Create an exception on the day of the occurence
 			$dates_excep_array = array ( substr( $event_to_unbind->event_start, 0, 10 ) );
-			bookacti_insert_exeptions( $duplicated_event_id, $dates_excep_array );
+			bookacti_insert_exceptions( $duplicated_event_id, $dates_excep_array );
 		}
 
 		// Set the smallest repeat period possible to the original event
@@ -458,13 +466,18 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$date_timestamp = strtotime( '+1 day', $date_timestamp );
 			$date = date( 'Y-m-d', $date_timestamp );
 		}
-		bookacti_insert_exeptions( $event_id, $dates_excep_array );
+		bookacti_insert_exceptions( $event_id, $dates_excep_array );
 
 		return $duplicated_event_id;
     }
     
 	
-    //Duplicate an event and its exceptions and return its ID
+	/**
+	 * Duplicate an event and its exceptions and return its ID
+	 * @global wpdb $wpdb
+	 * @param int $event_id
+	 * @return int|false
+	 */
     function bookacti_duplicate_event( $event_id ) {
         global $wpdb;
 
@@ -587,8 +600,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 // EXCEPTIONS
-    //INSERT EXCEPTIONS
-    function bookacti_insert_exeptions( $event_id, $dates_excep_array ) {
+	
+	/**
+	 * Insert exceptions for a given recurring event
+	 * @since 1.7.0 (was bookacti_insert_exeptions before)
+	 * @global wpdb $wpdb
+	 * @param int $event_id
+	 * @param array $dates_excep_array
+	 * @return boolean
+	 */
+    function bookacti_insert_exceptions( $event_id, $dates_excep_array ) {
         global $wpdb;
 
         //Check if the exception already exists
@@ -625,7 +646,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
     }
 	
 	
-	// DUPLICATE EXCEPTIONS
+	/**
+	 * Duplicate exceptions
+	 * @global wpdb $wpdb
+	 * @param int $old_event_id
+	 * @param int $new_event_id
+	 * @return int|false
+	 */
 	function bookacti_duplicate_exceptions( $old_event_id, $new_event_id ) {
 		global $wpdb;
 
@@ -641,7 +668,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
     
-    // REMOVE EXCEPTIONS
+	/**
+	 * Remove exceptions of a given recurring event
+	 * @global wpdb $wpdb
+	 * @param int $event_id
+	 * @param array $dates_excep_array
+	 * @return int|false
+	 */
     function bookacti_remove_exceptions( $event_id, $dates_excep_array = array() ) {
         global $wpdb;
         
@@ -1500,10 +1533,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 
 // TEMPLATES
-
+	
 	/**
-	 * Get templates data
-	 * @version 1.6.0
+	 * Get templates
+	 * @version 1.7.3
 	 * @global wpdb $wpdb
 	 * @param array $template_ids
 	 * @param boolean $ignore_permissions
@@ -1511,26 +1544,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return array
 	 */
     function bookacti_fetch_templates( $template_ids = array(), $ignore_permissions = false, $user_id = 0 ) {
-        
 		if( is_numeric( $template_ids ) ) { $template_ids = array( $template_ids ); }
-		
-		global $wpdb;
-		
-        $query  = 'SELECT id, title, start_date as start, end_date as end, active '
-				. ' FROM ' . BOOKACTI_TABLE_TEMPLATES 
-				. ' WHERE active = 1';
-		
-		if( $template_ids ) {
-			$query  .= ' AND id IN ( %d';
-			for( $i=1,$len=count($template_ids); $i<$len; ++$i ) {
-				$query  .= ', %d';
-			}
-			$query  .= ' ) ';
-			$query = $wpdb->prepare( $query, $template_ids );
-		}
-		
-        $templates = $wpdb->get_results( $query, ARRAY_A );
-		
+
 		// Check if we need to check permissions
 		if( ! $user_id ) { $user_id = get_current_user_id(); }
 		if( ! $ignore_permissions ) {
@@ -1539,29 +1554,64 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$ignore_permissions = true;
 			}
 		}
-		
-		$templates_data = array();
-		foreach( $templates as $template ) {
-			$template_id = $template[ 'id' ];
-			$template[ 'admin' ] = bookacti_get_managers( 'template', $template_id );
-			
-			// Check permission
-			if( ! $ignore_permissions ) {
-				if( empty( $template[ 'admin' ] ) || ! in_array( $user_id, $template[ 'admin' ], true ) ) {
-					continue;
-				}
-			}
-			
-			$template[ 'settings' ] = bookacti_get_metadata( 'template', $template_id );
-			
-			$templates_data[ $template_id ] = $template;
+
+		global $wpdb;
+		$variables = array();
+
+		if( $ignore_permissions ) {
+			$query = 'SELECT T.id, T.title, T.start_date as start, T.end_date as end, T.active '
+				. ' FROM ' . BOOKACTI_TABLE_TEMPLATES . ' as T '
+				. ' WHERE T.active = 1 ';
+		} else {
+			$query = 'SELECT T.id, T.title, T.start_date as start, T.end_date as end, T.active '
+				. ' FROM ' . BOOKACTI_TABLE_TEMPLATES . ' as T, ' . BOOKACTI_TABLE_PERMISSIONS . ' as P '
+				. ' WHERE T.active = 1 '
+				. ' AND T.id = P.object_id '
+				. ' AND P.object_type = "template" '
+				. ' AND P.user_id = %d ';
+			$variables[] = $user_id;
 		}
-		
-        return $templates_data;
+
+		if( $template_ids ) {
+			$query  .= ' AND T.id IN ( %d';
+			for( $i=1,$len=count($template_ids); $i<$len; ++$i ) {
+				$query  .= ', %d';
+			}
+			$query  .= ' ) ';
+			$variables = array_merge( $variables, $template_ids );
+		}
+
+		$order_by = apply_filters( 'bookacti_templates_list_order_by', array( 'T.title', 'T.id' ) );
+		if( $order_by && is_array( $order_by ) ) {
+			$query .= ' ORDER BY ';
+			for( $i=0,$len=count($order_by); $i<$len; ++$i ) {
+				$query .= $order_by[ $i ] . ' ASC';
+				if( $i < $len-1 ) { $query .= ', '; }
+			}
+		}
+
+		if( $variables ) {
+			$query = $wpdb->prepare( $query, $variables );
+		}
+
+		$templates = $wpdb->get_results( $query, ARRAY_A );
+
+		$templates_by_id = array();
+		foreach( $templates as $template ) {
+			$templates_by_id[ $template[ 'id' ] ] = $template;
+		}
+
+		return $templates_by_id;
     }
 	
 	
-    // GET TEMPLATE
+	/**
+	 * Get template data, metadata and managers
+	 * @global wpdb $wpdb
+	 * @param int $template_id
+	 * @param OBJECT|ARRAY_A $return_type
+	 * @return object|array
+	 */
     function bookacti_get_template( $template_id, $return_type = OBJECT ) {
         
 		$return_type = $return_type === OBJECT ? OBJECT : ARRAY_A;
@@ -1585,7 +1635,17 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
     }
 	
 	
-    //CREATE NEW TEMPLATE
+	/**
+	 * Create a new template
+	 * @global wpdb $wpdb
+	 * @param string $template_title
+	 * @param string $template_start
+	 * @param string $template_end
+	 * @param array $template_managers
+	 * @param array $template_meta
+	 * @param int $duplicated_template_id
+	 * @return int
+	 */
     function bookacti_insert_template( $template_title, $template_start, $template_end, $template_managers, $template_meta, $duplicated_template_id = 0 ) { 
        global $wpdb;
         
@@ -1617,14 +1677,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
     }
 	
 	
-	// DUPLICATE TEMPLATE
+	/**
+	 * Duplicate a template
+	 * @global wpdb $wpdb
+	 * @param int $duplicated_template_id
+	 * @param int $new_template_id
+	 */
 	function bookacti_duplicate_template( $duplicated_template_id, $new_template_id ) {
 		
 		global $wpdb;
 		
 		if( $duplicated_template_id && $new_template_id ) {
 			
-			//Duplicate events without exceptions and their metadata
+			// Duplicate events without exceptions and their metadata
 			$query_event_wo_excep	= ' SELECT id FROM ' . BOOKACTI_TABLE_EVENTS
 									. ' WHERE id NOT IN ( SELECT event_id FROM ' . BOOKACTI_TABLE_EXCEPTIONS . ' ) ' 
 									. ' AND template_id = %d ';
@@ -1646,7 +1711,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				bookacti_duplicate_metadata( 'event', $old_event_id, $new_event_id);
 			}
 			
-			//Duplicate events with exceptions, their exceptions and their metadata
+			// Duplicate events with exceptions, their exceptions and their metadata
 			$query_event_w_excep= ' SELECT id FROM ' . BOOKACTI_TABLE_EVENTS
 								. ' WHERE id IN ( SELECT event_id FROM ' . BOOKACTI_TABLE_EXCEPTIONS . ' ) ' 
 								. ' AND template_id = %d ';
@@ -1679,11 +1744,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
     
 	
-    //DEACTIVATE TEMPLATE
+	/**
+	 * Deactivate a template
+	 * @global wpdb $wpdb
+	 * @param int $template_id
+	 * @return int|false
+	 */
     function bookacti_deactivate_template( $template_id ) {
         global $wpdb;
         
-		//Deactivate the template
         $deactivated = $wpdb->update( 
             BOOKACTI_TABLE_TEMPLATES, 
             array( 
@@ -1730,58 +1799,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	
 // ACTIVITIES
-	/**
-	 * Get activities
-	 * 
-	 * @version 1.4.0
-	 * @global wpdb $wpdb
-	 * @param boolean $allowed_roles_only
-	 * @param OBJECT|ARRAY_A $return_type
-	 * @return array|false
-	 */
-    function bookacti_fetch_activities( $allowed_roles_only = false, $return_type = OBJECT ) {
-        global $wpdb;
-
-        $query = 'SELECT * FROM ' . BOOKACTI_TABLE_ACTIVITIES . ' as A ';
-		
-		// Join the meta table to filter by roles
-		if( $allowed_roles_only ) {
-			$query .= ' LEFT JOIN ( 
-							SELECT meta_value as roles, object_id as activity_id 
-							FROM ' . BOOKACTI_TABLE_META . ' 
-							WHERE object_type = "activity" 
-							AND meta_key = "allowed_roles" 
-						) as M ON M.activity_id = A.id ';
-		}
-
-		$query .= ' WHERE active = 1';
-		
-		// Filter by roles
-		if( $allowed_roles_only ) {
-			$current_user	= wp_get_current_user();
-			$roles			= $current_user->roles;
-			
-			$query .= ' AND ( ( M.roles = "a:0:{}" OR M.roles IS NULL OR M.roles = "" ) ';
-			if( $roles ) {
-				foreach( $roles as $i => $role ) {
-					$query .= ' OR M.roles LIKE %s ';
-					// Prefix and suffix each element of the array
-					$roles[ $i ] = '%' . $wpdb->esc_like( $role ) . '%';
-				}
-				$variables = array_merge( $variables, $roles );
-			}
-			$query .= ' ) ';
-		}
-		
-        $activities = $wpdb->get_results( $query, $return_type );
-		
-		if( $activities === false ) { return false; }
-		if( ! is_array( $activities ) ) { return array(); }
-		
-        return $activities;
-    }
-	
-	
     /**
 	 * Get activity data
 	 * 
@@ -1909,11 +1926,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
     }
     
 	
-    //DEACTIVATE ACIVITY
+	/**
+	 * Deactivate an activity
+	 * @global wpdb $wpdb
+	 * @param int $activity_id
+	 * @return int|false
+	 */
     function bookacti_deactivate_activity( $activity_id ) {
         global $wpdb;
-
-        //Deactivate the activity
+		
         $deactivated = $wpdb->update( 
             BOOKACTI_TABLE_ACTIVITIES, 
             array( 
@@ -1928,7 +1949,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
     }
 	
 	
-	// DEACTIVATE AN EVENT
+	/**
+	 * Deactivate all events of a specific activity from a specific template
+	 * @global wpdb $wpdb
+	 * @param int $activity_id
+	 * @param int $template_id
+	 * @return int|false
+	 */
     function bookacti_deactivate_activity_events( $activity_id, $template_id ) {
         global $wpdb;
         
@@ -1953,7 +1980,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 
 // TEMPLATES X ACTIVITIES ASSOCIATION
-	// INSERT A TEMPLATE X ACTIVITY ASSOCIATION
+	
+	/**
+	 * Insert a template x activity association
+	 * @global wpdb $wpdb
+	 * @param array $template_ids
+	 * @param array $activity_ids
+	 * @return int|false
+	 */
 	function bookacti_insert_templates_x_activities( $template_ids, $activity_ids ) {
 		
 		if( ! is_array( $template_ids ) || empty( $template_ids )
@@ -1984,7 +2018,13 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	}
 	
 	
-	// DELETE A TEMPLATE X ACTIVITY ASSOCIATION
+	/**
+	 * Delete a template x activity association
+	 * @global wpdb $wpdb
+	 * @param array $template_ids
+	 * @param array $activity_ids
+	 * @return int|false
+	 */
 	function bookacti_delete_templates_x_activities( $template_ids, $activity_ids ) {
 		
 		if( ! is_array( $template_ids ) || empty( $template_ids )
@@ -2022,15 +2062,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	
 	/**
 	 * Get activities by template
-	 * 
-	 * @version 1.3.0
-	 * 
+	 * @version 1.7.15
 	 * @global wpdb $wpdb
 	 * @param array $template_ids
 	 * @param boolean $based_on_events Whether to retrieve activities bound to templates or activities bound to events of templates
+	 * @param boolean $get_managers Whether to retrieve the managers
 	 * @return array
 	 */
-	function bookacti_get_activities_by_template( $template_ids = array(), $based_on_events = false ) {
+	function bookacti_get_activities_by_template( $template_ids = array(), $based_on_events = false, $retrieve_managers = false ) {
 		global $wpdb;
 		
 		// If empty, take them all
@@ -2064,38 +2103,60 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 		$query .= ' )';
 		
+		$order_by = apply_filters( 'bookacti_activities_list_order_by', array( 'title', 'id' ) );
+		if( $order_by && is_array( $order_by ) ) {
+			$query .= ' ORDER BY ';
+			for( $i=0,$len=count($order_by); $i<$len; ++$i ) {
+				if( $order_by[ $i ] === 'id' ) { $order_by[ $i ] = 'A.id'; }
+				$query .= $order_by[ $i ] . ' ASC';
+				if( $i < $len-1 ) { $query .= ', '; }
+			}
+		}
+		
 		if( $template_ids ) {
 			$query = $wpdb->prepare( $query, $template_ids );
 		}
 		
-		$activities = $wpdb->get_results( $query, OBJECT );
-
+		$activities = $wpdb->get_results( $query, ARRAY_A );
+		
+		$activity_ids = array();
+		foreach( $activities as $activity ) {
+			$activity_ids[] = $activity[ 'id' ];
+		}
+		
+		$activities_meta = bookacti_get_metadata( 'activity', $activity_ids );
+		
+		if( $retrieve_managers ) {
+			$activities_managers = bookacti_get_managers( 'activity', $activity_ids );
+		}
+		
 		$activities_array = array();
 		foreach( $activities as $activity ) {
-			$activity->admin	= bookacti_get_managers( 'activity', $activity->id );
-			$activity->settings = bookacti_get_metadata( 'activity', $activity->id );
-			$activity->multilingual_title = $activity->title;
-			$activity->title	= apply_filters( 'bookacti_translate_text', $activity->title );
+			$activity[ 'settings' ] = isset( $activities_meta[ $activity[ 'id' ] ] ) ? $activities_meta[ $activity[ 'id' ] ] : array();
+			$activity[ 'multilingual_title' ] = $activity[ 'title' ];
+			$activity[ 'title' ]	= apply_filters( 'bookacti_translate_text', $activity[ 'title' ] );
 
-			$unit_name_singular	= isset( $activity->settings[ 'unit_name_singular' ] )	? $activity->settings[ 'unit_name_singular' ]	: '';
-			$unit_name_plural	= isset( $activity->settings[ 'unit_name_plural' ] )	? $activity->settings[ 'unit_name_plural' ]		: '';
+			$unit_name_singular	= isset( $activity[ 'settings' ][ 'unit_name_singular' ] )	? $activity[ 'settings' ][ 'unit_name_singular' ] : '';
+			$unit_name_plural	= isset( $activity[ 'settings' ][ 'unit_name_plural' ] )	? $activity[ 'settings' ][ 'unit_name_plural' ] : '';
 
-			$activity->settings[ 'unit_name_singular' ] = apply_filters( 'bookacti_translate_text', $unit_name_singular );
-			$activity->settings[ 'unit_name_plural' ]	= apply_filters( 'bookacti_translate_text', $unit_name_plural );
-
-			$activities_array[ $activity->id ] = $activity;
+			$activity[ 'settings' ][ 'unit_name_singular' ] = apply_filters( 'bookacti_translate_text', $unit_name_singular );
+			$activity[ 'settings' ][ 'unit_name_plural' ]	= apply_filters( 'bookacti_translate_text', $unit_name_plural );
+			
+			if( $retrieve_managers ) { 
+				$activity[ 'admin' ] = isset( $activities_managers[ $activity[ 'id' ] ] ) ? $activities_managers[ $activity[ 'id' ] ] : array();
+			}
+			
+			$activities_array[ $activity[ 'id' ] ] = $activity;
 		}
-
+		
 		return $activities_array;
 	}
 	
 	
 	/**
 	 * Get an array of all activity ids bound to designated templates
-	 * 
 	 * @since 1.1.0
-	 * @version 1.5.0
-	 * 
+	 * @version 1.7.16
 	 * @global wpdb $wpdb
 	 * @param array $template_ids
 	 * @param boolean $based_on_events Whether to retrieve activity ids bound to templates or activity ids bound to events of templates
@@ -2103,7 +2164,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	 * @return array
 	 */
 	function bookacti_get_activity_ids_by_template( $template_ids = array(), $based_on_events = false, $allowed_roles_only = false ) {
-		
 		global $wpdb;
 		
 		// Convert numeric to array
@@ -2124,7 +2184,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		}
 		
 		// Join the meta table to filter by roles
-		if( $allowed_roles_only ) {
+		if( $allowed_roles_only && ! is_super_admin() ) {
 			$query .= ' LEFT JOIN ( 
 							SELECT meta_value as roles, object_id as activity_id 
 							FROM ' . BOOKACTI_TABLE_META . ' 
@@ -2132,14 +2192,23 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 							AND meta_key = "allowed_roles" 
 						) as M ';
 			$query .= $based_on_events ? ' ON M.activity_id = E.activity_id ' : ' ON M.activity_id = A.id ';
+			$query .= ' LEFT JOIN ( 
+							SELECT user_id as manager_id, object_id as activity_id
+							FROM ' . BOOKACTI_TABLE_PERMISSIONS . ' 
+							WHERE object_type = "activity"
+						) as P ';
+			$query .= $based_on_events ? ' ON P.activity_id = E.activity_id ' : ' ON P.activity_id = A.id ';
 		}
 		
 		$query .= $based_on_events ? ' WHERE TRUE ' : ' WHERE A.id = TA.activity_id ';
 		
 		// Filter by roles
-		if( $allowed_roles_only ) {
-			$current_user	= wp_get_current_user();
-			$roles			= $current_user->roles;
+		if( $allowed_roles_only && ! is_super_admin() ) {
+			$current_user = wp_get_current_user();
+			$roles = $current_user && ! empty( $current_user->roles ) ? $current_user->roles : array();
+			
+			// If the "all" role is selected, allow everybody
+			$roles[] = 'all';
 			
 			$query .= ' AND ( ( M.roles = "a:0:{}" OR M.roles IS NULL OR M.roles = "" ) ';
 			if( $roles ) {
@@ -2149,6 +2218,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					$roles[ $i ] = '%' . $wpdb->esc_like( $role ) . '%';
 				}
 				$variables = array_merge( $variables, $roles );
+			}
+			if( $current_user && isset( $current_user->ID ) ) {
+				$query .= ' OR P.manager_id = %d ';
+				$variables[] = $current_user->ID;
 			}
 			$query .= ' ) ';
 		}
@@ -2166,14 +2239,22 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			$variables = array_merge( $variables, $template_ids );
 		}
 		
-		$query .= ' ORDER BY unique_activity_id ASC ';
+		$order_by = apply_filters( 'bookacti_activities_list_order_by', array( 'title', 'id' ) );
+		if( $order_by && is_array( $order_by ) ) {
+			$query .= ' ORDER BY ';
+			for( $i=0,$len=count($order_by); $i<$len; ++$i ) {
+				if( $order_by[ $i ] === 'id' ) { $order_by[ $i ] = 'unique_activity_id'; }
+				$query .= $order_by[ $i ] . ' ASC';
+				if( $i < $len-1 ) { $query .= ', '; }
+			}
+		}
 		
 		if( $variables ) {
 			$query = $wpdb->prepare( $query, $variables );
 		}
 		
 		$activities = $wpdb->get_results( $query, OBJECT );
-
+		
 		$activities_ids = array();
 		foreach( $activities as $activity ) {
 			$activities_ids[] = intval( $activity->unique_activity_id );
@@ -2186,6 +2267,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Get templates by activity
 	 * 
+	 * @version 1.7.0
 	 * @global wpdb $wpdb
 	 * @param array $activity_ids
 	 * @param boolean $id_only
@@ -2211,6 +2293,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		
 		$query .= ' )';
         
+		$order_by = apply_filters( 'bookacti_templates_list_order_by', array( 'title', 'id' ) );
+		if( $order_by && is_array( $order_by ) ) {
+			$query .= ' ORDER BY ';
+			for( $i=0,$len=count($order_by); $i<$len; ++$i ) {
+				if( $order_by[ $i ] === 'id' ) { $order_by[ $i ] = 'T.id'; }
+				$query .= $order_by[ $i ] . ' ASC';
+				if( $i < $len-1 ) { $query .= ', '; }
+			}
+		}
+		
 		$prep		= $wpdb->prepare( $query, $activity_id );
         $templates	= $wpdb->get_results( $prep, OBJECT );
 		
@@ -2230,7 +2322,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	/**
 	 * Fetch activities with the list of associated templated
 	 * 
-	 * @version 1.3.0
+	 * @version 1.7.0
 	 * @global wpdb $wpdb
 	 * @param array $template_ids
 	 * @return array [ activity_id ][id, title, color, duration, availability, is_resizable, active, template_ids] where template_ids = [id, id, id, ...]
@@ -2258,6 +2350,19 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				$query .= ', %d';
 			}
 			$query .= ') ';
+		}
+		
+		$order_by = apply_filters( 'bookacti_activities_list_order_by', array( 'title', 'id' ) );
+		if( $order_by && is_array( $order_by ) ) {
+			$query .= ' ORDER BY ';
+			for( $i=0,$len=count($order_by); $i<$len; ++$i ) {
+				if( $order_by[ $i ] === 'id' ) { $order_by[ $i ] = 'A.id'; }
+				$query .= $order_by[ $i ] . ' ASC';
+				if( $i < $len-1 ) { $query .= ', '; }
+			}
+		}
+		
+		if( $template_ids ) {
 			$query = $wpdb->prepare( $query, $template_ids );
 		}
 		

@@ -33,34 +33,15 @@ $j( document ).ready( function() {
 	
 	/**
 	 * Apply some filters after the booking list calendar has set up
-	 * @version 1.6.0
+	 * @version 1.7.0
 	 */
 	booking_system.on( 'bookacti_after_calendar_set_up', function() { 
-		var calendar = booking_system.find( '.bookacti-calendar' );
-		
-		// Fill default inputs, if defualt values are availables
-		var default_inputs = bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'default_inputs' ];
-		if( ! $j.isEmptyObject( default_inputs ) ) {
-			if( default_inputs.group_id == 0 ) { default_inputs.group_id = 'single'; }
-			booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_group_id"]' ).val( default_inputs.group_id );
-			booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_event_id"]' ).val( default_inputs.id );
-			booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_event_start"]' ).val( default_inputs.start );
-			booking_system.siblings( '.bookacti-booking-system-inputs' ).find( 'input[name="bookacti_event_end"]' ).val( default_inputs.end );
-			delete bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'default_inputs' ];
-		}
-		
-		// Go to the first picked events
-		var picked_events = bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'picked_events' ];
-		if( ! $j.isEmptyObject( bookacti.booking_system[ 'bookacti-booking-system-bookings-page' ][ 'picked_events' ] ) ) {
-			calendar.fullCalendar( 'gotoDate', moment( picked_events[ 0 ][ 'start' ] ) );
-		}
-		
 		// Apply date filter
 		bookacti_refresh_calendar_according_to_date_filter();
 	});
 
 	// Load tooltip for booking actions retrieved via AJAX
-	$j( '#bookacti-bookings-list' ).on( 'bookacti_booking_list_filled bookacti_grouped_bookings_displayed', function(){
+	$j( '#bookacti-booking-list' ).on( 'bookacti_booking_list_filled bookacti_grouped_bookings_displayed', function(){
 		bookacti_init_tooltip();
 	});
 	
@@ -72,8 +53,11 @@ $j( document ).ready( function() {
 		bookacti_refresh_booking_numbers( booking_system );
 	});
 	
-	// Refresh bookings number when a booking state has changed from active to inactive and vice versa
-	$j( 'body' ).on( 'bookacti_booking_state_changed', function( e, booking_id, booking_type, new_state, old_state, is_bookings_page, active_changed ){
+	/**
+	 * Refresh bookings number when a booking state or payment status has changed
+	 * @version 1.7.10
+	 */
+	$j( 'body' ).on( 'bookacti_booking_state_changed bookacti_payment_status_changed', function( e, booking_id, booking_type, new_state, old_state, is_bookings_page, active_changed ){
 		bookacti_init_tooltip();
 		
 		if( ! active_changed ) { return false; }
@@ -81,8 +65,12 @@ $j( document ).ready( function() {
 		bookacti_refresh_booking_numbers( booking_system );
 	});
 	
-	// Refresh bookings number when a booking is refunded
-	$j( 'body' ).on( 'bookacti_booking_refunded', function(){
+	
+	/**
+	 * Refresh bookings number when a booking is refunded or when its quantity changed
+	 * @version 1.7.18
+	 */
+	$j( 'body' ).on( 'bookacti_booking_refunded bookacti_booking_quantity_changed', function(){
 		bookacti_init_tooltip();
 		
 		var booking_system = $j( '#bookacti-booking-system-bookings-page' );

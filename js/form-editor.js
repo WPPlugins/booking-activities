@@ -43,39 +43,199 @@ $j( document ).ready( function() {
 		bookacti_save_form();
 	});
 	
-	// Field-specific actions when a user open its dialog
-	$j( '#bookacti-form-editor' ).on( 'bookacti_field_update_dialog', function( e, field_id, field_name ){
-		if( field_name === 'calendar' ) {
-			// Fill fields with raw values
-			//bookacti_fill_fields_from_array( bookacti.form_editor.fields[ field_id ].template_data, '', 'form#bookacti-form-field-form-' + field_name );
-			bookacti_fill_fields_from_array( bookacti.form_editor.fields[ field_id ].template_data.settings, '', 'form#bookacti-form-field-form-' + field_name );
-			bookacti_fill_fields_from_array( bookacti.form_editor.fields[ field_id ].raw, '', 'form#bookacti-form-field-form-' + field_name );
-			
-			// Calendars and Activities array: if empty, select all
-			if( bookacti.form_editor.fields[ field_id ].calendars.length === 0 ) {
-				if( $j( '#bookacti-multiple-select-_bookacti_template' ).length ) {
-					$j( '#bookacti-multiple-select-_bookacti_template' ).prop( 'checked', true );
-					bookacti_switch_select_to_multiple( '#bookacti-multiple-select-_bookacti_template' );
+	
+	/**
+	 * Show or hide activities depending on the selected template - On load
+	 * @version 1.7.19
+	 */
+	if( $j( '#bookacti-calendars' ).length ) { 
+		var template_ids	= $j( '#bookacti-calendars' ).val();
+		var options			= $j( '[data-bookacti-show-if-templates]' );
+		bookacti_show_hide_template_related_options( template_ids, options ); 
+	}
+	
+	
+	/**
+	 * Add / remove activity row in the "redirect URL" table according to the currently selected activities
+	 * @since 1.7.0
+	 * @version 1.7.19
+	 */
+	$j( '#bookacti-form-field-dialog-calendar' ).on( 'change', 'select#bookacti-calendars, select#bookacti-activities', function( e ){
+		var template_ids	= $j( '#bookacti-calendars' ).val();
+		var options			= $j( '[data-bookacti-show-if-templates]' );
+		bookacti_show_hide_template_related_options( template_ids, options ); 
+		
+		var activities = $j( 'select#bookacti-activities' ).val();
+		
+		// If all activities, take them all
+		if( activities === 'all' ) {
+			activities = [];
+			$j( 'select#bookacti-activities' ).find( 'option:not(:disabled)' ).each( function() {
+				var activity_id = $j( this ).attr( 'value' );
+				if( $j.isNumeric( activity_id ) ) {
+					activities.push( activity_id );
 				}
-				$j( '#_bookacti_template option' ).prop( 'selected', true );
-				$j( '#_bookacti_template' ).trigger( 'change' );
-			}
-			if( bookacti.form_editor.fields[ field_id ].activities.length === 0 ) {
-				if( $j( '#bookacti-multiple-select-activities' ).length ) {
-					$j( '#bookacti-multiple-select-activities' ).prop( 'checked', true );
-					bookacti_switch_select_to_multiple( '#bookacti-multiple-select-activities' );
-				}
-				$j( '#activities option' ).prop( 'selected', true );
-			}
+			});
 		}
+		
+		// If no activities, leave as is.
+		if( ! activities || ( ! $j.isArray( activities ) && ! $j.isNumeric( activities ) ) ) { return; }
+		
+		// If single activity
+		if( ! $j.isArray( activities ) ) { activities = [ activities ]; }
+		
+		var tbody = $j( '.bookacti-activities-actions-options-table tbody' );
+		
+		// Add corresponding rows
+		$j.each( activities, function( i, activity_id ) {
+			var activity_title = $j( 'option#bookacti-activities_' + activity_id ).text();
+			// If the row already exists, leave it as is
+			if( tbody.find( '.bookacti-column-redirect_url input[name="redirect_url_by_activity[' + activity_id + ']"]' ).length ) {
+				var row = tbody.find( '.bookacti-column-redirect_url input[name="redirect_url_by_activity[' + activity_id + ']"]' ).closest( 'tr' );
+				row.data( 'activity_id', activity_id );
+				row.attr( 'data-activity_id', activity_id );
+				row.find( '.bookacti-column-activity' ).text( activity_title ).attr( 'title', activity_title );
+				row.find( ':input' ).prop( 'disabled', false );
+				row.show();
+				return true; // continue
+			// If the row doesn't exist, create it
+			} else {
+				tbody.find( 'tr:first' ).clone().appendTo( tbody );
+				tbody.find( 'tr:last .select2' ).remove();
+				tbody.find( 'tr:last :input' ).each( function() {
+					var field_name_raw	= $j( this ).attr( 'name' );
+					var field_name		= field_name_raw.substring( 0, field_name_raw.lastIndexOf( '[' ) );
+					$j( this ).attr( 'name', field_name + '[' + activity_id + ']' );
+					$j( this ).removeClass( 'select2-hidden-accessible' );
+				});
+				tbody.find( 'tr:last td.bookacti-column-activity' ).text( activity_title ).attr( 'title', activity_title );
+				tbody.find( 'tr:last :input' ).val( '' ).prop( 'disabled', false );
+				tbody.find( 'tr:last' ).closest( 'tr' ).data( 'activity_id', activity_id );
+				tbody.find( 'tr:last' ).closest( 'tr' ).attr( 'data-activity_id', activity_id );
+				bookacti_select2_init();
+				tbody.find( 'tr:last' ).show();
+			}
+		});
+		
+		// Remove the other rows
+		tbody.find( 'tr' ).each( function() {
+			var row = $j( this );
+			if( ! row.data( 'activity_id' ) ) { $j( this ).remove(); return true; }
+			var activity_id = row.data( 'activity_id' );
+			if( $j.inArray( activity_id, activities ) === -1 ) {
+				row.find( ':input' ).prop( 'disabled', true );
+				row.hide();
+			}
+		});
 	});
+	
+	
+	/**
+	 * Add / remove group category row in the "redirect URL" table according to the currently selected group categories
+	 * @since 1.7.0
+	 * @version 1.7.19
+	 */
+	$j( '#bookacti-form-field-dialog-calendar' ).on( 'change', 'select#bookacti-group_categories', function( e ){
+		var group_categories = $j( '#bookacti-group_categories' ).val();
+		
+		// If no group category is selected, hide the group categories actions table
+		var was_displayed = $j( '.bookacti-group-categories-actions-options-table' ).is( ':visible' );
+		if( group_categories === 'none' ) {
+			$j( '.bookacti-group-categories-actions-options-table' ).hide();
+			$j( '.bookacti-group-categories-actions-options-table :input' ).prop( 'disabled', true );
+		}
+		
+		// If all group categories, take them all
+		if( group_categories === 'all' ) {
+			group_categories = [];
+			$j( '#bookacti-group_categories' ).find( 'option:not(:disabled)' ).each( function() {
+				var group_category_id = $j( this ).attr( 'value' );
+				if( $j.isNumeric( group_category_id ) ) {
+					group_categories.push( group_category_id );
+				}
+			});
+		}
+		
+		// If no group categories, leave as is.
+		if( ! group_categories || ( ! $j.isArray( group_categories ) && ! $j.isNumeric( group_categories ) ) ) { return; }
+		
+		// If single group category
+		if( ! $j.isArray( group_categories ) ) { group_categories = [ group_categories ]; }
+		
+		// Display the group categories actions table
+		if( ! was_displayed && $j( 'select#bookacti-form_action' ).val() !== 'default' ) { $j( '.bookacti-group-categories-actions-options-table' ).show(); }
+		$j( '.bookacti-group-categories-actions-options-table :input' ).prop( 'disabled', false );
+		
+		var tbody = $j( '.bookacti-group-categories-actions-options-table tbody' );
+		
+		// Add corresponding rows
+		$j.each( group_categories, function( i, category_id ) {
+			var group_category_title = $j( 'option#bookacti-group_categories_' + category_id ).text();
+			// If the row already exists, leave it as is
+			if( tbody.find( '.bookacti-column-redirect_url input[name="redirect_url_by_group_category[' + category_id + ']"]' ).length ) {
+				var row = tbody.find( '.bookacti-column-redirect_url input[name="redirect_url_by_group_category[' + category_id + ']"]' ).closest( 'tr' );
+				row.data( 'category_id', category_id );
+				row.attr( 'data-category_id', category_id );
+				row.find( '.bookacti-column-group_category' ).text( group_category_title ).attr( 'title', group_category_title );
+				row.find( ':input' ).prop( 'disabled', false );
+				row.show();
+				return true; // continue
+			// If the row doesn't exists, create it
+			} else {
+				tbody.find( 'tr:first' ).clone().appendTo( tbody );
+				tbody.find( 'tr:last .select2' ).remove();
+				tbody.find( 'tr:last :input' ).each( function() {
+					var field_name_raw	= $j( this ).attr( 'name' );
+					var field_name		= field_name_raw.substring( 0, field_name_raw.lastIndexOf( '[' ) );
+					$j( this ).attr( 'name', field_name + '[' + category_id + ']' );
+					$j( this ).removeClass( 'select2-hidden-accessible' );
+				});
+				tbody.find( 'tr:last td.bookacti-column-group_category' ).text( group_category_title ).attr( 'title', group_category_title );
+				tbody.find( 'tr:last :input' ).val( '' ).prop( 'disabled', false );
+				tbody.find( 'tr:last' ).closest( 'tr' ).data( 'category_id', category_id );
+				tbody.find( 'tr:last' ).closest( 'tr' ).attr( 'data-category_id', category_id );
+				bookacti_select2_init();
+				tbody.find( 'tr:last' ).show();
+			}
+		});
+		
+		// Remove the other rows
+		tbody.find( 'tr' ).each( function() {
+			var row = $j( this );
+			if( ! row.data( 'category_id' ) ) { $j( this ).remove(); return true; }
+			var category_id = row.data( 'category_id' );
+			if( $j.inArray( category_id, group_categories ) === -1 ) {
+				row.find( ':input' ).prop( 'disabled', true );
+				row.hide();
+			}
+		});
+	});
+	
+	
+	/**
+	 * Toggle the actions fields according to the currently selected form action
+	 * @since 1.7.0
+	 * @version 1.7.10
+	 */
+	$j( '#bookacti-form-field-dialog-calendar' ).on( 'change', 'select#bookacti-form_action', function( e ) {
+		// Show / hide the columns displayed in the "redirect URL" tables
+		$j( '.bookacti-activities-actions-options-table, .bookacti-group-categories-actions-options-table' ).show();
+		if( $j( this ).val() === 'default' ) {
+			$j( '.bookacti-activities-actions-options-table, .bookacti-group-categories-actions-options-table' ).hide();
+		} else if( $j( this ).val() === 'redirect_to_url' ) {
+			$j( '.bookacti-activities-actions-options-table .bookacti-column-redirect_url, .bookacti-group-categories-actions-options-table .bookacti-column-redirect_url' ).show();
+		}
+		// Always hide categories table if no categories are selected
+		if( $j( 'select#bookacti-group_categories' ).val() === 'none' ) { $j( '.bookacti-group-categories-actions-options-table' ).hide(); }
+	});
+	
 	
 	/**
 	 * Rerender field HTML after settings update
 	 * @since 1.5.0
-	 * @version 1.6.0
+	 * @version 1.7.17
 	 */
-	$j( '#bookacti-form-editor' ).on( 'bookacti_field_updated bookacti_field_reset', function( e, field_id, field_name ){
+	$j( '#bookacti-form-editor' ).on( 'bookacti_field_updated bookacti_field_reset', function( e, field_id, field_name, response ){
 		if( field_name === 'calendar' ) {
 			var booking_system		= $j( '#bookacti-form-editor-field-' + field_id + ' .bookacti-booking-system' );
 			var booking_system_id	= booking_system.attr( 'id' );
@@ -85,8 +245,7 @@ $j( document ).ready( function() {
 			bookacti_clear_booking_system_displayed_info( booking_system );
 
 			// Reload booking system
-			bookacti.booking_system[ booking_system_id ] = [];
-			bookacti.booking_system[ booking_system_id ] = $j.extend( true, {}, bookacti.form_editor.fields[ field_id ] ); // Clone field data, else changing booking_system data will change field data
+			bookacti.booking_system[ booking_system_id ] = response.booking_system_attributes ? response.booking_system_attributes : [];
 			
 			bookacti_reload_booking_system( booking_system );
 		}
@@ -97,10 +256,50 @@ $j( document ).ready( function() {
 		}
 	});
 	
-	// Confirm before leaving if the form isn't published
+	
+	/**
+	 * Toggle the redirect URL tables according to the currently selected form action
+	 * @since 1.7.0
+	 */
+	$j( '#bookacti-form-field-dialog-calendar' ).on( 'change', 'select#bookacti-form_action', function( e ){
+		// Show / hide the columns displayed in the "redirect URL" tables
+		$j( '.bookacti-activities-actions-options-table .bookacti-column-product, .bookacti-group-categories-actions-options-table .bookacti-column-product' ).hide();
+		if( $j( this ).val() === 'redirect_to_product_page' || $j( this ).val() === 'add_product_to_cart' ) {
+			$j( '.bookacti-activities-actions-options-table .bookacti-column-redirect_url, .bookacti-group-categories-actions-options-table .bookacti-column-redirect_url' ).hide();
+			$j( '.bookacti-activities-actions-options-table .bookacti-column-product, .bookacti-group-categories-actions-options-table .bookacti-column-product' ).show();
+		}
+		// Always hide categories table if no categories are selected
+		if( $j( 'select#bookacti-group_categories' ).val() === 'none' ) { $j( '.bookacti-group-categories-actions-options-table' ).hide(); }
+	});
+	
+	
+	/**
+	 * Confirm before leaving if the form isn't published
+	 */
 	$j( window ).on( 'beforeunload', function( e ){
 		if( $j( '#major-publishing-actions' ).data( 'popup' ) ) { return true; } // Confirm before redirect
 		else { e = null; } // Redirect
+	});
+	
+	
+	/**
+	 * If an error occurs, stop loading and allow every interactions
+	 * @since 1.7.0
+	 * @param {string} errorMsg
+	 * @param {string} url
+	 * @param {int} lineNumber
+	 * @param {int} column
+	 * @param {Error} errorObj
+	 */
+	window.onerror = function ( errorMsg, url, lineNumber, column, errorObj ) {
+		$j( '#bookacti-fatal-error' ).show();
+	};
+	$j( '#bookacti-exit-loading' ).on( 'click', function(){
+		bookacti_form_editor_exit_loading_state();
+		var booking_system = $j( '#bookacti-booking-system-form-editor-container .bookacti-booking-system' );
+		if( booking_system.length ) {
+			bookacti_stop_loading_booking_system( booking_system, true );
+		}
 	});
 });
 

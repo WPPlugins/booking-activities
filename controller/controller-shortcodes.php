@@ -7,7 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
  */
 add_shortcode( 'bookingactivities_calendar', 'bookacti_shortcode_calendar' );
 add_shortcode( 'bookingactivities_form', 'bookacti_shortcode_booking_form' );
-add_shortcode( 'bookingactivities_list', 'bookacti_shortcode_bookings_list' );
+add_shortcode( 'bookingactivities_list', 'bookacti_shortcode_booking_list' );
 
 
 /**
@@ -21,7 +21,7 @@ add_shortcode( 'bookingactivities_list', 'bookacti_shortcode_bookings_list' );
  *									groups_single_events='0'		// Allow to book grouped events as single events
  *									method='calendar' ]			// Display method
  * 
- * @version 1.1.0
+ * @version 1.7.4
  * @deprecated since 1.5.0
  * @param array $atts [id, classes, calendars, activities, groups, method]
  * @param string $content
@@ -29,9 +29,11 @@ add_shortcode( 'bookingactivities_list', 'bookacti_shortcode_bookings_list' );
  * @return string The calendar corresponding to given parameters
  */
 function bookacti_shortcode_calendar( $atts = array(), $content = null, $tag = '' ) {
-	
-	// normalize attribute keys, lowercase
+	// Normalize attribute keys, lowercase
     $atts = array_change_key_case( (array) $atts, CASE_LOWER );
+	
+	// Format booking system attributes
+	$atts = bookacti_format_booking_system_attributes( $atts );
 	
 	$output = '<div class="bookacti-booking-system-calendar-only" >'
 			.		bookacti_get_booking_system( $atts )
@@ -44,9 +46,7 @@ function bookacti_shortcode_calendar( $atts = array(), $content = null, $tag = '
 /**
  * Display a booking form via shortcode
  * Eg: [bookingactivities_form form="Your form ID" id="Your form instance CSS ID"]
- * 
- * @version 1.5.0
- * 
+ * @version 1.7.17
  * @param array $atts [form, id]
  * @param string $content
  * @param string $tag Should be "bookingactivities_form"
@@ -74,10 +74,12 @@ function bookacti_shortcode_booking_form( $atts = array(), $content = null, $tag
 	
 	// Format form attributes
 	$atts = array();
-	$atts[ 'url' ]		= ! empty( $atts[ 'url' ] ) ? esc_url( $atts[ 'url' ] ) : '';
-	$atts[ 'button' ]	= ! empty( $atts[ 'button' ] ) ? esc_html( sanitize_text_field( $atts[ 'button' ] ) ) : bookacti_get_message( 'booking_form_submit_button' );
-	$atts[ 'id' ]		= ! empty( $atts[ 'id' ] ) ? esc_attr( $atts[ 'id' ] ) : rand();
-	$atts = array_merge( $bs_atts, $atts );
+	$new_atts = array(
+		'url' => ! empty( $atts[ 'url' ] ) ? esc_url( $atts[ 'url' ] ) : '',
+		'button' => ! empty( $atts[ 'button' ] ) ? esc_html( sanitize_text_field( $atts[ 'button' ] ) ) : bookacti_get_message( 'booking_form_submit_button' ),
+		'id' => ! empty( $atts[ 'id' ] ) ? esc_attr( $atts[ 'id' ] ) : rand()
+	);
+	$atts = array_merge( $bs_atts, $new_atts );
 	
 	$output = "<form action='" . $atts[ 'url' ] . "' 
 					class='bookacti-booking-form' 
@@ -89,7 +91,7 @@ function bookacti_shortcode_booking_form( $atts = array(), $content = null, $tag
 
 				  "<div class='bookacti-form-field-container' >
 					  <label for='bookacti-quantity-booking-form-" . $atts[ 'id' ] . "' class='bookacti-form-field-label' >"
-						  . __( 'Quantity', BOOKACTI_PLUGIN_NAME ) .
+						  . __( 'Quantity', 'booking-activities' ) .
 					  "</label>
 					  <input name='quantity'
 							 id='bookacti-quantity-booking-form-" . $atts[ 'id' ] . "'
@@ -115,16 +117,14 @@ function bookacti_shortcode_booking_form( $atts = array(), $content = null, $tag
 
 /**
  * Display a user related booking list via shortcode
- * @version 1.6.0
+ * @since 1.7.4 (was bookacti_shortcode_booking_list)
  * @param array $atts [user_id, per_page, status, and any booking filter such as 'from', 'to', 'activities'...]
  * @param string $content
  * @param string $tag Should be "bookingactivities_list"
  * @return string The booking list corresponding to given parameters
  */
-function bookacti_shortcode_bookings_list( $atts = array(), $content = null, $tag = '' ) {
-	if( ! is_user_logged_in() ) { return apply_filters( 'bookacti_shortcode_' . $tag . '_output', '', $atts, $content ); }
-	
-	// normalize attribute keys, lowercase
+function bookacti_shortcode_booking_list( $atts = array(), $content = null, $tag = '' ) {
+	// Normalize attribute keys, lowercase
     $atts = array_change_key_case( (array) $atts, CASE_LOWER );
 	
 	// Format 'user_id' attribute
@@ -137,15 +137,30 @@ function bookacti_shortcode_bookings_list( $atts = array(), $content = null, $ta
 		unset( $atts[ 'user' ] );
 	}
 	
+	// Set default values
 	$default_atts = array_merge( bookacti_get_default_booking_filters(), array(
 		'user_id'	=> get_current_user_id(),
 		'per_page'	=> 10,
 		'status'	=> apply_filters( 'bookacti_booking_list_displayed_status', array( 'delivered', 'booked', 'pending', 'cancelled', 'refunded', 'refund_requested' ) ),
-		'group_by'	=> 'booking_group'
+		'group_by'	=> 'booking_group',
+		'columns'	=> bookacti_get_user_booking_list_default_columns()
 	) );
     $atts = shortcode_atts( $default_atts, $atts, $tag );
 	
+	// Format values
 	$atts = bookacti_format_string_booking_filters( $atts );
+	if( empty( $atts[ 'user_id' ] ) 
+	||  $atts[ 'user_id' ] === 'current' )		{ $atts[ 'user_id' ] = $default_atts[ 'user_id' ]; }
+	
+	// If the user ID is not specified
+	if( ! is_user_logged_in() && empty( $atts[ 'user_id' ] ) && empty( $atts[ 'in__user_id' ] ) && empty( $atts[ 'not_in__user_id' ] ) ) {
+		return apply_filters( 'bookacti_shortcode_' . $tag . '_output', '', $atts, $content );
+	}
+	
+	if( $atts[ 'user_id' ] === 'all'
+	|| ! empty( $atts[ 'in__user_id' ] )
+	|| ! empty( $atts[ 'not_in__user_id' ] ) )	{ $atts[ 'user_id' ] = ''; }
+	if( empty( $atts[ 'columns' ] ) )			{ $atts[ 'columns' ] = $default_atts[ 'columns' ]; }
 	$templates = $atts[ 'templates' ];
 	$atts[ 'templates' ] = false;
 	
@@ -153,80 +168,12 @@ function bookacti_shortcode_bookings_list( $atts = array(), $content = null, $ta
 	$filters = bookacti_format_booking_filters( $atts );
 	// Allow to filter by any template
 	if( ! empty( $templates ) && is_array( $templates ) ) { $filters[ 'templates' ] = $templates; }
+	// Let third party change the filters
 	$filters = apply_filters( 'bookacti_user_booking_list_booking_filters', $filters, $atts, $content );
 	
-	$bookings_nb = bookacti_get_number_of_booking_rows( $filters );	
+	$booking_list = bookacti_get_user_booking_list( $filters, $atts[ 'columns' ], $atts[ 'per_page' ] );
 	
-	// Pagination
-	$page_nb				= ! empty( $_GET[ 'bookacti_booking_list_paged' ] ) ? intval( $_GET[ 'bookacti_booking_list_paged' ] ) : 1;
-	$per_page				= intval( $atts[ 'per_page' ] );
-	$page_max				= ceil( $bookings_nb / $per_page );
-	$filters[ 'per_page' ]	= $per_page;
-	$filters[ 'offset' ]	= ( $page_nb - 1 ) * $filters[ 'per_page' ];
-	
-	// TABLE OUTPUT
-	ob_start();
-	?>
-	<div id='bookacti-user-bookings-list-<?php echo $filters[ 'user_id' ]; ?>' class='bookacti-user-bookings-list'>
-		<table>
-			<thead>
-				<tr>
-				<?php
-					$columns = bookacti_get_booking_list_columns( $filters[ 'user_id' ] );
-					foreach( $columns as $column ) {
-					?>
-						<th class='bookacti-column-<?php echo sanitize_title_with_dashes( $column[ 'id' ] ); ?>'>
-							<div class='bookacti-booking-<?php echo $column[ 'id' ]; ?>-title' >
-								<?php echo $column[ 'title' ]; ?>
-							</div>
-						</th>
-					<?php
-					} 
-				?>
-				</tr>
-			</thead>
-			<tbody>
-			<?php
-				$bookings = bookacti_get_bookings( $filters );
-				echo bookacti_get_booking_list_rows( $bookings, $columns, $filters[ 'user_id' ] ); 
-			?>
-			</tbody>
-		</table>
-		<?php if( $page_max > 1 ) { ?>
-		<div class='bookacti-user-booking-list-pagination'>
-		<?php
-			if( $page_nb > 1 ) {
-			?>
-				<span class='bookacti-user-booking-list-previous-page'>
-					<a href='<?php echo esc_url( add_query_arg( 'bookacti_booking_list_paged', ( $page_nb - 1 ) ) ); ?>' class='button'>
-						<?php esc_html_e( 'Previous', BOOKACTI_PLUGIN_NAME ); ?>
-					</a>
-				</span>
-			<?php
-			}
-			?>
-			<span class='bookacti-user-booking-list-current-page'>
-				<strong><?php echo $page_nb; ?></strong> / <em><?php echo $page_max; ?></em>
-			</span>
-			<?php
-			if( $page_nb < $page_max ) {
-			?>
-				<span class='bookacti-user-booking-list-next-page'>
-					<a href='<?php echo esc_url( add_query_arg( 'bookacti_booking_list_paged', ( $page_nb + 1 ) ) ); ?>' class='button'>
-						<?php esc_html_e( 'Next', BOOKACTI_PLUGIN_NAME ); ?>
-					</a>
-				</span>
-			<?php
-			}
-		?>
-		</div>
-		<?php } ?>
-	</div>
-	<?php
-	// Include bookings dialogs if they are not already
-	include_once( WP_PLUGIN_DIR . '/' . BOOKACTI_PLUGIN_NAME . '/view/view-bookings-dialogs.php' );
-	
-	return apply_filters( 'bookacti_shortcode_' . $tag . '_output', ob_get_clean(), $atts, $content );
+	return apply_filters( 'bookacti_shortcode_' . $tag . '_output', $booking_list, $atts, $content );
 }
 
 
@@ -262,7 +209,7 @@ function bookacti_deprecated_controller_validate_booking_form() {
 		
 		if( $booking_form_values[ 'user_id' ] != get_current_user_id() && ! current_user_can( 'bookacti_edit_bookings' ) ) {
 			$response[ 'status' ] = 'failed';
-			$response[ 'message' ] = __( "You can't make a booking for someone else.", BOOKACTI_PLUGIN_NAME );
+			$response[ 'message' ] = __( "You can't make a booking for someone else.", 'booking-activities' );
 		}
 		
 		if( $response[ 'status' ] === 'success' ) {
@@ -303,21 +250,21 @@ function bookacti_deprecated_controller_validate_booking_form() {
 
 					do_action( 'bookacti_booking_form_validated', $booking_group_id, $booking_form_values, 'group', 0 );
 					
-					$message = __( 'Your events have been booked successfully!', BOOKACTI_PLUGIN_NAME );
+					$message = __( 'Your events have been booked successfully!', 'booking-activities' );
 					wp_send_json( array( 'status' => 'success', 'message' => esc_html( $message ), 'booking_group_id' => $booking_group_id ) );
 				}
 			}
 			
-			$message = __( 'An error occurred, please try again.', BOOKACTI_PLUGIN_NAME );
+			$message = __( 'An error occurred, please try again.', 'booking-activities' );
 			
 		} else {
 			$message = $response[ 'message' ];
 		}
 		
 	} else {
-		$message = __( 'You are not allowed to do that.', BOOKACTI_PLUGIN_NAME );
+		$message = __( 'You are not allowed to do that.', 'booking-activities' );
 		if( ! $is_allowed ) {
-			$message = __( 'You are not logged in. Please create an account and log in first.', BOOKACTI_PLUGIN_NAME );
+			$message = __( 'You are not logged in. Please create an account and log in first.', 'booking-activities' );
 		}
 		
 		$response = array( 'status' => 'failed', 'error' => 'not_allowed', 'message' => $message );

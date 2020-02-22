@@ -11,6 +11,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 	/**
 	 * Forms WP_List_Table
 	 * @since 1.5.0
+	 * @version 1.7.12
 	 */
 	class Forms_List_Table extends WP_List_Table {
 		
@@ -49,13 +50,13 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 			// Set the columns
 			$columns = array(
 				'cb'		=> '<input type="checkbox" />',
-				'id'		=> _x( 'id', 'An id is a unique identification number', BOOKACTI_PLUGIN_NAME ),
-				'title'		=> __( 'Title', BOOKACTI_PLUGIN_NAME ),
-				'author'	=> __( 'Author', BOOKACTI_PLUGIN_NAME ),
-				'date'		=> __( 'Date', BOOKACTI_PLUGIN_NAME ),
-				'status'	=> _x( 'Status', 'Form status', BOOKACTI_PLUGIN_NAME ),
-				'shortcode'	=> __( 'Shortcode', BOOKACTI_PLUGIN_NAME ),
-				'active'	=> __( 'Active', BOOKACTI_PLUGIN_NAME )
+				'id'		=> _x( 'id', 'An id is a unique identification number', 'booking-activities' ),
+				'title'		=> __( 'Title', 'booking-activities' ),
+				'author'	=> __( 'Author', 'booking-activities' ),
+				'date'		=> __( 'Date', 'booking-activities' ),
+				'status'	=> _x( 'Status', 'Form status', 'booking-activities' ),
+				'shortcode'	=> __( 'Shortcode', 'booking-activities' ),
+				'active'	=> __( 'Active', 'booking-activities' )
 			);
 
 			/**
@@ -188,69 +189,87 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		
 		/**
 		 * Fill columns
+		 * @version 1.7.7
 		 * @access public
 		 * @param array $item
 		 * @param string $column_name
 		 * @return string
 		 */
 		public function column_default( $item, $column_name ) {
-			return isset( $item[ $column_name ] ) ? $item[ $column_name ] : '';
+			$column_content = isset( $item[ $column_name ] ) ? $item[ $column_name ] : '';
+			
+			// Add primary data for responsive views
+			$primary_column_name = $this->get_primary_column();
+			if( $column_name === $primary_column_name && ! empty( $item[ 'primary_data_html' ] ) ) {
+				$column_content .= $item[ 'primary_data_html' ];
+			}
+			
+			return $column_content;
 		}
 		
 		
 		/**
 		 * Fill "Title" column and add action buttons
+		 * @version 1.7.18
 		 * @access public
 		 * @param array $item
 		 * @return string
 		 */
 		public function column_title( $item ) {
-			
 			$form_id	= $item[ 'id' ];
 			$actions	= array();
 			
 			if( current_user_can( 'bookacti_edit_forms' ) ) {
 				
-				// Add the 'edit' action
+				// Add the 'edit' and the 'duplicate' actions
 				if( $item[ 'active_raw' ] ) {
-					$actions[ 'edit' ]	= '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id ) . '" >'
-											. esc_html_x( 'Edit', 'forms', BOOKACTI_PLUGIN_NAME )
+					$actions[ 'edit' ]	= '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id ) ) . '" >'
+											. esc_html_x( 'Edit', 'forms', 'booking-activities' )
 										. '</a>';
+					$actions[ 'duplicate' ]	= '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=duplicate&form_id=' . $form_id ), 'duplicate-form_' . $form_id ) ) . '" >'
+												. esc_html_x( 'duplicate', 'forms', 'booking-activities' )
+											. '</a>';
 				}
 				
 				if( current_user_can( 'bookacti_delete_forms' ) ) {
 					if( $item[ 'active_raw' ] ) {
 						// Add the 'trash' action
-						$actions[ 'trash' ] = '<a href="' . esc_url( wp_nonce_url( get_admin_url() . 'admin.php?page=bookacti_forms', 'trash-form_' . $form_id ) . '&action=trash&form_id=' . $form_id ) . '" >'
-												. esc_html_x( 'Trash', 'forms action', BOOKACTI_PLUGIN_NAME )
+						$actions[ 'trash' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=trash&form_id=' . $form_id ), 'trash-form_' . $form_id ) ) . '" >'
+												. esc_html_x( 'Trash', 'forms action', 'booking-activities' )
 											. '</a>';
 					} else {
 						// Add the 'restore' action
-						$actions[ 'restore' ] = '<a href="' . esc_url( wp_nonce_url( get_admin_url() . 'admin.php?page=bookacti_forms', 'restore-form_' . $form_id ) . '&action=restore&form_id=' . $form_id ) . '" >'
-												. esc_html_x( 'Restore', 'forms', BOOKACTI_PLUGIN_NAME )
+						$actions[ 'restore' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=restore&form_id=' . $form_id ), 'restore-form_' . $form_id ) ) . '" >'
+												. esc_html_x( 'Restore', 'forms', 'booking-activities' )
 											. '</a>';
 						// Add the 'delete' action
-						$actions[ 'delete' ] = '<a href="' . esc_url( wp_nonce_url( get_admin_url() . 'admin.php?page=bookacti_forms', 'delete-form_' . $form_id ) . '&status=trash&action=delete&form_id=' . $form_id ) . '" >'
-												. esc_html_x( 'Delete Permanently', 'forms', BOOKACTI_PLUGIN_NAME )
+						$actions[ 'delete' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&status=trash&action=delete&form_id=' . $form_id ), 'delete-form_' . $form_id ) ) . '" >'
+												. esc_html_x( 'Delete Permanently', 'forms', 'booking-activities' )
 											. '</a>';
 					}
 				}
 			}
 			
-			$actions = apply_filters( 'bookacti_form_list_row_actions', $actions, $item );
-		
+			// Add primary data for responsive views
+			$primary_column_name = $this->get_primary_column();
+			$primary_data_html = '';
+			if( $primary_column_name === 'title' && ! empty( $item[ 'primary_data_html' ] ) ) {
+				$primary_data_html = $item[ 'primary_data_html' ];
+			}
+			
 			// Add a span and a class to each action
+			$actions = apply_filters( 'bookacti_form_list_row_actions', $actions, $item );
 			foreach( $actions as $action_id => $link ) {
 				$actions[ $action_id ] = '<span class="' . $action_id . '">' . $link . '</span>';
 			}
 			
-			return sprintf( '%1$s %2$s', $item[ 'title' ], $this->row_actions( $actions, false ) );
+			return sprintf( '%1$s%2$s %3$s', $item[ 'title' ], $primary_data_html, $this->row_actions( $actions, false ) );
 		}
 		
 		
 		/**
 		 * Get form list items. Parameters can be passed in the URL.
-		 * 
+		 * @version 1.7.12
 		 * @access public
 		 * @return array
 		 */
@@ -269,13 +288,13 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 				if( ! bookacti_user_can_manage_form( $form->id ) ) { continue; }
 				
 				$id			= $form->id;
-				$title		= ! empty( $form->title ) ? $form->title : __( 'Untitled', BOOKACTI_PLUGIN_NAME );
-				$active		= $form->active ? __( 'Yes', BOOKACTI_PLUGIN_NAME ) : __( 'No', BOOKACTI_PLUGIN_NAME );
+				$title		= ! empty( $form->title ) ? $form->title : __( 'Untitled', 'booking-activities' );
+				$active		= $form->active ? __( 'Yes', 'booking-activities' ) : __( 'No', 'booking-activities' );
 				
 				// Format title column
 				$title = esc_html( apply_filters( 'bookacti_translate_text', $title ) );
 				if( $can_edit_forms ) {
-					$title	= '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&action=edit&form_id=' . $id ) . '" >'
+					$title	= '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $id ) ) . '" >'
 								. $title
 							. '</a>';
 				}
@@ -286,31 +305,34 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 				
 				// Author name
 				$user_object = get_user_by( 'id', $form->user_id );
-				$author = $user_object->display_name;
+				$author = $user_object ? $user_object->display_name : $form->user_id;
+				
+				// Add info on the primary column to make them directly visible in responsive view
+				$primary_data = array( 
+					'<span class="bookacti-column-id" >(' . esc_html_x( 'id', 'An id is a unique identification number', 'booking-activities' ) . ': ' . $id . ')</span>'
+				);
+				$primary_data_html = '';
+				if( $primary_data ) {
+					$primary_data_html = '<div class="bookacti-form-primary-data-container">';
+					foreach( $primary_data as $single_primary_data ) {
+						$primary_data_html .= '<span class="bookacti-form-primary-data">' . $single_primary_data . '</span>';
+					}
+					$primary_data_html .= '</div>';
+				}
 				
 				$form_item = apply_filters( 'bookacti_form_list_form_columns', array( 
 					'id'			=> $id,
 					'title'			=> $title,
 					'shortcode'		=> $shortcode,
 					'author'		=> $author,
-					'date'			=> bookacti_format_datetime( $form->creation_date, __( 'F d, Y', BOOKACTI_PLUGIN_NAME ) ),
+					'date'			=> bookacti_format_datetime( $form->creation_date, __( 'F d, Y', 'booking-activities' ) ),
 					'status'		=> $form->status,
 					'active'		=> $active,
 					'active_raw'	=> $form->active,
-					'primary_data'	=> array()
+					'primary_data'	=> $primary_data,
+					'primary_data_html'	=> $primary_data_html
 				), $form );
 				
-				// Add info on the primary column to make them directly visible in responsive view
-				if( $form_item[ 'primary_data' ] ) {
-					$primary_column_name = $this->get_primary_column();
-					$primary_data = '<div class="bookacti-form-primary-data-container">';
-					foreach( $form_item[ 'primary_data' ] as $single_primary_data ) {
-						$primary_data .= '<span class="bookacti-form-primary-data">' . $single_primary_data . '</span>';
-					}
-					$primary_data .= '</div>';
-					$form_item[ $primary_column_name ] .= $primary_data;
-				}
-
 				$form_list_items[] = $form_item;
 			}
 			
@@ -370,7 +392,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 			if ( $this->has_items() ) {
 				return $this->get_rows();
 			} else {
-				return '<tr class="no-items"><td class="colspanchange" colspan="' . esc_attr( $this->get_column_count() ) . '">' . esc_html__( 'No items found.', BOOKACTI_PLUGIN_NAME ) . '</td></tr>';
+				return '<tr class="no-items"><td class="colspanchange" colspan="' . esc_attr( $this->get_column_count() ) . '">' . esc_html__( 'No items found.', 'booking-activities' ) . '</td></tr>';
 			}
 		}
 		
@@ -474,6 +496,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		
 		/**
 		 * Get an associative array ( id => link ) with the list of views available on this table
+		 * @version 1.7.12
 		 * @return array
 		 */
 		protected function get_views() {
@@ -492,8 +515,8 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 			$trash_count		= bookacti_get_number_of_form_rows( $trash_filter );
 			
 			return array(
-				'published'	=> '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms' ) . '" class="' . $published_current . '" >' . esc_html_x( 'Published', 'forms status', BOOKACTI_PLUGIN_NAME ) . ' <span class="count">(' . $published_count . ')</span></a>',
-				'trash'		=> '<a href="' . esc_url( get_admin_url() . 'admin.php?page=bookacti_forms&status=trash' ) . '" class="' . $trash_current . '" >' . esc_html_x( 'Trash', 'forms status', BOOKACTI_PLUGIN_NAME ) . ' <span class="count">(' . $trash_count . ')</span></a>'
+				'published'	=> '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms' ) ) . '" class="' . $published_current . '" >' . esc_html_x( 'Published', 'forms status', 'booking-activities' ) . ' <span class="count">(' . $published_count . ')</span></a>',
+				'trash'		=> '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&status=trash' ) ) . '" class="' . $trash_current . '" >' . esc_html_x( 'Trash', 'forms status', 'booking-activities' ) . ' <span class="count">(' . $trash_count . ')</span></a>'
 			);
 		}
 		

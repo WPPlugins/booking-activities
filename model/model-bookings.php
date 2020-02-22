@@ -60,58 +60,8 @@ function bookacti_insert_booking( $user_id, $event_id, $event_start, $event_end,
 
 
 /**
- * Check if a booking exists and return its id
- * 
- * @version 1.5.4
- * @global wpdb $wpdb
- * @param int|string $user_id
- * @param int $event_id
- * @param string $event_start
- * @param string $event_end
- * @param string $state
- * @param int $booking_group_id
- * @return array
- */
-function bookacti_booking_exists( $user_id, $event_id, $event_start, $event_end, $state, $booking_group_id = NULL ) {
-	global $wpdb;
-	
-	$query = 'SELECT id FROM ' . BOOKACTI_TABLE_BOOKINGS 
-			. ' WHERE user_id = %s '
-			. ' AND event_id = %d '
-			. ' AND event_start = %s '
-			. ' AND event_end = %s '
-			. ' AND state = %s '
-			. ' AND ( expiration_date IS NULL OR expiration_date > UTC_TIMESTAMP() ) ';
-	
-	$variables = array( $user_id, $event_id, $event_start, $event_end, $state );
-	
-	if( $booking_group_id !== NULL ) {
-		if( $booking_group_id === 0 ) {
-			$query .= ' AND group_id IS NULL ';
-		} else if( is_int( $booking_group_id ) && $booking_group_id > 0 ) {
-			$query .= ' AND group_id = %d ';
-			$variables[] = $booking_group_id;
-		}
-	}
-	
-	$query = $wpdb->prepare( $query, $variables );
-	$existing_bookings = $wpdb->get_results( $query, OBJECT );
-	
-	$booking_ids = array();
-	if( $existing_bookings ) {
-		foreach( $existing_bookings as $existing_booking ) {
-			$booking_ids[] = intval( $existing_booking->id );
-		}
-	}
-	
-	return $booking_ids;
-}
-
-
-/**
  * Update booking quantity
- * 
- * @version 1.4.0
+ * @version 1.7.10
  * @global wpdb $wpdb
  * @param int $booking_id
  * @param int $new_quantity
@@ -127,6 +77,7 @@ function bookacti_update_booking_quantity( $booking_id, $new_quantity, $expirati
 	$old_quantity	= intval( $booking->quantity );
 	$new_quantity	= intval( $new_quantity );
 	$return_array	= array( 'status' => '' );
+	$is_admin		= $context === 'admin' ? true : false;
 
 	// Prepare variables
 	$data = apply_filters( 'bookacti_update_booking_quantity_data', array( 
@@ -151,13 +102,12 @@ function bookacti_update_booking_quantity( $booking_id, $new_quantity, $expirati
 
 		// If state has changed
 		if( ! $booking->group_id && $data[ 'state' ] && is_string( $data[ 'state' ] ) && $old_state !== $data[ 'state' ] ) {
-			$is_admin = $context === 'admin' ? true : false;
 			do_action( 'bookacti_booking_state_changed', $booking_id, $data[ 'state' ], array( 'is_admin' => $is_admin ) );
 		}
 
 		// If quantity has changed
 		if( intval( $data[ 'quantity' ] ) > 0 && intval( $data[ 'quantity' ] ) !== $old_quantity ) {
-			do_action( 'bookacti_booking_quantity_updated', $booking_id, intval( $data[ 'quantity' ] ), $old_quantity );
+			do_action( 'bookacti_booking_quantity_updated', $booking_id, intval( $data[ 'quantity' ] ), $old_quantity, array( 'is_admin' => $is_admin ) );
 		}
 
 		$return_array['status'] = 'success';
@@ -170,11 +120,11 @@ function bookacti_update_booking_quantity( $booking_id, $new_quantity, $expirati
 
 	return $return_array;
 }
-	
+
 
 /**
  * Get bookings according to filters
- * @version 1.6.1
+ * @version 1.7.6
  * @global wpdb $wpdb
  * @param array $filters Use bookacti_format_booking_filters() before
  * @return array
@@ -182,48 +132,20 @@ function bookacti_update_booking_quantity( $booking_id, $new_quantity, $expirati
 function bookacti_get_bookings( $filters ) {
 	global $wpdb;
 	
-	if( $filters[ 'fetch_meta' ] ) {
-		$wpdb->query( 'SET SESSION group_concat_max_len = 1000000' );
-		$select_booking_meta_columns_query	= " SELECT
-												GROUP_CONCAT( DISTINCT
-												  CONCAT(
-													'MAX( IF ( M.meta_key = ''',
-													meta_key,
-													''', M.meta_value, NULL)) AS `',
-													meta_key, '`'
-												  )
-												) as select_postmeta
-											  FROM " . BOOKACTI_TABLE_META . " as M 
-											  WHERE TRUE";
-		
-		if( $filters[ 'group_by' ] === 'booking_group' ) { 
-			$select_booking_meta_columns_query .= ' AND ( M.object_type = "booking" OR M.object_type = "booking_group" ) ';
-		} else {
-			$select_booking_meta_columns_query .= ' AND M.object_type = "booking" ';
-		}
-		
-		$select_booking_meta_columns = $wpdb->get_var( $select_booking_meta_columns_query );
-	}
-	
 	$query = ' SELECT DISTINCT B.*, E.title as event_title, A.id as activity_id, A.title as activity_title, T.id as template_id, T.title as template_title, IF( B.group_id IS NULL, B.id, CONCAT( "G", B.group_id ) ) as unique_group_id ';
-	if( $filters[ 'fetch_meta' ] && ! empty( $select_booking_meta_columns ) ) { $query .= ', ' . $select_booking_meta_columns; }
 	
 	$query .= ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B ' 
 			. ' JOIN ' . BOOKACTI_TABLE_EVENTS . ' as E ON B.event_id = E.id ' 
 			. ' JOIN ' . BOOKACTI_TABLE_ACTIVITIES . ' as A ON E.activity_id = A.id ' 
 			. ' JOIN ' . BOOKACTI_TABLE_TEMPLATES . ' as T ON E.template_id = T.id ';
 	
-	if( $filters[ 'event_group_id' ] ) {
-		$query .= ' JOIN ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ON B.group_id = BG.id ';
+	if( $filters[ 'event_group_id' ] || $filters[ 'in__event_group_id' ] || $filters[ 'not_in__event_group_id' ]
+	||  $filters[ 'group_category_id' ] || $filters[ 'in__group_category_id' ] || $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ON B.group_id = BG.id ';
 	}
 	
-	if( $filters[ 'fetch_meta' ] ) { 
-		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_META . ' as M ON '; 
-		if( $filters[ 'group_by' ] === 'booking_group' ) { 
-			$query .= ' IF( B.group_id IS NULL, ( B.id = M.object_id AND M.object_type = "booking" ), ( B.group_id = M.object_id AND M.object_type = "booking_group" ) ) '; }
-		else {  
-			$query .= ' ( B.id = M.object_id AND M.object_type = "booking" ) ';
-		}
+	if( $filters[ 'group_category_id' ] || $filters[ 'in__group_category_id' ] || $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as EG ON BG.event_group_id = EG.id ';
 	}
 			
 	$query	.= ' WHERE TRUE ';
@@ -269,6 +191,18 @@ function bookacti_get_bookings( $filters ) {
 		$variables = array_merge( $variables, $filters[ 'status' ] );
 	}
 	
+	if( $filters[ 'payment_status' ] ) {
+		$query .= ' AND B.payment_status IN ( %s ';
+		$array_count = count( $filters[ 'payment_status' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %s ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'payment_status' ] );
+	}
+	
 	if( $filters[ 'templates' ] ) {
 		$query .= ' AND E.template_id IN ( %d ';
 		$array_count = count( $filters[ 'templates' ] );
@@ -300,7 +234,6 @@ function bookacti_get_bookings( $filters ) {
 	
 	if( $filters[ 'in__booking_id' ] ) {
 		$query .= ' AND ';
-		if( $filters[ 'group_by' ] === 'booking_group' || $filters[ 'group_by' ] === 'none' ) { $query .= ' ( B.group_id IS NOT NULL OR '; }
 		$query .= ' B.id IN ( %d ';
 		$array_count = count( $filters[ 'in__booking_id' ] );
 		if( $array_count >= 2 ) {
@@ -309,7 +242,6 @@ function bookacti_get_bookings( $filters ) {
 			}
 		}
 		$query .= ') ';
-		if( $filters[ 'group_by' ] === 'booking_group' || $filters[ 'group_by' ] === 'none' ) { $query .= ') '; }
 		$variables = array_merge( $variables, $filters[ 'in__booking_id' ] );
 	}
 	
@@ -334,7 +266,6 @@ function bookacti_get_bookings( $filters ) {
 	
 	if( $filters[ 'in__booking_group_id' ] ) {
 		$query .= ' AND ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ' ( B.group_id IS NULL OR '; }
 		$query .= ' B.group_id IN ( %d ';
 		$array_count = count( $filters[ 'in__booking_group_id' ] );
 		if( $array_count >= 2 ) {
@@ -343,25 +274,77 @@ function bookacti_get_bookings( $filters ) {
 			}
 		}
 		$query .= ') ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ') '; }
 		$variables = array_merge( $variables, $filters[ 'in__booking_group_id' ] );
 	}
 	
 	if( $filters[ 'not_in__booking_group_id' ] ) {
-		$query .= ' AND B.group_id NOT IN ( %d ';
+		$query .= ' AND ( B.group_id IS NULL OR B.group_id NOT IN ( %d ';
 		$array_count = count( $filters[ 'not_in__booking_group_id' ] );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$query .= ', %d ';
 			}
 		}
-		$query .= ') ';
+		$query .= ') ) ';
 		$variables = array_merge( $variables, $filters[ 'not_in__booking_group_id' ] );
 	}
 	
 	if( $filters[ 'event_group_id' ] ) {
 		$query .= ' AND BG.event_group_id = %d ';
 		$variables[] = $filters[ 'event_group_id' ];
+	}
+	
+	if( $filters[ 'in__event_group_id' ] ) {
+		$query .= ' AND BG.event_group_id IN ( %d ';
+		$array_count = count( $filters[ 'in__event_group_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__event_group_id' ] );
+	}
+	
+	if( $filters[ 'not_in__event_group_id' ] ) {
+		$query .= ' AND ( B.group_id IS NULL OR BG.event_group_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__event_group_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__event_group_id' ] );
+	}
+	
+	if( $filters[ 'group_category_id' ] ) {
+		$query .= ' AND EG.category_id = %d ';
+		$variables[] = $filters[ 'group_category_id' ];
+	}
+	
+	if( $filters[ 'in__group_category_id' ] ) {
+		$query .= ' AND EG.category_id IN ( %d ';
+		$array_count = count( $filters[ 'in__group_category_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__group_category_id' ] );
+	}
+	
+	if( $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' AND ( B.group_id IS NULL OR EG.category_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__group_category_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__group_category_id' ] );
 	}
 	
 	if( $filters[ 'event_id' ] ) {
@@ -384,20 +367,56 @@ function bookacti_get_bookings( $filters ) {
 		$variables[] = $filters[ 'form_id' ];
 	}
 
+	if( $filters[ 'in__form_id' ] ) {
+		$query .= ' AND B.form_id IN ( %d ';
+		$array_count = count( $filters[ 'in__form_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__form_id' ] );
+	}
+	
+	if( $filters[ 'not_in__form_id' ] ) {
+		$query .= ' AND ( B.form_id IS NULL OR B.form_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__form_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__form_id' ] );
+	}
+	
 	if( $filters[ 'user_id' ] ) {
 		$query .= ' AND B.user_id = %s ';
 		$variables[] = $filters[ 'user_id' ];
 	}
 	
-	if( $filters[ 'not_in__user_id' ] ) {
-		$query .= ' AND B.user_id NOT IN ( %s ';
-		$array_count = count( $filters[ 'not_in__user_id' ] );
+	if( $filters[ 'in__user_id' ] ) {
+		$query .= ' AND B.user_id IN ( %s ';
+		$array_count = count( $filters[ 'in__user_id' ] );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$query .= ', %s ';
 			}
 		}
 		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__user_id' ] );
+	}
+	
+	if( $filters[ 'not_in__user_id' ] ) {
+		$query .= ' AND ( B.user_id IS NULL OR B.user_id NOT IN ( %s ';
+		$array_count = count( $filters[ 'not_in__user_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %s ';
+			}
+		}
+		$query .= ') ) ';
 		$variables = array_merge( $variables, $filters[ 'not_in__user_id' ] );
 	}
 	
@@ -410,10 +429,6 @@ function bookacti_get_bookings( $filters ) {
 		$query .= ' GROUP BY unique_group_id ';
 	} else {
 		$query .= ' GROUP BY B.id ';
-	}
-	
-	if( $filters[ 'fetch_meta' ] ) {
-		$query .= ' HAVING TRUE ';
 	}
 	
 	if( $filters[ 'order_by' ] ) {
@@ -447,9 +462,35 @@ function bookacti_get_bookings( $filters ) {
 	
 	$bookings = $wpdb->get_results( $query, OBJECT );
 	
-	$bookings_array = array();
+	$bookings_array		= array();
+	$booking_ids		= array();
+	$booking_group_ids	= array();
 	foreach( $bookings as $booking ) {
 		$bookings_array[ $booking->id ] = $booking;
+		$booking_ids[] = $booking->id;
+		if( $booking->group_id && ! in_array( $booking->group_id, $booking_group_ids, true ) ) {
+			$booking_group_ids[] = $booking->group_id;
+		}
+	}
+	
+	if( $filters[ 'fetch_meta' ] ) {
+		// Get the bookings meta and the booking groups meta
+		$bookings_meta			= $booking_ids ? bookacti_get_metadata( 'booking', $booking_ids ) : array();
+		$booking_groups_meta	= $booking_group_ids ? bookacti_get_metadata( 'booking_group', $booking_group_ids ) : array();
+		foreach( $bookings as $booking_id => $booking ) {
+			// Merge the booking group meta with the booking meta
+			$booking_meta = array();
+			if( ! empty( $bookings_meta[ $booking->id ] ) ) {
+				$booking_meta = $bookings_meta[ $booking->id ];
+			}
+			if( $booking->group_id && ! empty( $booking_groups_meta[ $booking->group_id ] ) ) {
+				$booking_meta = empty( $bookings_meta[ $booking->id ] ) ? $booking_groups_meta[ $booking->group_id ] : array_merge( $booking_groups_meta[ $booking->group_id ], $bookings_meta[ $booking->id ] );
+			}
+			// Add the booking meta to booking data
+			foreach( $booking_meta as $meta_key => $meta_value ) {
+				$bookings[ $booking_id ]->{$meta_key} = $meta_value;
+			}
+		}
 	}
 	
 	return apply_filters( 'bookacti_get_bookings', $bookings_array, $filters, $query );
@@ -458,9 +499,8 @@ function bookacti_get_bookings( $filters ) {
 
 /**
  * Get the total amount of booking rows according to filters
- * 
  * @since 1.3.1
- * @version 1.6.0
+ * @version 1.7.6
  * @global wpdb $wpdb
  * @param array $filters Use bookacti_format_booking_filters() before
  * @return int
@@ -469,16 +509,23 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 	global $wpdb;
 	
 	$query	= ' SELECT COUNT( list_items_count ) FROM ( '
-				. ' SELECT COUNT( DISTINCT B.id ) as list_items_count, IF( B.group_id IS NULL, B.id, CONCAT( "G", B.group_id ) ) as unique_group_id ' 
-				. ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B, ' . BOOKACTI_TABLE_EVENTS . ' as E, ' . BOOKACTI_TABLE_ACTIVITIES . ' as A, ' . BOOKACTI_TABLE_TEMPLATES . ' as T ';
+				. ' SELECT COUNT( DISTINCT B.id ) as list_items_count, IF( B.group_id IS NULL, B.id, CONCAT( "G", B.group_id ) ) as unique_group_id ';
 	
-	if( $filters[ 'event_group_id' ] ) {
-		$query .= ', ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ';
+	$query .= ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B ' 
+			. ' JOIN ' . BOOKACTI_TABLE_EVENTS . ' as E ON B.event_id = E.id ' 
+			. ' JOIN ' . BOOKACTI_TABLE_ACTIVITIES . ' as A ON E.activity_id = A.id ' 
+			. ' JOIN ' . BOOKACTI_TABLE_TEMPLATES . ' as T ON E.template_id = T.id ';
+	
+	if( $filters[ 'event_group_id' ] || $filters[ 'in__event_group_id' ] || $filters[ 'not_in__event_group_id' ] 
+	||  $filters[ 'group_category_id' ] || $filters[ 'in__group_category_id' ] || $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ON B.group_id = BG.id ';
 	}
 	
-	$query	.= ' WHERE B.event_id = E.id '
-			. ' AND E.activity_id = A.id '
-			. ' AND E.template_id = T.id ';
+	if( $filters[ 'group_category_id' ] || $filters[ 'in__group_category_id' ] || $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as EG ON BG.event_group_id = EG.id ';
+	}
+	
+	$query	.= ' WHERE TRUE ';
 	
 	// Set current datetime
 	$timezone					= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
@@ -521,6 +568,18 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 		$variables = array_merge( $variables, $filters[ 'status' ] );
 	}
 	
+	if( $filters[ 'payment_status' ] ) {
+		$query .= ' AND B.payment_status IN ( %s ';
+		$array_count = count( $filters[ 'payment_status' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %s ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'payment_status' ] );
+	}
+	
 	if( $filters[ 'templates' ] ) {
 		$query .= ' AND E.template_id IN ( %d ';
 		$array_count = count( $filters[ 'templates' ] );
@@ -552,7 +611,6 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 	
 	if( $filters[ 'in__booking_id' ] ) {
 		$query .= ' AND ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ' ( B.group_id IS NOT NULL OR '; }
 		$query .= ' B.id IN ( %d ';
 		$array_count = count( $filters[ 'in__booking_id' ] );
 		if( $array_count >= 2 ) {
@@ -561,7 +619,6 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 			}
 		}
 		$query .= ') ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ') '; }
 		$variables = array_merge( $variables, $filters[ 'in__booking_id' ] );
 	}
 	
@@ -586,7 +643,6 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 	
 	if( $filters[ 'in__booking_group_id' ] ) {
 		$query .= ' AND ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ' ( B.group_id IS NULL OR '; }
 		$query .= ' B.group_id IN ( %d ';
 		$array_count = count( $filters[ 'in__booking_group_id' ] );
 		if( $array_count >= 2 ) {
@@ -595,26 +651,77 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 			}
 		}
 		$query .= ') ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ') '; }
 		$variables = array_merge( $variables, $filters[ 'in__booking_group_id' ] );
 	}
 	
 	if( $filters[ 'not_in__booking_group_id' ] ) {
-		$query .= ' AND B.group_id NOT IN ( %d ';
+		$query .= ' AND ( B.group_id IS NULL OR B.group_id NOT IN ( %d ';
 		$array_count = count( $filters[ 'not_in__booking_group_id' ] );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$query .= ', %d ';
 			}
 		}
-		$query .= ') ';
+		$query .= ') ) ';
 		$variables = array_merge( $variables, $filters[ 'not_in__booking_group_id' ] );
 	}
 	
 	if( $filters[ 'event_group_id' ] ) {
-		$query	.= ' AND B.group_id = BG.id '
-				. ' AND BG.event_group_id = %d ';
+		$query .= ' AND BG.event_group_id = %d ';
 		$variables[] = $filters[ 'event_group_id' ];
+	}
+	
+	if( $filters[ 'in__event_group_id' ] ) {
+		$query .= ' AND BG.event_group_id IN ( %d ';
+		$array_count = count( $filters[ 'in__event_group_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__event_group_id' ] );
+	}
+	
+	if( $filters[ 'not_in__event_group_id' ] ) {
+		$query .= ' AND ( B.group_id IS NULL OR BG.event_group_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__event_group_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__event_group_id' ] );
+	}
+	
+	if( $filters[ 'group_category_id' ] ) {
+		$query .= ' AND EG.category_id = %d ';
+		$variables[] = $filters[ 'group_category_id' ];
+	}
+	
+	if( $filters[ 'in__group_category_id' ] ) {
+		$query .= ' AND EG.category_id IN ( %d ';
+		$array_count = count( $filters[ 'in__group_category_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__group_category_id' ] );
+	}
+	
+	if( $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' AND ( B.group_id IS NULL OR EG.category_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__group_category_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__group_category_id' ] );
 	}
 	
 	if( $filters[ 'event_id' ] ) {
@@ -637,20 +744,56 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 		$variables[] = $filters[ 'form_id' ];
 	}
 	
+	if( $filters[ 'in__form_id' ] ) {
+		$query .= ' AND B.form_id IN ( %d ';
+		$array_count = count( $filters[ 'in__form_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__form_id' ] );
+	}
+	
+	if( $filters[ 'not_in__form_id' ] ) {
+		$query .= ' AND ( B.form_id IS NULL OR B.form_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__form_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__form_id' ] );
+	}
+	
 	if( $filters[ 'user_id' ] ) {
 		$query .= ' AND B.user_id = %s ';
 		$variables[] = $filters[ 'user_id' ];
 	}
-
-	if( $filters[ 'not_in__user_id' ] ) {
-		$query .= ' AND B.user_id NOT IN ( %s ';
-		$array_count = count( $filters[ 'not_in__user_id' ] );
+	
+	if( $filters[ 'in__user_id' ] ) {
+		$query .= ' AND B.user_id IN ( %s ';
+		$array_count = count( $filters[ 'in__user_id' ] );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$query .= ', %s ';
 			}
 		}
 		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__user_id' ] );
+	}
+
+	if( $filters[ 'not_in__user_id' ] ) {
+		$query .= ' AND ( B.user_id IS NULL OR B.user_id NOT IN ( %s ';
+		$array_count = count( $filters[ 'not_in__user_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %s ';
+			}
+		}
+		$query .= ') ) ';
 		$variables = array_merge( $variables, $filters[ 'not_in__user_id' ] );
 	}
 	
@@ -664,10 +807,6 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 		$query .= ' GROUP BY unique_group_id ';
 	} else {
 		$query .= ' GROUP BY B.id ';
-	}
-	
-	if( $filters[ 'fetch_meta' ] ) {
-		$query .= ' HAVING TRUE ';
 	}
 	
 	$query .= ' ) as C ';
@@ -688,8 +827,7 @@ function bookacti_get_number_of_booking_rows( $filters ) {
 
 /**
  * Get number of booking of a specific event or a specific occurrence
- * 
- * @version 1.6.0
+ * @version 1.7.9
  * @global wpdb $wpdb
  * @param array $filters Use bookacti_format_booking_filters() before
  * @return int
@@ -703,22 +841,36 @@ function bookacti_get_number_of_bookings( $filters ) {
 		$query	= ' SELECT SUM( quantity ) FROM ( '
 					. ' SELECT MAX( B.quantity ) as quantity, IF( B.group_id IS NULL, B.id, CONCAT( "G", B.group_id ) ) as unique_group_id ';
 	} else {
-		$query = ' SELECT SUM( B.quantity ) as quantity ';
+		$query = ' SELECT SUM( quantity ) FROM ( '
+					. ' SELECT SUM( B.quantity ) as quantity ';
 	}
 	
-	$query .= ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B, ' . BOOKACTI_TABLE_EVENTS . ' as E, ' . BOOKACTI_TABLE_ACTIVITIES . ' as A, ' . BOOKACTI_TABLE_TEMPLATES . ' as T ';
+	$query .= ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B ' 
+			. ' JOIN ' . BOOKACTI_TABLE_EVENTS . ' as E ON B.event_id = E.id ' 
+			. ' JOIN ' . BOOKACTI_TABLE_ACTIVITIES . ' as A ON E.activity_id = A.id ' 
+			. ' JOIN ' . BOOKACTI_TABLE_TEMPLATES . ' as T ON E.template_id = T.id ';
 	
-	if( $filters[ 'event_group_id' ] ) {
-		$query .= ', ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ';
+	if( $filters[ 'event_group_id' ] || $filters[ 'in__event_group_id' ] || $filters[ 'not_in__event_group_id' ] 
+	||  $filters[ 'group_category_id' ] || $filters[ 'in__group_category_id' ] || $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ON B.group_id = BG.id ';
 	}
 	
-	$query	.= ' WHERE B.event_id = E.id '
-			. ' AND E.activity_id = A.id '
-			. ' AND E.template_id = T.id ';
+	if( $filters[ 'group_category_id' ] || $filters[ 'in__group_category_id' ] || $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as EG ON BG.event_group_id = EG.id ';
+	}
+	
+	$query	.= ' WHERE TRUE ';
 	
 	$variables = array();
 	
 	// Do not fetch events out of the desired interval
+	if( $filters[ 'from' ] || $filters[ 'to' ] ) {
+		// Set current datetime
+		$timezone					= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
+		$current_datetime_object	= new DateTime( 'now', $timezone );
+		$user_timestamp_offset		= $current_datetime_object->format( 'P' );
+	}
+	
 	if( $filters[ 'from' ] ) {
 		$query .= ' 
 		AND (	UNIX_TIMESTAMP( CONVERT_TZ( B.event_start, %s, @@global.time_zone ) ) >= 
@@ -752,6 +904,18 @@ function bookacti_get_number_of_bookings( $filters ) {
 		$variables = array_merge( $variables, $filters[ 'status' ] );
 	}
 	
+	if( $filters[ 'payment_status' ] ) {
+		$query .= ' AND B.payment_status IN ( %s ';
+		$array_count = count( $filters[ 'payment_status' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %s ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'payment_status' ] );
+	}
+	
 	if( $filters[ 'templates' ] ) {
 		$query .= ' AND E.template_id IN ( %d ';
 		$array_count = count( $filters[ 'templates' ] );
@@ -783,7 +947,6 @@ function bookacti_get_number_of_bookings( $filters ) {
 	
 	if( $filters[ 'in__booking_id' ] ) {
 		$query .= ' AND ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ' ( B.group_id IS NOT NULL OR '; }
 		$query .= ' B.id IN ( %d ';
 		$array_count = count( $filters[ 'in__booking_id' ] );
 		if( $array_count >= 2 ) {
@@ -792,7 +955,6 @@ function bookacti_get_number_of_bookings( $filters ) {
 			}
 		}
 		$query .= ') ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ') '; }
 		$variables = array_merge( $variables, $filters[ 'in__booking_id' ] );
 	}
 	
@@ -817,7 +979,6 @@ function bookacti_get_number_of_bookings( $filters ) {
 	
 	if( $filters[ 'in__booking_group_id' ] ) {
 		$query .= ' AND ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ' ( B.group_id IS NULL OR '; }
 		$query .= ' B.group_id IN ( %d ';
 		$array_count = count( $filters[ 'in__booking_group_id' ] );
 		if( $array_count >= 2 ) {
@@ -826,26 +987,77 @@ function bookacti_get_number_of_bookings( $filters ) {
 			}
 		}
 		$query .= ') ';
-		if( $filters[ 'group_by' ] === 'booking_group' ) { $query .= ') '; }
 		$variables = array_merge( $variables, $filters[ 'in__booking_group_id' ] );
 	}
 	
 	if( $filters[ 'not_in__booking_group_id' ] ) {
-		$query .= ' AND B.group_id NOT IN ( %d ';
+		$query .= ' AND ( B.group_id IS NULL OR B.group_id NOT IN ( %d ';
 		$array_count = count( $filters[ 'not_in__booking_group_id' ] );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$query .= ', %d ';
 			}
 		}
-		$query .= ') ';
+		$query .= ') ) ';
 		$variables = array_merge( $variables, $filters[ 'not_in__booking_group_id' ] );
 	}
 	
 	if( $filters[ 'event_group_id' ] ) {
-		$query	.= ' AND B.group_id = BG.id '
-				. ' AND BG.event_group_id = %d ';
+		$query .= ' AND BG.event_group_id = %d ';
 		$variables[] = $filters[ 'event_group_id' ];
+	}
+	
+	if( $filters[ 'in__event_group_id' ] ) {
+		$query .= ' AND BG.event_group_id IN ( %d ';
+		$array_count = count( $filters[ 'in__event_group_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__event_group_id' ] );
+	}
+	
+	if( $filters[ 'not_in__event_group_id' ] ) {
+		$query .= ' AND ( B.group_id IS NULL OR BG.event_group_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__event_group_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__event_group_id' ] );
+	}
+	
+	if( $filters[ 'group_category_id' ] ) {
+		$query .= ' AND EG.category_id = %d ';
+		$variables[] = $filters[ 'group_category_id' ];
+	}
+	
+	if( $filters[ 'in__group_category_id' ] ) {
+		$query .= ' AND EG.category_id IN ( %d ';
+		$array_count = count( $filters[ 'in__group_category_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__group_category_id' ] );
+	}
+	
+	if( $filters[ 'not_in__group_category_id' ] ) {
+		$query .= ' AND ( B.group_id IS NULL OR EG.category_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__group_category_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__group_category_id' ] );
 	}
 	
 	if( $filters[ 'event_id' ] ) {
@@ -868,20 +1080,56 @@ function bookacti_get_number_of_bookings( $filters ) {
 		$variables[] = $filters[ 'form_id' ];
 	}
 	
+	if( $filters[ 'in__form_id' ] ) {
+		$query .= ' AND B.form_id IN ( %d ';
+		$array_count = count( $filters[ 'in__form_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__form_id' ] );
+	}
+	
+	if( $filters[ 'not_in__form_id' ] ) {
+		$query .= ' AND ( B.form_id IS NULL OR B.form_id NOT IN ( %d ';
+		$array_count = count( $filters[ 'not_in__form_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %d ';
+			}
+		}
+		$query .= ') ) ';
+		$variables = array_merge( $variables, $filters[ 'not_in__form_id' ] );
+	}
+	
 	if( $filters[ 'user_id' ] ) {
 		$query .= ' AND B.user_id = %s ';
 		$variables[] = $filters[ 'user_id' ];
 	}
 	
-	if( $filters[ 'not_in__user_id' ] ) {
-		$query .= ' AND B.user_id NOT IN ( %s ';
-		$array_count = count( $filters[ 'not_in__user_id' ] );
+	if( $filters[ 'in__user_id' ] ) {
+		$query .= ' AND B.user_id IN ( %s ';
+		$array_count = count( $filters[ 'in__user_id' ] );
 		if( $array_count >= 2 ) {
 			for( $i=1; $i<$array_count; ++$i ) {
 				$query .= ', %s ';
 			}
 		}
 		$query .= ') ';
+		$variables = array_merge( $variables, $filters[ 'in__user_id' ] );
+	}
+	
+	if( $filters[ 'not_in__user_id' ] ) {
+		$query .= ' AND ( B.user_id IS NULL OR B.user_id NOT IN ( %s ';
+		$array_count = count( $filters[ 'not_in__user_id' ] );
+		if( $array_count >= 2 ) {
+			for( $i=1; $i<$array_count; ++$i ) {
+				$query .= ', %s ';
+			}
+		}
+		$query .= ') ) ';
 		$variables = array_merge( $variables, $filters[ 'not_in__user_id' ] );
 	}
 	
@@ -893,14 +1141,11 @@ function bookacti_get_number_of_bookings( $filters ) {
 	// Whether to count bookings of the same groups as one item
 	if( $filters[ 'group_by' ] === 'booking_group' ) {
 		$query .= ' GROUP BY unique_group_id ';
-		$query .= ' ) as C '; // Close the first SELECT FROM
 	} else {
 		$query .= ' GROUP BY B.id ';
 	}
 	
-	if( $filters[ 'fetch_meta' ] ) {
-		$query .= ' HAVING TRUE ';
-	}
+	$query .= ' ) as Q'; // Close the first SELECT FROM
 	
 	$query = $wpdb->prepare( $query, $variables );
 	
@@ -916,7 +1161,7 @@ function bookacti_get_number_of_bookings( $filters ) {
 
 /**
  * Get number of bookings ordered by events
- * @version 1.6.0
+ * @version 1.7.15
  * @global wpdb $wpdb
  * @param array $template_ids
  * @param array $event_ids
@@ -926,29 +1171,18 @@ function bookacti_get_number_of_bookings( $filters ) {
 function bookacti_get_number_of_bookings_by_events( $template_ids = array(), $event_ids = array(), $user_ids = array() ) {
 	global $wpdb;
 
-	// Convert numeric to array
-	if( ! is_array( $template_ids ) ){
-		$template_id = intval( $template_ids );
-		$template_ids = array();
-		if( $template_id ) { $template_ids[] = $template_id; }
-	}
-	if( ! is_array( $event_ids ) ){
-		$event_id = intval( $event_ids );
-		$event_ids = array();
-		if( $event_id ) { $event_ids[] = $event_id; }
-	}
-	if( ! is_array( $user_ids ) ){
-		$user_id = $user_ids;
-		$user_ids = array();
-		if( $user_id ) { $user_ids[] = $user_id; }
-	}
+	// Convert ids to array
+	$template_ids	= bookacti_ids_to_array( $template_ids );
+	$event_ids		= bookacti_ids_to_array( $event_ids );
+	$user_ids		= bookacti_ids_to_array( $user_ids );
 
-	$query = 'SELECT B.event_id, B.event_start, B.event_end, SUM( B.quantity ) as quantity '
-					. ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B, ' . BOOKACTI_TABLE_EVENTS . ' as E '
-					. ' WHERE B.active = 1 '
-					. ' AND B.event_id = E.id ';
+	$query	= 'SELECT B.event_id, B.event_start, B.event_end, SUM( B.quantity ) as quantity, COUNT( DISTINCT B.user_id ) as distinct_users, SUM( IF( B.user_id = %s, B.quantity, 0 ) ) as current_user_bookings '
+			. ' FROM ' . BOOKACTI_TABLE_BOOKINGS . ' as B, ' . BOOKACTI_TABLE_EVENTS . ' as E '
+			. ' WHERE B.active = 1 '
+			. ' AND B.event_id = E.id ';
 	
-	$variables = array();
+	$current_user_id = apply_filters( 'bookacti_current_user_id', get_current_user_id() );
+	$variables = array( $current_user_id );
 	
 	// Filter by template
 	if( $template_ids ) {
@@ -990,33 +1224,25 @@ function bookacti_get_number_of_bookings_by_events( $template_ids = array(), $ev
 	}
 	
 	$query .= ' GROUP BY B.event_id, B.event_start, B.event_end '
-					. ' ORDER BY B.event_id, B.event_start, B.event_end ';
+			. ' ORDER BY B.event_id, B.event_start, B.event_end ';
 	
 	if( $variables ) {
 		$query = $wpdb->prepare( $query, $variables );
 	}
 	
-	$events_booking_data = $wpdb->get_results( $query, ARRAY_A );
+	$query = apply_filters( 'bookacti_get_number_of_bookings_by_events_query', $query, $template_ids, $event_ids, $user_ids );
 	
-	$current_user_id = apply_filters( 'bookacti_current_user_id', get_current_user_id() );
+	$events_booking_data = $wpdb->get_results( $query, ARRAY_A );
 	
 	// Order the array by event id
 	$return_array = array();
 	foreach( $events_booking_data as $event_booking_data ) {
 		$event_id = $event_booking_data[ 'event_id' ];
-		if( ! isset( $return_array[ $event_id ] ) ) {
-			$return_array[ $event_id ] = array();
-		}
-		
-		// Add info about booking per users
-		$quantity_per_user = bookacti_get_number_of_bookings_per_user_by_event( $event_id, $event_booking_data[ 'event_start' ], $event_booking_data[ 'event_end' ] );
-		$event_booking_data[ 'distinct_users' ]			= count( $quantity_per_user );
-		$event_booking_data[ 'current_user_bookings' ]	= $current_user_id && isset( $quantity_per_user[ $current_user_id ] ) ? $quantity_per_user[ $current_user_id ] : 0;
-		
+		if( ! isset( $return_array[ $event_id ] ) ) { $return_array[ $event_id ] = array(); }
 		$return_array[ $event_id ][] = $event_booking_data;
 	}
 	
-	return $return_array;
+	return apply_filters( 'bookacti_get_number_of_bookings_by_events', $return_array, $template_ids, $event_ids, $user_ids, $query );
 }
 
 
@@ -1059,17 +1285,26 @@ function bookacti_get_number_of_bookings_per_user_by_event( $event_id, $event_st
 
 /**
  * Get every distinct users who booked a specific group of events
- * 
  * @since 1.4.0
+ * @version 1.7.1
  * @global wpdb $wpdb
- * @param int $group_of_events_id
+ * @param int|array $group_of_events_ids
  * @param int $active 0|1
  * @return false|array of user ids
  */
-function bookacti_get_number_of_bookings_per_user_by_group_of_events( $group_of_events_id, $active = 1 ) {
+function bookacti_get_number_of_bookings_per_user_by_group_of_events( $group_of_events_ids, $active = 1 ) {
+	// Sanitize the array of group of events ID
+	if( ! is_array( $group_of_events_ids ) ) {
+		$variables = array( intval( $group_of_events_ids ) );
+	} else {
+		$variables = array_filter( array_map( 'intval', $group_of_events_ids ) );
+	}
+
+	if( ! $variables ) { return false; }
+	
 	global $wpdb;
 	
-	$query	= 'SELECT BG.user_id, SUM( IFNULL( B.max_quantity, 0 ) ) as quantity '
+	$query	= 'SELECT BG.event_group_id, BG.user_id, SUM( IFNULL( B.max_quantity, 0 ) ) as quantity '
 			. ' FROM ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ' 
 			. ' LEFT JOIN ( '
 				. ' SELECT group_id, MAX( quantity ) as max_quantity '
@@ -1079,20 +1314,34 @@ function bookacti_get_number_of_bookings_per_user_by_group_of_events( $group_of_
 				. ' GROUP BY group_id '
 			. ' ) as B ON B.group_id = BG.id '
 			. ' WHERE BG.id = B.group_id '
-			. ' AND BG.event_group_id = %d '
-			. ' AND BG.active = %d '
-			. ' GROUP BY BG.user_id ';
+			. ' AND BG.event_group_id IN ( %d';
 	
-	$variables = array( $group_of_events_id, $active );
+	$array_count = count( $variables );
+	if( $array_count >= 2 ) {
+		for( $i=1; $i<$array_count; ++$i ) {
+			$query .= ', %d';
+		}
+	}
+	
+	$query .= ' )'
+			. ' AND BG.active = %d '
+			. ' GROUP BY BG.event_group_id, BG.user_id;';
+	
+	$variables[] = $active;
 	
 	$query		= $wpdb->prepare( $query, $variables );
-	$results	= $wpdb->get_results( $query, OBJECT );
+	$results	= $wpdb->get_results( $query );
 	
 	if( $results === false ) { return false; }
 	
 	$quantity_per_user = array();
 	foreach( $results as $result ) {
-		$quantity_per_user[ $result->user_id ] = $result->quantity;
+		$quantity_per_user[ $result->event_group_id ][ $result->user_id ] = $result->quantity;
+	}
+	
+	// Return the single value if only one group was given
+	if( ! is_array( $group_of_events_ids ) ) {
+		return isset( $quantity_per_user[ $group_of_events_ids ] ) ? $quantity_per_user[ $group_of_events_ids ] : array();
 	}
 	
 	return $quantity_per_user;
@@ -1185,7 +1434,7 @@ function bookacti_get_booking_by_id( $booking_id ) {
 
 /**
  * Get booking data
- * @version 1.5.9
+ * @version 1.7.18
  * @global wpdb $wpdb
  * @param int $booking_id
  * @return array
@@ -1203,12 +1452,9 @@ function bookacti_get_booking_data( $booking_id ) {
 	if( empty( $booking_data[ 'template_id' ] ) ) { $booking_data[ 'template_id' ] = 0; }
 	if( empty( $booking_data[ 'activity_id' ] ) ) { $booking_data[ 'activity_id' ] = 0; }
 	
-	$booking_data[ 'booking_settings' ]			= bookacti_get_metadata( 'booking', $booking_id );
-	$booking_data[ 'event_settings' ]			= bookacti_get_metadata( 'event', $booking_data[ 'event_id' ] );
-	$booking_data[ 'activity_settings' ]		= ! empty( $booking_data[ 'activity_id' ] ) ? bookacti_get_metadata( 'activity', $booking_data[ 'activity_id' ] ) : bookacti_format_activity_settings(); 
-	$booking_data[ 'form_calendar_settings' ]	= ! empty( $booking_data[ 'form_id' ] ) ? bookacti_get_form_field_data_by_name( $booking_data[ 'form_id' ], 'calendar' ) : bookacti_get_default_form_fields_data( 'calendar' );
+	$booking_data[ 'booking_settings' ] = bookacti_get_metadata( 'booking', $booking_id );
 	
-	return $booking_data;
+	return apply_filters( 'bookacti_booking_data', $booking_data, $booking_id );
 }
 
 
@@ -1330,6 +1576,53 @@ function bookacti_update_booking_user_id( $booking_id, $user_id ) {
 }
 
 
+/** 
+ * Update all bookings of a customer_id with a new user_id
+ * 
+ * When not logged-in people add a booking to cart or go to checkout, their booking and order are associated with their customer id
+ * This changes customer id by user id for all bookings made whithin the 31 past days as they log in which correspond to WC cart cookie
+ * We can't go further because customer ids are generated randomly, regardless of existing ones in database
+ * Limiting to 31 days make it very improbable that two customers with the same id create an account or log in
+ * 
+ * @version 1.7.0
+ * @global wpdb $wpdb
+ * @param int|string $user_id
+ * @param int|string $old_user_id
+ * @param int $expiration_date_delay
+ * @return false|int
+ */
+function bookacti_update_bookings_user_id( $user_id, $old_user_id, $expiration_date_delay = 31 ) {
+	global $wpdb;
+	
+	// Single Bookings
+	$query		= 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS 
+				. ' SET user_id = %s '
+				. ' WHERE user_id = %s ';
+	
+	$variables = array( $user_id, $old_user_id );
+	
+	// Whether to check expiration date
+	if( is_numeric( $expiration_date_delay ) ) {
+		$query .= ' AND expiration_date >= DATE_SUB( UTC_TIMESTAMP(), INTERVAL %d DAY ) ';
+		$variables[] = intval( $expiration_date_delay );
+	}
+	
+	$query		= $wpdb->prepare( $query, $variables );
+	$updated1	= $wpdb->query( $query );
+	
+	// Booking Groups
+	$query		= 'UPDATE ' . BOOKACTI_TABLE_BOOKING_GROUPS 
+				. ' SET user_id = %s '
+				. ' WHERE user_id = %s ';
+	$query		= $wpdb->prepare( $query, $user_id, $old_user_id );
+	$updated2	= $wpdb->query( $query );
+	
+	if( $updated1 === false || $updated2 === false ) { return false; }
+	
+	return $updated1 + $updated2;
+}
+
+
 /**
  * Update booking state
  * 
@@ -1382,20 +1675,17 @@ function bookacti_update_booking_payment_status( $booking_id, $status ) {
 
 /**
  * Forced update of booking quantity (do not check availability)
- * 
+ * @version 1.7.10
  * @global wpdb $wpdb
  * @param int $booking_id
  * @param int $quantity
  * @return int|false
  */
 function bookacti_force_update_booking_quantity( $booking_id, $quantity ) {
-	
 	global $wpdb;
-	
 	$query		= 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' SET quantity = %d WHERE id = %d';
 	$prep		= $wpdb->prepare( $query, $quantity, $booking_id );
 	$updated	= $wpdb->query( $prep );
-	
 	return $updated;
 }
 
@@ -1863,32 +2153,15 @@ function bookacti_delete_booking( $booking_id ) {
 	 * Get booking groups according to filters
 	 * 
 	 * @since 1.3.0 (was bookacti_get_booking_groups_by_group_of_events)
-	 * @version 1.6.1
+	 * @version 1.7.6
 	 * @global wpdb $wpdb
 	 * @param array $filters Use bookacti_format_booking_filters() before
 	 * @return object
 	 */
 	function bookacti_get_booking_groups( $filters ) {
 		global $wpdb;
-
-		if( $filters[ 'fetch_meta' ] ) {
-			$wpdb->query( 'SET SESSION group_concat_max_len = 1000000' );
-			$select_booking_group_meta_columns_query = " SELECT
-															GROUP_CONCAT( DISTINCT
-															  CONCAT(
-																'MAX( IF ( M.meta_key = ''',
-																meta_key,
-																''', M.meta_value, NULL)) AS `',
-																meta_key, '`'
-															  )
-															) as select_meta
-														  FROM " . BOOKACTI_TABLE_META . " as M 
-														  WHERE M.object_type = 'booking_group' ";
-			$select_booking_group_meta_columns = $wpdb->get_var( $select_booking_group_meta_columns_query );
-		}
 		
 		$query	= 'SELECT BG.*, EG.title as group_title, EG.category_id, C.title as category_title, C.template_id, GE.start, GE.end, B.quantity ';
-		if( $filters[ 'fetch_meta' ] && ! empty( $select_booking_group_meta_columns ) ) { $query .= ', ' . $select_booking_group_meta_columns; }
 		
 		$query .= ' FROM ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' as BG ' 
 				. ' JOIN ' . BOOKACTI_TABLE_EVENT_GROUPS . ' as EG ON BG.event_group_id = EG.id '
@@ -1906,11 +2179,6 @@ function bookacti_delete_booking( $booking_id ) {
 				. ' GROUP BY group_id ' . ' ) as B '
 				. ' ON BG.id = B.booking_group_id ';
 		
-		// Get booking group metadata
-		if( $filters[ 'fetch_meta' ] ) { 
-			$query .= ' LEFT JOIN ' . BOOKACTI_TABLE_META . ' as M ON ( M.object_id = BG.id AND M.object_type = "booking_group" ) ';
-		}
-		
 		$query .= ' WHERE true ';
 		
 		$variables = array();
@@ -1925,6 +2193,18 @@ function bookacti_delete_booking( $booking_id ) {
 			}
 			$query .= ') ';
 			$variables = array_merge( $variables, $filters[ 'status' ] );
+		}
+
+		if( $filters[ 'payment_status' ] ) {
+			$query .= ' AND BG.payment_status IN ( %s ';
+			$array_count = count( $filters[ 'payment_status' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %s ';
+				}
+			}
+			$query .= ') ';
+			$variables = array_merge( $variables, $filters[ 'payment_status' ] );
 		}
 
 		if( $filters[ 'templates' ] ) {
@@ -1972,27 +2252,124 @@ function bookacti_delete_booking( $booking_id ) {
 			$query .= ' AND BG.event_group_id = %d ';
 			$variables[] = $filters[ 'event_group_id' ];
 		}
-
-		if( $filters[ 'user_id' ] ) {
-			$query .= ' AND BG.user_id = %s ';
-			$variables[] = $filters[ 'user_id' ];
+		
+		if( $filters[ 'in__event_group_id' ] ) {
+			$query .= ' AND BG.event_group_id IN ( %d ';
+			$array_count = count( $filters[ 'in__event_group_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %d ';
+				}
+			}
+			$query .= ') ';
+			$variables = array_merge( $variables, $filters[ 'in__event_group_id' ] );
+		}
+		
+		if( $filters[ 'not_in__event_group_id' ] ) {
+			$query .= ' AND ( BG.event_group_id IS NULL OR BG.event_group_id NOT IN ( %d ';
+			$array_count = count( $filters[ 'not_in__event_group_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %d ';
+				}
+			}
+			$query .= ') ) ';
+			$variables = array_merge( $variables, $filters[ 'not_in__event_group_id' ] );
+		}
+		
+		if( $filters[ 'group_category_id' ] ) {
+			$query .= ' AND EG.category_id = %d ';
+			$variables[] = $filters[ 'group_category_id' ];
 		}
 
+		if( $filters[ 'in__group_category_id' ] ) {
+			$query .= ' AND EG.category_id IN ( %d ';
+			$array_count = count( $filters[ 'in__group_category_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %d ';
+				}
+			}
+			$query .= ') ';
+			$variables = array_merge( $variables, $filters[ 'in__group_category_id' ] );
+		}
+
+		if( $filters[ 'not_in__group_category_id' ] ) {
+			$query .= ' AND ( EG.category_id IS NULL OR EG.category_id NOT IN ( %d ';
+			$array_count = count( $filters[ 'not_in__group_category_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %d ';
+				}
+			}
+			$query .= ') ) ';
+			$variables = array_merge( $variables, $filters[ 'not_in__group_category_id' ] );
+		}
+		
 		if( $filters[ 'form_id' ] ) {
 			$query .= ' AND BG.form_id = %d ';
 			$variables[] = $filters[ 'form_id' ];
 		}
+		
+		if( $filters[ 'in__form_id' ] ) {
+			$query .= ' AND BG.form_id IN ( %d ';
+			$array_count = count( $filters[ 'in__form_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %d ';
+				}
+			}
+			$query .= ') ';
+			$variables = array_merge( $variables, $filters[ 'in__form_id' ] );
+		}
 
+		if( $filters[ 'not_in__form_id' ] ) {
+			$query .= ' AND ( BG.form_id IS NULL OR BG.form_id NOT IN ( %d ';
+			$array_count = count( $filters[ 'not_in__form_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %d ';
+				}
+			}
+			$query .= ') ) ';
+			$variables = array_merge( $variables, $filters[ 'not_in__form_id' ] );
+		}
+		
+		if( $filters[ 'user_id' ] ) {
+			$query .= ' AND BG.user_id = %s ';
+			$variables[] = $filters[ 'user_id' ];
+		}
+		
+		if( $filters[ 'in__user_id' ] ) {
+			$query .= ' AND BG.user_id IN ( %s ';
+			$array_count = count( $filters[ 'in__user_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %s ';
+				}
+			}
+			$query .= ') ';
+			$variables = array_merge( $variables, $filters[ 'in__user_id' ] );
+		}
+
+		if( $filters[ 'not_in__user_id' ] ) {
+			$query .= ' AND ( BG.user_id IS NULL OR BG.user_id NOT IN ( %s ';
+			$array_count = count( $filters[ 'not_in__user_id' ] );
+			if( $array_count >= 2 ) {
+				for( $i=1; $i<$array_count; ++$i ) {
+					$query .= ', %s ';
+				}
+			}
+			$query .= ') ) ';
+			$variables = array_merge( $variables, $filters[ 'not_in__user_id' ] );
+		}
+		
 		if( $filters[ 'active' ] !== false ) {
 			$query .= ' AND BG.active = %d ';
 			$variables[] = $filters[ 'active' ];
 		}
 
 		$query .= ' GROUP BY BG.id ';
-		
-		if( $filters[ 'fetch_meta' ] ) {
-			$query .= ' HAVING TRUE ';
-		}
 		
 		$query .= ' ORDER BY BG.id ASC ';
 		
@@ -2004,9 +2381,23 @@ function bookacti_delete_booking( $booking_id ) {
 		
 		$booking_groups = $wpdb->get_results( $query, OBJECT );
 		
-		$booking_groups_array = array();
+		$booking_groups_array	= array();
+		$booking_group_ids		= array();
 		foreach( $booking_groups as $booking_group ) {
 			$booking_groups_array[ $booking_group->id ] = $booking_group;
+			$booking_group_ids[] = $booking_group->id;
+		}
+		
+		if( $filters[ 'fetch_meta' ] ) {
+			// Get the booking groups meta
+			$booking_groups_meta = $booking_group_ids ? bookacti_get_metadata( 'booking_group', $booking_group_ids ) : array();
+			foreach( $booking_groups as $booking_group_id => $booking_group ) {
+				$booking_group_meta = ! empty( $booking_groups_meta[ $booking_group->id ] ) ? $booking_groups_meta[ $booking_group->id ] : array();
+				// Add the booking group meta to booking group data
+				foreach( $booking_group_meta as $meta_key => $meta_value ) {
+					$booking_groups[ $booking_group_id ]->{$meta_key} = $meta_value;
+				}
+			}
 		}
 		
 		return apply_filters( 'bookacti_get_booking_groups', $booking_groups_array, $filters, $query );
@@ -2128,45 +2519,6 @@ function bookacti_delete_booking( $booking_id ) {
 		$active	= $wpdb->get_var( $prep );
 
 		return $active;
-	}
-
-	
-	/**
-	 * Check if a booking group exists and return its id
-	 * 
-	 * @since 1.1.0
-	 * @version 1.5.4
-	 * @global wpdb $wpdb
-	 * @param int|string $user_id
-	 * @param int $event_group_id
-	 * @param string $state
-	 * @return array
-	 */
-	function bookacti_booking_group_exists( $user_id, $event_group_id, $state = NULL ) {
-		global $wpdb;
-
-		$query	= 'SELECT id FROM ' . BOOKACTI_TABLE_BOOKING_GROUPS 
-				. ' WHERE user_id = %s'
-				. ' AND event_group_id = %d';
-
-		$variables = array( $user_id, $event_group_id );
-
-		if( ! empty( $state ) ) {
-			$query .= ' AND state = %s';
-			$variables[] = $state;
-		}
-
-		$query = $wpdb->prepare( $query, $variables );
-		$existing_booking_groups = $wpdb->get_results( $query, OBJECT );
-	
-		$booking_group_ids = array();
-		if( $existing_booking_groups ) {
-			foreach( $existing_booking_groups as $existing_booking_group ) {
-				$booking_group_ids[] = intval( $existing_booking_group->id );
-			}
-		}
-
-		return $booking_group_ids;
 	}
 
 
