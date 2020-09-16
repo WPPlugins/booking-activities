@@ -1,7 +1,7 @@
 /**
  * Initialize the calendar
- * @version 1.7.18
- * @param {dom_element} booking_system
+ * @version 1.8.9
+ * @param {HTMLElement} booking_system
  * @param {boolean} reload_events
  */
 function bookacti_set_calendar_up( booking_system, reload_events ) {
@@ -40,35 +40,47 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		dragRevertDuration:     0,
 		slotLabelFormat:		'LT',
 		slotDuration:           '00:30',
+		slotEventOverlap:		true,
 		minTime:                min_time,
 		maxTime:                max_time,
 		validRange: {
-            start: availability_period.start ? moment( availability_period.start ) : '',
-            end: availability_period.end ? moment( availability_period.end ).add( 1, 'days' ) : ''
+            start: availability_period.start ? moment.utc( availability_period.start.substr( 0, 10 ) ) : '',
+            end: availability_period.end ? moment.utc( availability_period.end.substr( 0, 10 ) ).add( 1, 'days' ) : ''
         },
 		
 		events: function( start, end, timezone, callback ) {
 			callback( [] );
 		},
 
-		viewRender: function( view ){ 
+		viewRender: function( view, element ){ 
 			if( bookacti.booking_system[ booking_system_id ][ 'load_events' ] === true ) {
-				var interval = { 'start': moment.utc( view.intervalStart ), 'end': moment.utc( view.intervalEnd ).subtract( 1, 'days' ) };
+				var interval = { 'start': moment.utc( moment.utc( view.intervalStart ).clone().locale( 'en' ).format( 'YYYY-MM-DD' ) + ' 00:00:00' ).locale( 'en' ), 'end': moment.utc( moment.utc( view.intervalEnd ).clone().subtract( 1, 'days' ).locale( 'en' ).format( 'YYYY-MM-DD' ) + ' 23:59:59' ).locale( 'en' ) };
 				bookacti_fetch_events_from_interval( booking_system, interval );
 			}
+						
+			// Add a class if the events are overlapping
+			if( view.name.indexOf( 'agenda' ) > -1 ){
+				var event_overlap = typeof display_data.slotEventOverlap !== 'undefined' ? display_data.slotEventOverlap : calendar.fullCalendar( 'option', 'slotEventOverlap' );
+				if( event_overlap ) { element.addClass( 'bookacti-events-overlap' ); }
+			}
+			
+			booking_system.trigger( 'bookacti_view_render', [ view, element ] );
 		},
 		
 		eventRender: function( event, element, view ) { 
 			// Do not render the event if it has no start or no end or no duration
 			if( ! event.start || ! event.end || event.start === event.end ) { return false; }
 			
+			var event_start_formatted = moment.utc( event.start ).clone().locale( 'en' ).format( 'YYYY-MM-DD HH:mm:ss' );
+			var event_end_formatted = moment.utc( event.end ).clone().locale( 'en' ).format( 'YYYY-MM-DD HH:mm:ss' );
+			
 			// Add some info to the event
 			element.data( 'event-id',			event.id );
 			element.attr( 'data-event-id',		event.id );
-			element.data( 'event-start',		event.start.format( 'YYYY-MM-DD HH:mm:ss' ) );
-			element.attr( 'data-event-start',	event.start.format( 'YYYY-MM-DD HH:mm:ss' ) );
-			element.data( 'event-end',			event.end.format( 'YYYY-MM-DD HH:mm:ss' ) );
-			element.attr( 'data-event-end',		event.end.format( 'YYYY-MM-DD HH:mm:ss' ) );
+			element.data( 'event-start',		event_start_formatted );
+			element.attr( 'data-event-start',	event_start_formatted );
+			element.data( 'event-end',			event_end_formatted );
+			element.attr( 'data-event-end',		event_end_formatted );
 			element.data( 'activity-id',		bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ] );
 			element.attr( 'data-activity-id',	bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event.id ][ 'activity_id' ] );
 			event.render = 1;
@@ -90,7 +102,6 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			
 			// Add availability div
 			if( bookacti_get_event_number_of_bookings( booking_system, event ) != null ) {
-
 				var bookings_only = bookacti.booking_system[ booking_system_id ][ 'bookings_only' ] == 1 ? true : false;
 				var avail_div = '';
 				
@@ -103,12 +114,20 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 					avail_div = bookacti_get_event_availability_div( booking_system, event );
 				}
 				
+				// Add a class if the current user has booked this event
+				if( typeof bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ] !== 'undefined' ) {
+					if( typeof bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ][ event_start_formatted ] !== 'undefined' ) {
+						var current_user_bookings = parseInt( bookacti.booking_system[ booking_system_id ][ 'bookings' ][ event.id ][ event_start_formatted ][ 'current_user_bookings' ] );
+						if( current_user_bookings ) { element.addClass( 'bookacti-event-booked-by-current-user' ); }
+					}
+				}
+		
 				element.append( avail_div );
 			}
 			
 			// Add background to basic views
 			if( view.hasOwnProperty( 'dayGrid' ) ) {
-				var bg_div = $j( '<div />', {
+				var bg_div = $j( '<div></div>', {
 					'class': 'fc-bg'
 				});
 				element.append( bg_div );
@@ -121,23 +140,31 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		
 		eventAfterRender: function( event, element, view ) { 
 			bookacti_add_class_according_to_event_size( element );
+			
+			booking_system.trigger( 'bookacti_event_after_render', [ event, element, view ] );
 		},
 		
 		eventAfterAllRender: function( view ) {
-			//Display element as picked or selected if they actually are
+			// Display element as picked or selected if they actually are
 			$j.each( bookacti.booking_system[ booking_system_id ][ 'picked_events' ], function( i, picked_event ) {
 				calendar.find( '.fc-event[data-event-id="' + picked_event[ 'id' ] + '"][data-event-start="' + picked_event[ 'start' ] + '"]' ).addClass( 'bookacti-picked-event' );
 			});
 			
 			bookacti_refresh_picked_events_on_calendar( booking_system );
+			
+			booking_system.trigger( 'bookacti_event_after_all_render', [ view ] );
 		},
 		
 		eventClick: function( event, jsEvent, view ) {
+			var trigger = { 'click': true };
+			
 			// Don't pick the event if it is not available
-			var is_available = bookacti_is_event_available( booking_system, event );
-			if( is_available ) { 
-				bookacti_event_click( booking_system, event );
-			}
+			if( $j( this ).hasClass( 'bookacti-event-unavailable' ) ) { trigger.click = false; }
+			
+			// Allow plugins to prevent the event click
+			booking_system.trigger( 'bookacti_trigger_event_click', [ trigger, event, jsEvent, view ] );
+			
+			if( trigger.click ) { bookacti_event_click( booking_system, event ); }
 		},
 		
 		eventMouseover: function( event, jsEvent, view ) { 
@@ -163,9 +190,10 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 	// Generate the calendar
 	calendar.fullCalendar( init_data ); 
 	
-	// Make sure the event interval fit the view
 	var view = calendar.fullCalendar( 'getView' );
-	var interval = { 'start': moment.utc( view.start ), 'end': moment.utc( view.end ).subtract( 1, 'days' ) };
+	var interval = { 'start': moment.utc( moment.utc( view.intervalStart ).clone().locale( 'en' ).format( 'YYYY-MM-DD' ) + ' 00:00:00' ).locale( 'en' ), 'end': moment.utc( moment.utc( view.intervalEnd ).clone().subtract( 1, 'days' ).locale( 'en' ).format( 'YYYY-MM-DD' ) + ' 23:59:59' ).locale( 'en' ) };
+	
+	// Make sure the event interval fit the view
 	var is_view_larger_than_interval = false;
 	if( typeof bookacti.booking_system[ booking_system_id ][ 'events_interval' ] !== 'undefined' ) {
 		var event_interval_start= moment.utc( bookacti.booking_system[ booking_system_id ][ 'events_interval' ][ 'start' ] );
@@ -187,18 +215,61 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		bookacti_fetch_events_from_interval( booking_system, interval );
 	}
 	
-	// Refresh the display of selected events when you click on the View More link
+	
+	/**
+	 * Refresh the display of selected events when you click on the View More link
+	 */
 	calendar.off( 'click', '.fc-more' ).on( 'click', '.fc-more', function(){
 		bookacti_refresh_picked_events_on_calendar( booking_system );
 	});
 	
-	// Init on pick events actions
+	
+	/**
+	 * Trigger an event when the user start touching an event
+	 * @since 1.8.0
+	 * @param {Event} e
+	 */
+	calendar.off( 'touchstart', '.fc-event, .fc-list-item' ).on( 'touchstart', '.fc-event, .fc-list-item', function( e ){
+		var element = $j( this );
+		var event = {
+			'id': parseInt( element.data( 'event-id' ) ),
+			'start': moment.utc( element.data( 'event-start' ) ),
+			'end': moment.utc( element.data( 'event-end' ) )
+		};
+		booking_system.trigger( 'bookacti_event_touch_start', [ event, element, e ] );
+	});
+	
+	
+	/**
+	 * Trigger an event when the user stop touching an event
+	 * @since 1.8.0
+	 * @param {Event} e
+	 */
+	calendar.off( 'touchend', '.fc-event, .fc-list-item' ).on( 'touchend', '.fc-event, .fc-list-item', function( e ){
+		var element = $j( this );
+		var event = {
+			'id': parseInt( element.data( 'event-id' ) ),
+			'start': moment.utc( element.data( 'event-start' ) ),
+			'end': moment.utc( element.data( 'event-end' ) )
+		};
+		booking_system.trigger( 'bookacti_event_touch_end', [ event, element, e ] );
+	});
+	
+	
+	/**
+	 * Refresh the picked events on the calendar - on bookacti_pick_event
+	 * @version 1.8.9
+	 * @param {Event} e
+	 * @param {Object} picked_event
+	 */
 	booking_system.off( 'bookacti_pick_event' ).on( 'bookacti_pick_event', function( e, picked_event ){
-		bookacti_pick_event_on_calendar( $j( this ), picked_event );
+		bookacti_refresh_picked_events_on_calendar( $j( this ) );
 	});
-	booking_system.off( 'bookacti_unpick_event' ).on( 'bookacti_unpick_event', function( e, event_to_unpick, all ){
-		bookacti_unpick_event_on_calendar( $j( this ), event_to_unpick, all );
-	});
+	
+	
+	/**
+	 * Visually unpick all events of the calendar - on bookacti_unpick_all_events
+	 */
 	booking_system.off( 'bookacti_unpick_all_events' ).on( 'bookacti_unpick_all_events', function(){
 		bookacti_unpick_all_events_on_calendar( $j( this ) );
 	});
@@ -208,14 +279,18 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 	// Go to the first picked events
 	var picked_events = bookacti.booking_system[ booking_system_id ][ 'picked_events' ];
 	if( ! $j.isEmptyObject( bookacti.booking_system[ booking_system_id ][ 'picked_events' ] ) ) {
-		calendar.fullCalendar( 'gotoDate', moment( picked_events[ 0 ][ 'start' ] ) );
+		calendar.fullCalendar( 'gotoDate', moment.utc( picked_events[ 0 ][ 'start' ] ) );
 	}
 	
 	booking_system.trigger( 'bookacti_after_calendar_set_up' );
 }
 
 
-// Fill calendar with events
+/**
+ * Fill calendar with events
+ * @param {HTMLElement} booking_system
+ * @param {Object} events
+ */
 function bookacti_display_events_on_calendar( booking_system, events ) {
 	
 	var booking_system_id = booking_system.attr( 'id' );
@@ -227,7 +302,12 @@ function bookacti_display_events_on_calendar( booking_system, events ) {
 }
 
 
-// Clear all events on the calendar
+/**
+ * Clear all events on the calendar
+ * @param {HTMLElement} booking_system
+ * @param {Object} event
+ * @returns {Int|null}
+ */
 function bookacti_clear_events_on_calendar( booking_system, event ) {
 	event = event || null;
 	var event_id = null;
@@ -249,51 +329,58 @@ function bookacti_clear_events_on_calendar( booking_system, event ) {
 }
 
 
-// Display an event source on the calendar
+/**
+ * Display an event source on the calendar
+ * @param {HTMLElement} booking_system
+ * @param {Object} event_source
+ */
 function bookacti_display_event_source_on_calendar( booking_system, event_source ) {
 	var calendar = booking_system.hasClass( 'fc' ) ? booking_system : booking_system.find( '.bookacti-calendar:first' );
 	calendar.fullCalendar( 'addEventSource', event_source );
 }
 
 
-// Pick event visually on calendar
-function bookacti_pick_event_on_calendar( booking_system, picked_event ) {
+/**
+ * Add CSS class to the picked events on calendar, remove it from the others
+ * @since 1.8.9
+ * @param {HTMLElement} booking_system
+ */
+function bookacti_refresh_picked_events_on_calendar( booking_system ) {
+	var booking_system_id = booking_system.attr( 'id' );
+	var picked_events = bookacti.booking_system[ booking_system_id ][ 'picked_events' ];
 	
-	var start = picked_event.start instanceof moment ? picked_event.start.format( 'YYYY-MM-DD HH:mm:ss' ) : picked_event.start;
+	// Unpick all event on the calendar
+	bookacti_unpick_all_events_on_calendar( booking_system );
 	
-	// Because of popover and long events (spreading on multiple days), 
-	// the same event can appears twice, so we need to apply changes on each
-	var elements = booking_system.find( '.fc-event[data-event-id="' + picked_event.id + '"][data-event-start="' + start + '"]' );
-	
-	// Format the pciked event (because of popover, the same event can appears twice)
-	elements.addClass( 'bookacti-picked-event' );
-}
+	// Pick only the currently picked events
+	if( picked_events ) {
+		$j.each( picked_events, function( i, picked_event ) {
+			var picked_event_start = moment.utc( event.start ).clone().locale( 'en' ).format( 'YYYY-MM-DD HH:mm:ss' );
 
+			// Because of popover and long events (spreading on multiple days), 
+			// the same event can appears twice, so we need to apply changes on each
+			var elements = booking_system.find( '.fc-event[data-event-id="' + picked_event.id + '"][data-event-start="' + picked_event_start + '"]' );
 
-// Unpick event visually on calendar
-function bookacti_unpick_event_on_calendar( booking_system, event_to_unpick, all ) {
-	
-	var start = event_to_unpick.start instanceof moment ? event_to_unpick.start.format( 'YYYY-MM-DD HH:mm:ss' ) : event_to_unpick.start;
-	
-	// Because of popover and long events (spreading on multiple days), 
-	// the same event can appears twice, so we need to apply changes on each
-	var elements = booking_system.find( '.fc-event[data-event-id="' + event_to_unpick.id + '"]' );
-	if( ! all && event_to_unpick.start ) {
-		elements = booking_system.find( '.fc-event[data-event-id="' + event_to_unpick.id + '"][data-event-start="' + start + '"]' );
+			// Format the pciked event (because of popover, the same event can appears twice)
+			elements.addClass( 'bookacti-picked-event' );
+		});
 	}
-	
-	// Format the picked event(s)
-	elements.removeClass( 'bookacti-picked-event' );
 }
 
 
-// Unpick all events visually on calendar
+/**
+ * Remove CSS class from all picked events on calendar
+ * @param {HTMLElement} booking_system
+ */
 function bookacti_unpick_all_events_on_calendar( booking_system ) {
 	booking_system.find( '.bookacti-picked-event' ).removeClass( 'bookacti-picked-event' );
 }
 
 
-// Make sure picked events appears as picked and vice-versa
+/**
+ * Make sure picked events have the CSS class, and non-picked events haven't
+ * @param {HTMLElement} booking_system
+ */
 function bookacti_refresh_picked_events_on_calendar( booking_system ) {
 	
 	var booking_system_id = booking_system.attr( 'id' );
@@ -310,79 +397,54 @@ function bookacti_refresh_picked_events_on_calendar( booking_system ) {
 }
 
 
-// Get first and last events on calendar
-function bookacti_get_first_and_last_events_on_calendar( calendar ) {
+/**
+ * Add CSS classes to events accoding to their size
+ * @version 1.8.4
+ * @param {HTMLElement} element
+ */
+function bookacti_add_class_according_to_event_size( element ) {
+	element.removeClass( 'bookacti-tiny-event bookacti-small-event bookacti-narrow-event bookacti-wide-event' );
 
-	var event_sources	= calendar.fullCalendar( 'getEventSources' );
-	var return_events	= { 'first': false, 'last': false };
+	var custom_size = $j.extend( {}, bookacti.event_sizes );
+	$j( element ).trigger( 'bookacti_event_sizes', [ element, custom_size ] );
 
-	if( ! event_sources.length ) { return return_events; }
-
-	$j.each( event_sources, function( i, event_source ) {
-		// If the source doesn't have any events, skip to the next one
-		if( typeof event_source.rawEventDefs === 'undefined' || event_source.rawEventDefs.length === 0 ) { return true; }
-		
-		var events_of_source = event_source.rawEventDefs;
-		
-		// Sort activity event sources by date (repeated event source are already ordered by date)
-		if( event_source.id.substr( 0, 8 ) === 'activity' ) {
-			events_of_source = bookacti_sort_events_array_by_dates( events_of_source );
-		}
-				
-		// Check if the first event is before the old one
-		if( ! return_events.first || ( return_events.first && moment( events_of_source[ 0 ].start ).isBefore( return_events.first.start ) ) ) {
-			return_events.first = events_of_source[ 0 ];
-		}
-		
-		// Sort activity event sources by end date because we need to get the event with the highest end date
-		// Indeed, the event with the highest start date has not necessarily the highest end date
-		if( event_source.id.substr( 0, 8 ) === 'activity' ) {
-			events_of_source = bookacti_sort_events_array_by_dates( events_of_source, true );
-		}
-		
-		// Check if the last event is after the old one
-		if( ! return_events.last || ( return_events.last && moment( events_of_source[ events_of_source.length - 1 ].end ).isAfter( return_events.last.end ) ) ) {
-			return_events.last = events_of_source[ events_of_source.length - 1 ];
-		}
-	});
+	var add_classes = '';
+	var remove_classes = '';
 	
-	return return_events;
+	if( $j( element ).innerHeight() < custom_size.small_height ){ add_classes += ' bookacti-small-event'; }
+	if( $j( element ).innerHeight() < custom_size.tiny_height )	{ add_classes += ' bookacti-tiny-event'; remove_classes += ' bookacti-small-event'; }
+	if( $j( element ).innerWidth() < custom_size.narrow_width )	{ add_classes += ' bookacti-narrow-event'; }
+	if( $j( element ).innerWidth() > custom_size.wide_width )	{ add_classes += ' bookacti-wide-event'; remove_classes += ' bookacti-narrow-event fc-short'; }
+
+	if( add_classes )	{ element.addClass( add_classes ); }
+	if( remove_classes ){ element.removeClass( remove_classes ); }
 }
 
 
 /**
- * Add CSS classes to events accoding to their size
- * @version 1.5.9
- * @param {dom_element} element
+ * Enter loading state and prevent user from doing anything else
+ * @param {HTMLElement} calendar
  */
-function bookacti_add_class_according_to_event_size( element ) {
-	
-	var custom_size = bookacti.event_sizes;
-	
-	$j( element ).trigger( 'bookacti_event_sizes', [ element, custom_size ] );
-	
-	if( $j( element ).innerHeight() < custom_size.tiny_height )	{ element.addClass( 'bookacti-tiny-event' ).removeClass( 'bookacti-small-event' ); }
-	if( $j( element ).innerHeight() < custom_size.small_height ){ element.addClass( 'bookacti-small-event' ).removeClass( 'bookacti-tiny-event' ); }
-	if( $j( element ).innerWidth() < custom_size.narrow_width )	{ element.addClass( 'bookacti-narrow-event' ).removeClass( 'bookacti-wide-event' ); }
-	if( $j( element ).innerWidth() > custom_size.wide_width )	{ element.addClass( 'bookacti-wide-event' ).removeClass( 'bookacti-narrow-event' ); element.removeClass( 'fc-short' ); }
-}
-
-
-//Enter loading state and prevent user from doing anything else
 function bookacti_enter_calendar_loading_state( calendar ) {
 	calendar.find( '.fc-toolbar button' ).addClass( 'fc-state-disabled' ).attr( 'disabled', true );
 	bookacti_append_loading_overlay( calendar.find( '.fc-view-container' ) );
 }
 
 
-//Exit loading state and allow user to keep editing templates
+/**
+ * Exit loading state and allow user to keep editing templates
+ * @param {HTMLElement} calendar
+ */
 function bookacti_exit_calendar_loading_state( calendar ) {
 	calendar.find( '.fc-toolbar button' ).removeClass( 'fc-state-disabled' ).attr( 'disabled', false );
 	bookacti_remove_loading_overlay( calendar.find( '.fc-view-container' ) );
 }
 
 
-// Append loading overlay
+/**
+ * Append loading overlay
+ * @param {HTMLElement} element
+ */
 function bookacti_append_loading_overlay( element ) {
 	element.append(
 		'<div class="bookacti-loading-overlay" >'
@@ -401,7 +463,10 @@ function bookacti_append_loading_overlay( element ) {
 }
 
 
-// Remove loading overlay
+/**
+ * Remove loading overlay
+ * @param {HTMLElement} element
+ */
 function bookacti_remove_loading_overlay( element ) {
 	element.find( '.bookacti-loading-overlay' ).remove().css( 'position', 'static' );
 }

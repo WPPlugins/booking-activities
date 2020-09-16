@@ -1,7 +1,7 @@
 <?php
 /**
  * Booking Activities landing page
- * @version 1.7.17
+ * @version 1.8.6
  */
 
 // Exit if accessed directly
@@ -75,7 +75,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					'screenshot' => true,
 					'light_color' => '#91f2d2',
 					'dark_color' => '#264037',
-					'excerpt' => esc_html__( 'Send notifications and booking reminders via email, SMS and Push. Set specific messages for each event and use them in your notifications.', 'booking-activities' ),
+					'excerpt' => esc_html__( 'Set up automatic notifications to be sent before or after the bookings. All notifications can be configured per activity, and sent via email, SMS and Push.', 'booking-activities' ),
 					'price' => '49.00€',
 					'promo' => $promo,
 					'promo_price' => $promo_price_39
@@ -92,19 +92,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					'price' => '39.00€',
 					'promo' => $promo,
 					'promo_price' => $promo_price_29
-				),
-				'points-of-sale' => array( 
-					'prefix' => 'bapos',
-					'title' => 'Points of Sale',
-					'subtitle' => esc_html__( '(requires WooCommerce)', 'booking-activities' ),
-					'link' => 'https://booking-activities.fr/en/downloads/points-of-sale/?utm_source=plugin&utm_medium=plugin&utm_campaign=points-of-sale&utm_content=landing',
-					'screenshot' => true,
-					'light_color' => '#91f2a1',
-					'dark_color' => '#26402a',
-					'excerpt' => esc_html__( 'You have several points of sale and one website for all. Thanks to this plugin, your points of sale managers will be able to manage independently their own activities, calendars and bookings from this single website.', 'booking-activities' ),
-					'price' => '69.00€',
-					'promo' => $promo,
-					'promo_price' => $promo_price_59
 				)
 			);
 

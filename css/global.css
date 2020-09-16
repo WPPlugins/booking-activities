@@ -4,7 +4,7 @@
 
 /* Select2 */
 .bookacti-user-selectbox	{ width: 100%; }
-.select2-dropdown			{ z-index: 10001; }
+.select2-dropdown			{ z-index: 3999999 !important; }
 
 /* Radio box */
 .bookacti-custom-radio-button		{ display: inline-block; margin: 0 0.5em 0.5em 0; }
@@ -47,6 +47,7 @@
 .bookacti-tip-icon			{ display: inline-block; vertical-align: middle; margin: 0; }
 .bookacti-tip-icon			{ padding-left: 5px; }
 .bookacti-tip-icon:before	{ content:'\0043'; font-family: 'booking_activities_icons'; color: #565d61; font-weight: normal; font-size: 14px; cursor: help; vertical-align: middle; }
+.bookacti-tip-container ul  { list-style-type: disc; padding-inline-start: 20px; }
 
 /* Custom Scrollbar */
 .bookacti-custom-scrollbar::-webkit-scrollbar				{ width: 4px; height: 4px; }
@@ -68,6 +69,9 @@
 .bookacti-picked-events-list.bookacti-custom-scrollbar,
 .bookacti-booking-events-list.bookacti-custom-scrollbar { max-height: 200px; overflow: auto; }
 
+.bookacti-picked-group-of-events-list	{ list-style-type: none; border-left: 1px solid rgba(0,0,0,0.2); padding-left: 10px; margin: 5px 2px 10px 1px; white-space: nowrap; overflow: auto; }
+
+
 /* Choose group dialog */
 .bookacti-group-of-events-list			{ display: none; list-style-type: none; border-left: 1px solid rgba(0,0,0,0.2); padding-left: 10px; margin: 5px 2px 10px 25px; max-height: 200px; white-space: nowrap; overflow: auto; font-size: small; }
 .bookacti-groups-of-events-list > div	{ margin-top: 15px; }
@@ -78,6 +82,24 @@
 .bookacti-group-of-events-list .bookacti-booking-event-duration	{ font-size: smaller; font-style: italic; }
 .bookacti-group-of-events-list .bookacti-booking-event-title	{ font-weight: 600; }
 
+@media screen and ( max-width: 540px ) {
+	.ui-dialog.ui-widget.bookacti-dialog { max-width: 460px; }
+}
+
+@media screen and ( max-width: 460px ) {
+	.ui-dialog.ui-widget.bookacti-dialog { max-width: 400px; }
+	.ui-dialog.bookacti-dialog .ui-dialog-content.ui-widget-content	{ padding: .5em; }
+	.ui-dialog.bookacti-dialog .ui-dialog-titlebar.ui-widget-header	{ padding: .4em; }
+	.ui-dialog.bookacti-dialog .ui-dialog-titlebar .ui-dialog-title	{ white-space: normal; }
+	.bookacti-group-of-events-list { margin: 5px 0px 10px 5px; }
+}
+
+@media screen and ( max-width: 400px ) {
+	.ui-dialog.ui-widget.bookacti-dialog { max-width: 360px; }
+}
+@media screen and ( max-width: 320px ) {
+	.ui-dialog.ui-widget.bookacti-dialog { max-width: 320px; }
+}
 
 
 
@@ -89,7 +111,10 @@
 /** CALENDAR **/
 .bookacti-calendar { width: 100%; }
 .bookacti-calendar .fc-unthemed td.fc-today	{ background: rgba( 220, 193, 6, 0.1 ); }
-.bookacti-calendar table { margin: 0; }
+.bookacti-calendar table, 
+.bookacti-calendar tr, 
+.bookacti-calendar .fc-agenda-view th, .bookacti-calendar .fc-basic-view th, 
+.bookacti-calendar .fc-agenda-view td, .bookacti-calendar .fc-basic-view td { margin: 0 !important; padding: 0 !important; overflow: visible !important; }
 .bookacti-calendar .fc-time { text-transform: lowercase; }
 
 /* Header */
@@ -120,10 +145,12 @@
 	.bookacti-calendar .fc-agenda-view .bookacti-small-event.bookacti-wide-event .fc-title				{ padding-left: 5px; }
 	
 	/* Tiny events */
+	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event .fc-title,
+	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event .fc-time															{ display: inline; }
 	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event:not(.bookacti-wide-event) .bookacti-available-places-unit-name,
 	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event:not(.bookacti-wide-event) .bookacti-available-places-avail-particle	{ display: none; }
-	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event .bookacti-availability-container										{ height: 100%; }
-	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event .bookacti-available-places												{ height: 100%; display: block; border-radius: 0; }
+	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event .bookacti-availability-container									{ height: 100%; }
+	.bookacti-calendar .fc-agenda-view .bookacti-tiny-event .bookacti-available-places											{ height: 100%; display: block; border-radius: 0; }
 	
 	/* Narrow events */
 	.bookacti-calendar .fc-agenda-view .bookacti-narrow-event.bookacti-tiny-event .fc-time:before,
@@ -159,6 +186,9 @@
 .bookacti-available-places.bookacti-not-booked		{ background-color: rgba(0, 0, 0, 0.4); }
 .bookacti-available-places.bookacti-full, 
 .bookacti-available-places.bookacti-no-availability	{ background-color: rgba(255, 0, 0, 0.4); }
+
+.bookacti-events-overlap .bookacti-availability-container		{ right: auto; left: -2px; }
+.bookacti-events-overlap .bookacti-availability-container span	{ -webkit-border-radius: 0 3px 3px 0; border-radius: 0 3px 3px 0; }
 
 /* Loading */
 .bookacti-loading-overlay	{ position: absolute; width: 100%; height: 100%; top: 0; left: 0; background: rgba( 0, 0, 0, 0.6 ); z-index: 10; overflow: hidden; }

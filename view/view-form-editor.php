@@ -2,7 +2,7 @@
 /**
  * Form editor page
  * @since 1.5.0
- * @version 1.7.18
+ * @version 1.8.7
  */
 
 // Exit if accessed directly
@@ -161,7 +161,7 @@ if( ! $form ) { exit; }
 									</div>
 									<div id='bookacti-fatal-error' class='bookacti-notices' style='display:none;'>
 										<ul class='bookacti-error-list'>
-											<li><strong><?php echo sprintf( esc_html__( 'A fatal error occurred. Please try to refresh the page. If the error persists, follow the process under "Booking Activities doesn’t work as it should" here: %s.', 'booking-activities' ), '<a href="https://booking-activities.fr/en/documentation/faq">' . esc_html( 'FAQ', 'booking-activities' ) . '</a>' ); ?></strong>
+											<li><strong><?php echo sprintf( esc_html__( 'A fatal error occurred. Please try to refresh the page. If the error persists, follow the process under "Booking Activities doesn’t work as it should" here: %s.', 'booking-activities' ), '<a href="https://booking-activities.fr/en/documentation/faq">' . esc_html__( 'FAQ', 'booking-activities' ) . '</a>' ); ?></strong>
 											<li><em><?php esc_html_e( 'Advanced users, you can stop loading and free the fields to try to solve your problem:', 'booking-activities' ); ?></em>
 												<input type='button' id='bookacti-exit-loading' value='<?php esc_attr_e( 'Stop loading and free fields', 'booking-activities' ) ?>' />
 										</ul>
@@ -361,7 +361,7 @@ if( ! $form ) { exit; }
 																	<?php
 																		$args = array( 
 																			'type'		=> 'select',
-																			'name'		=> 'promo_select2',
+																			'name'		=> 'promo_select',
 																			'options'	=> array( 
 																				'value1' => esc_html__( 'Any value', 'booking-activities' ),
 																				'value2' => esc_html__( 'Fully customizable', 'booking-activities' ),
