@@ -375,7 +375,7 @@ add_action( 'wp_ajax_bookactiChangeBookingQuantity', 'bookacti_controller_change
 /**
  * AJAX Controller - Get reschedule booking system data by booking ID
  * @since 1.8.0 (was bookacti_controller_get_booking_data)
- * @version 1.9.0
+ * @version 1.11.3
  */
 function bookacti_controller_get_reschedule_booking_system_data() {
 	$booking_id	= intval( $_POST[ 'booking_id' ] );
@@ -402,6 +402,7 @@ function bookacti_controller_get_reschedule_booking_system_data() {
 	$atts[ 'id' ]						= 'bookacti-booking-system-reschedule';
 	$atts[ 'form_action' ]				= 'default';
 	$atts[ 'when_perform_form_action' ]	= 'on_submit';
+	$atts[ 'multiple_bookings' ]		= 0;
 	$atts[ 'auto_load' ]				= 0;
 
 	// Load only the events from the same activity as the booked event
@@ -584,13 +585,14 @@ add_action( 'wp_ajax_bookactiGetGroupedBookingsRows', 'bookacti_controller_get_g
 /**
  * Trigger bookacti_booking_state_changed for each bookings of the group when bookacti_booking_group_state_changed is called
  * @since 1.2.0
- * @version 1.9.0
+ * @version 1.11.5
  * @param int $booking_group_id
  * @param array $bookings
  * @param string $status
  * @param array $args
  */
 function bookacti_trigger_booking_state_change_for_each_booking_of_a_group( $booking_group_id, $bookings, $status, $args ) {
+	if( ! $status ) { return; }
 	if( ! $bookings ) { $bookings = bookacti_get_bookings_by_booking_group_id( $booking_group_id ); }
 	$args[ 'booking_group_state_changed' ] = true;
 	foreach( $bookings as $booking ) {
@@ -1297,7 +1299,7 @@ add_action( 'init', 'bookacti_export_user_booked_events_page', 10 );
 /**
  * Export events of a specific booking (group)
  * @since 1.6.0
- * @version 1.8.0
+ * @version 1.11.0
  */
 function bookacti_export_booked_events_page() {
 	if( empty( $_REQUEST[ 'action' ] ) ) { return; }
@@ -1329,8 +1331,8 @@ function bookacti_export_booked_events_page() {
 		if( ! $atts[ 'past_events' ] ) {
 			$timezone		= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
 			$current_time	= new DateTime( 'now', $timezone );
-			$start_datetime = new DateTime( $event->start, $timezone );
-			if( $start_datetime < $current_time ) { esc_html_e( 'No events found.', 'booking-activities' ); exit; }
+			$start_datetime = $event ? new DateTime( $event->start, $timezone ) : $current_time;
+			if( $start_datetime <= $current_time ) { esc_html_e( 'No events found.', 'booking-activities' ); exit; }
 		}
 
 		$events_args = array(

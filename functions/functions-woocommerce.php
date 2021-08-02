@@ -670,9 +670,9 @@ function bookacti_wc_get_item_bookings_events_list_html( $item_bookings, $show_q
 /**
  * Get array of displayed attributes per booking
  * @since 1.9.0
+ * @version 1.11.0
  * @global boolean $bookacti_is_email
  * @param array $item_bookings
- * @param string $locale Optional. Default to site locale.
  * @return array
  */
 function bookacti_wc_get_item_bookings_attributes( $item_bookings ) {
@@ -733,7 +733,10 @@ function bookacti_wc_get_item_bookings_attributes( $item_bookings ) {
 		$booking_attributes = apply_filters( 'bookacti_wc_item_booking_attributes', $booking_attributes, $item_booking );
 		
 		// Display admin actions
-		$is_order_edit_page = ( ! empty( $_REQUEST[ 'action' ] ) && in_array( $_REQUEST[ 'action' ], array( 'edit', 'woocommerce_refund_line_items', 'woocommerce_load_order_items' ), true ) );
+		$is_order_edit_page = ( ! empty( $_REQUEST[ 'action' ] ) 
+		&& in_array( $_REQUEST[ 'action' ], array( 'edit', 'woocommerce_refund_line_items', 'woocommerce_load_order_items' ), true )
+		&& ! did_action( 'woocommerce_order_fully_refunded_notification' ) 
+		&& ! did_action( 'woocommerce_order_partially_refunded_notification' ) );
 		if( $is_order_edit_page ) {
 			$actions_html_array = bookacti_wc_get_item_booking_actions_html( $item_booking, true );
 			if( $actions_html_array ) {
@@ -772,6 +775,7 @@ function bookacti_wc_get_item_bookings_attributes( $item_bookings ) {
 /**
  * Get array of displayed attributes per item per booking
  * @since 1.9.0
+ * @version 1.11.0
  * @param array $item_bookings
  * @param string $locale Optional. Default to site locale.
  * @return array
@@ -783,10 +787,10 @@ function bookacti_wc_get_item_bookings_attributes_html( $item_bookings, $locale 
 	// Set default locale to site's locale
 	if( $locale === 'site' ) { $locale = bookacti_get_site_locale(); }
 	
-	$bookings_attributes = bookacti_wc_get_item_bookings_attributes( $item_bookings, $locale );
-	if( ! $bookings_attributes ) { return $html; }
-	
 	$switched = bookacti_switch_locale( $locale );
+	
+	$bookings_attributes = bookacti_wc_get_item_bookings_attributes( $item_bookings );
+	if( ! $bookings_attributes ) { if( $switched ) { bookacti_restore_locale(); } return $html; }
 	
 	$i = 0;
 	$last_i = count( $bookings_attributes );
@@ -1233,6 +1237,7 @@ function bookacti_wc_remove_order_item_bookings( $item, $item_bookings_ids_to_de
 /**
  * Get order items holding one of the desired booking or booking group ID
  * @since 1.9.0
+ * @version 1.11.2
  * @param array $booking_ids
  * @param array $booking_group_ids
  * @param WC_Order[] $orders
@@ -1257,10 +1262,9 @@ function bookacti_wc_get_order_items_by_bookings( $booking_ids = array(), $booki
 			$order_id = ! empty( $booking->order_id ) ? intval( $booking->order_id ) : 0;
 			if( $order_id && ! in_array( $order_id, $order_ids, true ) ) { $order_ids[] = $order_id; }
 		}
-		if( ! $order_ids ) { return $order_items; }
-
+		
 		// Get WC orders
-		$orders = wc_get_orders( array( 'post__in' => $order_ids ) );
+		$orders = $order_ids ? wc_get_orders( array( 'post__in' => $order_ids, 'limit' => -1 ) ) : array();
 	}
 	
 	if( ! $orders ) { return $order_items; }
@@ -1786,7 +1790,7 @@ function bookacti_does_order_support_auto_refund( $order ) {
 /**
  * Update order bookings if a partial refund is perfomed (refund of one or more items)
  * @since 1.2.0 (was part of bookacti_update_booking_when_order_item_is_refunded before)
- * @version 1.9.0
+ * @version 1.11.5
  * @param WC_Order_Refund $refund
  */
 function bookacti_update_order_bookings_on_items_refund( $refund ) {
@@ -1854,7 +1858,7 @@ function bookacti_update_order_bookings_on_items_refund( $refund ) {
 					bookacti_update_metadata( 'booking', $booking->id, array( 'refunds' => $refunds ) );
 					
 					// Trigger booking status change
-					if( $booking->state !== $booking_data[ 'status' ] ) {
+					if( $booking->state !== $booking_data[ 'status' ] && $booking_data[ 'status' ] ) {
 						do_action( 'bookacti_booking_state_changed', $booking, $booking_data[ 'status' ], array( 'refund_action' => $refund_action ) );
 					}
 				}
@@ -1873,7 +1877,7 @@ function bookacti_update_order_bookings_on_items_refund( $refund ) {
 
 					// Trigger booking group status change
 					$group_status = isset( $item_booking[ 'bookings' ][ 0 ]->group_state ) ? $item_booking[ 'bookings' ][ 0 ]->group_state : $item_booking[ 'bookings' ][ 0 ]->state;
-					if( $updated && $group_status !== $booking_group_data[ 'status' ] ) {
+					if( $updated && $group_status !== $booking_group_data[ 'status' ] && $booking_group_data[ 'status' ] ) {
 						do_action( 'bookacti_booking_group_state_changed', $item_booking[ 'id' ], $item_booking[ 'bookings' ], $booking_group_data[ 'status' ], array( 'refund_action' => $refund_action ) );
 					}
 				}
@@ -1886,7 +1890,7 @@ function bookacti_update_order_bookings_on_items_refund( $refund ) {
 /**
  * Update order bookings if a total refund is perfomed (refund of the whole order)
  * @since 1.2.0 (was part of bookacti_update_booking_when_order_item_is_refunded before)
- * @version 1.9.0
+ * @version 1.11.5
  * @param WC_Order_Refund $refund
  */
 function bookacti_update_order_bookings_on_order_refund( $refund ) {
@@ -1936,8 +1940,8 @@ function bookacti_update_order_bookings_on_order_refund( $refund ) {
 				$refunds[ $refund_id ] = $refund_record;
 				bookacti_update_metadata( 'booking', $item_booking[ 'id' ], array( 'refunds' => $refunds ) );
 
-				if( $updated && $status !== $booking_data[ 'status' ] ) {
-					do_action( 'bookacti_booking_state_changed', $item_booking[ 'bookings' ][ 0 ], 'refunded', array( 'refund_action' => $refund_action ) );
+				if( $updated && $status !== $booking_data[ 'status' ] && $booking_data[ 'status' ] ) {
+					do_action( 'bookacti_booking_state_changed', $item_booking[ 'bookings' ][ 0 ], $booking_data[ 'status' ], array( 'refund_action' => $refund_action ) );
 				}
 
 			// Booking group
@@ -1953,8 +1957,8 @@ function bookacti_update_order_bookings_on_order_refund( $refund ) {
 				$refunds[ $refund_id ] = $refund_record;
 				bookacti_update_metadata( 'booking_group', $item_booking[ 'id' ], array( 'refunds' => $refunds ) );
 
-				if( $updated && $status !== $booking_group_data[ 'status' ] ) {
-					do_action( 'bookacti_booking_group_state_changed', $item_booking[ 'id' ], $item_booking[ 'bookings' ], 'refunded', array( 'refund_action' => $refund_action ) );
+				if( $updated && $status !== $booking_group_data[ 'status' ] && $booking_group_data[ 'status' ] ) {
+					do_action( 'bookacti_booking_group_state_changed', $item_booking[ 'id' ], $item_booking[ 'bookings' ], $booking_group_data[ 'status' ], array( 'refund_action' => $refund_action ) );
 				}
 			}
 		}
@@ -2141,6 +2145,55 @@ function bookacti_refund_booking_with_coupon( $bookings, $booking_type, $refund_
 
 	return $return_data;
 }
+
+
+/**
+ * Check if a coupon code can be used
+ * @since 1.11.3
+ * @global boolean $bookacti_wc_return_coupon_error_code
+ * @param string $coupon_code
+ * @return WP_Error|true
+ */
+function bookacti_wc_is_coupon_code_valid( $coupon_code ) {
+	global $bookacti_wc_return_coupon_error_code;
+	
+	$wc_discounts = class_exists( 'WC_Discounts' ) ? new WC_Discounts() : false;
+	$coupon = new WC_Coupon( $coupon_code );   
+
+	$bookacti_wc_return_coupon_error_code = true; // Get error code instead of error message
+	$valid = $wc_discounts ? $wc_discounts->is_coupon_valid( $coupon ) : true;
+	$bookacti_wc_return_coupon_error_code = false;
+
+	// Only check the following errors: does not exist, is expired, or is used
+	if( is_wp_error( $valid ) && is_numeric( $valid->get_error_message() ) ) {
+		$coupon_error_code = intval( $valid->get_error_message() );
+		if( in_array( $coupon_error_code, array( WC_Coupon::E_WC_COUPON_NOT_EXIST, WC_Coupon::E_WC_COUPON_EXPIRED, WC_Coupon::E_WC_COUPON_USAGE_LIMIT_REACHED, WC_Coupon::E_WC_COUPON_USAGE_LIMIT_COUPON_STUCK, WC_Coupon::E_WC_COUPON_USAGE_LIMIT_COUPON_STUCK_GUEST ), true ) ) {
+			$coupon_class = 'bookacti-refund-coupon-not-valid bookacti-refund-coupon-error-' . $coupon_error_code;
+			$coupon_error_message = apply_filters( 'woocommerce_coupon_error', $coupon->get_coupon_error( $coupon_error_code ), $coupon_error_code, $coupon );
+			return new WP_Error( $coupon_error_code, $coupon_error_message );
+		}
+	}
+	
+	return true;
+}
+
+
+/**
+ * Return the code of the coupon error instead of the message if the global $bookacti_return_coupon_error_code is set to true
+ * @since 1.11.3
+ * @global boolean $bookacti_wc_return_coupon_error_code
+ * @param string $message
+ * @param int $code
+ * @param WC_Coupon $coupon
+ * @return string|int
+ */
+function bookacti_wc_coupon_error_return_code( $message, $code, $coupon ) {
+	global $bookacti_wc_return_coupon_error_code;
+	if( ! empty( $bookacti_wc_return_coupon_error_code ) ) { return $code; }
+	return $message;
+}
+add_filter( 'woocommerce_coupon_error', 'bookacti_wc_coupon_error_return_code', 1000, 3 );
+
 
 
 /**

@@ -3,9 +3,9 @@ Contributors: bookingactivities, yoancutillas
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7EKU434L7NEVC
 Tags: booking, reservation, booking form, woocommerce booking, booking events
 Requires at least: 3.6
-Tested up to: 5.7
+Tested up to: 5.8
 Requires PHP: 5.3
-Stable tag: 1.10.1
+Stable tag: 1.11.5
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -320,6 +320,47 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 
 == Changelog ==
+
+= 1.11.5 - 2021/08/02 =
+* Fix - Invalid key error when exporting bookings on multisite installs
+* Fix - Notifications were sent after partial refund in WooCommerce
+
+= 1.11.4 - 2021/06/28 =
+* Fix - Cannot filter the booking list by customer if the customer has no account
+* Fix - Events were not rerendered after a booking is made
+
+= 1.11.3 - 2021/06/11 =
+* Tweak - Improve feedback when a non-default form action is selected and WC is installed
+* Tweak - The WC refund coupon codes are crossed out is in the booking lists if they are no longer valid
+* Fix - Cannot update event availability to 0
+* Fix - Missing js dependencies in backend non Booking Activities screens
+* Fix - Reschedule booking form must prevents from selecting multiple events
+* Fix - Prevent users from changing quantity beyond selected events' availability in booking forms
+* Fix - Calendars filter in backend bookings page may no longer be taken into account after a few manipulations
+
+= 1.11.2 - 2021/05/31 =
+* Tweak - Show the active bookings number of the selected status only on calendars showing booked events only
+* Tweak - Show the bookings list of the selected user and status only on calendars showing booked events only
+* Fix - Fix a bug introduced in 1.11.1 where Bookings page may timeout if WooCommerce is active and has a lot of orders
+
+= 1.11.1 - 2021/05/24 =
+* Fix - Order data were blank in bookings lists and exports after the 10 first orders
+
+= 1.11.0 - 2021/05/05 =
+* **[See the user-friendly release note](https://booking-activities.fr/en/blog/booking-activities-1-11-advanced-options-to-repeat-events/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme)**
+* Feature - Repeat events: option to skip n days / weeks / months between each occurrence (e.g.: repeat every 2 days)
+* Feature - Repeat events weekly: select the days of the week on which the event should be repeated
+* Feature - Repeat events monthly: option to repeat the event on the nth / last day-of-the-week of the month (e.g.: 2nd / last Monday of the month)
+* Feature - You can manually reorder activities, group categories and groups of events in calendar editor (by drag and drop)
+* Tweak - Support anchor in URLs when the Form action is Redirect to a URL
+* Tweak - Add WC billing and shipping data to bookings export columns
+* Fix - The booking actions buttons were displayed in WC email when an order item was refunded from the backend WC order page
+* Fix - Bookings of WC failed orders may not turn to Booked after a further successful payment
+* Fix - Transparent white background was missing on multiple months and flexible basic views (with Display Pack add-on)
+* Fix - Events not loaded if Groups only option was active
+* Fix - Booking data displayed in WC order item may not be fully translated in multilang sites
+* Dev - Improve compatibility with themes by selecting WC input.qty without container class restrictions
+* Dev - Store the activity_id and category_id in the bookings (groups) tables (part of removing dependencies between bookings and events (groups))
 
 = 1.10.1 - 2021/04/09 =
 * Fix - Prevent users from increasing cart item quantity to avoid overbooking when cart expiration is disabled
