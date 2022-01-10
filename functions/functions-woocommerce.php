@@ -7,6 +7,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
  * Add bookings to cart item or merge the bookings to an existing cart item
  * @since 1.9.0
+ * @version 1.12.0
  * @global woocommerce $woocommerce
  * @param array $product_bookings_data
  * @return array
@@ -54,9 +55,9 @@ function bookacti_wc_add_bookings_to_cart( $product_bookings_data ) {
 			$booking_data = bookacti_sanitize_booking_data( array( 
 				'user_id'			=> $product_bookings_data[ 'user_id' ],
 				'form_id'			=> $product_bookings_data[ 'form_id' ],
-				'event_id'			=> $picked_event[ 'id' ],
-				'event_start'		=> $picked_event[ 'start' ],
-				'event_end'			=> $picked_event[ 'end' ],
+				'event_id'			=> $picked_event[ 'events' ][ 0 ][ 'id' ],
+				'event_start'		=> $picked_event[ 'events' ][ 0 ][ 'start' ],
+				'event_end'			=> $picked_event[ 'events' ][ 0 ][ 'end' ],
 				'quantity'			=> $product_bookings_data[ 'quantity' ],
 				'status'			=> $product_bookings_data[ 'status' ],
 				'payment_status'	=> $product_bookings_data[ 'payment_status' ],
@@ -66,7 +67,7 @@ function bookacti_wc_add_bookings_to_cart( $product_bookings_data ) {
 			$booking_id = bookacti_insert_booking( $booking_data );
 			if( $booking_id ) {
 				do_action( 'bookacti_wc_product_booking_form_booking_inserted', $booking_id, 'single', $picked_event, $product_bookings_data );
-				$return_array[ 'bookings' ][] = array( 'id' => $booking_id, 'type' => 'single' );
+				$return_array[ 'bookings' ][] = array( 'id' => $booking_id, 'type' => 'single', 'picked_event' => $picked_event );
 				$return_array[ 'booking_ids' ][] = $booking_id;
 			}
 
@@ -77,6 +78,7 @@ function bookacti_wc_add_bookings_to_cart( $product_bookings_data ) {
 				'user_id'			=> $product_bookings_data[ 'user_id' ],
 				'form_id'			=> $product_bookings_data[ 'form_id' ],
 				'event_group_id'	=> $picked_event[ 'group_id' ],
+				'group_date'		=> $picked_event[ 'group_date' ],
 				'grouped_events'	=> $picked_event[ 'events' ],
 				'quantity'			=> $product_bookings_data[ 'quantity' ],
 				'status'			=> $product_bookings_data[ 'status' ],
@@ -87,7 +89,7 @@ function bookacti_wc_add_bookings_to_cart( $product_bookings_data ) {
 			$booking_group_id = bookacti_book_group_of_events( $booking_group_data );
 			if( $booking_group_id ) {
 				do_action( 'bookacti_wc_product_booking_form_booking_inserted', $booking_group_id, 'group', $picked_event, $product_bookings_data );
-				$return_array[ 'bookings' ][] = array( 'id' => $booking_group_id, 'type' => 'group' );
+				$return_array[ 'bookings' ][] = array( 'id' => $booking_group_id, 'type' => 'group', 'picked_event' => $picked_event );
 				$return_array[ 'booking_group_ids' ][] = $booking_group_id;
 			}
 		}
@@ -101,7 +103,7 @@ function bookacti_wc_add_bookings_to_cart( $product_bookings_data ) {
 		do_action( 'bookacti_wc_product_booking_form_validated', $return_array, $product_bookings_data );
 	}
 	else {
-		$return_array[ 'message' ] = esc_html__( 'An error occured while trying to add a booking to cart.', 'booking-activities' );
+		$return_array[ 'message' ] = esc_html__( 'An error occurred while trying to add a booking to cart.', 'booking-activities' );
 	}
 	
 	return $return_array;
@@ -111,6 +113,7 @@ function bookacti_wc_add_bookings_to_cart( $product_bookings_data ) {
 /**
  * Get in cart bookings per cart item
  * @since 1.9.0
+ * @version 1.12.0
  * @global woocommerce $woocommerce
  * @param array $cart_items
  * @param array $filters
@@ -139,7 +142,9 @@ function bookacti_wc_get_cart_items_bookings( $cart_items = array(), $filters = 
 		$filters = apply_filters( 'bookacti_wc_cart_items_bookings_filters', bookacti_format_booking_filters( array_merge( $filters, array( 
 			'in__booking_id' => array_keys( $cart_item_keys_by_booking_id ), 
 			'in__booking_group_id' => array_keys( $cart_item_keys_by_booking_group_id ), 
-			'booking_group_id_operator' => 'OR' ) ) ) );
+			'booking_group_id_operator' => 'OR',
+			'order_by' => array( 'event_start' ),
+			'order' => 'asc' ) ) ) );
 		$bookings = bookacti_get_bookings( $filters );
 	}
 	
@@ -201,6 +206,7 @@ function bookacti_wc_get_cart_item_bookings( $cart_item_key, $filters = array() 
 /**
  * Format cart item booked events like a picked events array
  * @since 1.9.0
+ * @version 1.12.0
  * @global woocommerce $woocommerce
  * @param string $cart_item_key
  * @param boolean $one_entry_per_group
@@ -220,6 +226,7 @@ function bookacti_wc_get_cart_item_picked_events( $cart_item_key, $one_entry_per
 		foreach( $cart_item_booking[ 'bookings' ] as $booking ) {
 			$events[] = array(
 				'group_id' => $cart_item_booking[ 'type' ] === 'group' && ! empty( $booking->event_group_id ) ? $booking->event_group_id : 0,
+				'group_date' => $cart_item_booking[ 'type' ] === 'group' && ! empty( $booking->group_date ) ? $booking->group_date : '',
 				'id' => ! empty( $booking->event_id ) ? $booking->event_id : 0,
 				'start' => ! empty( $booking->event_start ) ? $booking->event_start : '',
 				'end' => ! empty( $booking->event_end ) ? $booking->event_end : '',
@@ -372,15 +379,12 @@ function bookacti_wc_update_cart_item_bookings_status( $cart_item_key, $new_stat
 
 /**
  * Check if the booking has expired
- * @version 1.9.0
- * @param int|object $booking
+ * @version 1.12.0
+ * @param object $booking
  * @return boolean
  */
 function bookacti_is_expired_booking( $booking ) {
-	if( is_numeric( $booking ) ) { $booking = bookacti_get_booking_by_id( $booking ); }
-	
-	if( ! $booking ) { return true; }
-	if( ! $booking->expiration_date || ! $booking->active ) { return true; }
+	if( empty( $booking->expiration_date ) || empty( $booking->active ) ) { return true; }
 	
 	$expired = false;
 	$now_dt = new DateTime();
@@ -548,13 +552,13 @@ function bookacti_wc_get_cart_item_countdown_html( $cart_item_key ) {
 /**
  * Get formatted remaining time before expiration
  * @since 1.2.0
- * @version 1.9.0
+ * @version 1.12.9
  * @param string $expiration_date 
  * @param int $precision 
  * @return string
  */
 function bookacti_get_formatted_time_before_expiration( $expiration_date, $precision = 3 ) {
-	$seconds = round( abs( strtotime( $expiration_date ) - time() ) );
+	$seconds = round( abs( intval( strtotime( $expiration_date ) ) - time() ) );
 	$remaining_time = bookacti_format_delay( $seconds, $precision );
 	return apply_filters( 'bookacti_formatted_time_before_expiration', $remaining_time, $expiration_date, $precision );
 }
@@ -954,6 +958,7 @@ function bookacti_wc_format_order_item_bookings_ids( $order_item ) {
 /**
  * Get in order bookings per order item
  * @since 1.9.0
+ * @version 1.12.4
  * @global woocommerce $woocommerce
  * @param int|WC_Order|WC_Order_Item_Product[] $order_id
  * @param array $filters
@@ -990,7 +995,7 @@ function bookacti_wc_get_order_items_bookings( $order_id, $filters = array() ) {
 	
 	$bookings = array();
 	if( $order_item_ids_by_booking_id || $order_item_ids_by_booking_group_id ) {
-		$filters = apply_filters( 'bookacti_wc_cart_items_bookings_filters', bookacti_format_booking_filters( array_merge( $filters, array( 
+		$filters = apply_filters( 'bookacti_wc_order_items_bookings_filters', bookacti_format_booking_filters( array_merge( $filters, array( 
 			'in__booking_id' => array_keys( $order_item_ids_by_booking_id ), 
 			'in__booking_group_id' => array_keys( $order_item_ids_by_booking_group_id ), 
 			'booking_group_id_operator' => 'OR' ) ) ) );
@@ -1459,30 +1464,28 @@ function bookacti_get_order_item_by_booking_group_id( $booking_group_id ) {
 /**
  * Get booking actions according to its order status
  * @since 1.6.0 (replace bookacti_display_actions_buttons_on_items)
+ * @version 1.12.3
  * @param array $booking_actions
  * @param int $order_id
  * @return array
  */
 function bookacti_wc_booking_actions_per_order_id( $booking_actions, $order_id ) {
-
-	if( ! $order_id || ! is_numeric( $order_id ) ) {
-		return $booking_actions;
-	}
+	if( ! $order_id || ! is_numeric( $order_id ) ) { return $booking_actions; }
 
 	$order = wc_get_order( $order_id );
 
 	// Check view order
-	if( empty( $order ) ) {
-		if( isset( $booking_actions['view-order'] ) ) { unset( $booking_actions['view-order'] ); } 
-		return $booking_actions;
-	} else {
-		if( isset( $booking_actions['view-order'] ) ) { $booking_actions[ 'view-order' ][ 'link' ] = get_edit_post_link( $order_id ); }
+	if( ! $order || ! current_user_can( 'edit_others_shop_orders' ) ) {
+		if( isset( $booking_actions[ 'view-order' ] ) ) { unset( $booking_actions[ 'view-order' ] ); } 
 	}
+	if( ! $order ) { return $booking_actions; }
+	
+	if( isset( $booking_actions[ 'view-order' ] ) ) { $booking_actions[ 'view-order' ][ 'link' ] = get_edit_post_link( $order_id ); }
 
 	// Check cancel / reschedule
 	if( ! current_user_can( 'bookacti_edit_bookings' ) && $order->get_status() === 'pending' )	{ 
-		if( isset( $booking_actions['cancel'] ) )		{ unset( $booking_actions['cancel'] ); } 
-		if( isset( $booking_actions['reschedule'] ) )	{ unset( $booking_actions['reschedule'] ); }
+		if( isset( $booking_actions[ 'cancel' ] ) )		{ unset( $booking_actions[ 'cancel' ] ); } 
+		if( isset( $booking_actions[ 'reschedule' ] ) )	{ unset( $booking_actions[ 'reschedule' ] ); }
 	}
 
 	return $booking_actions;
@@ -1790,7 +1793,7 @@ function bookacti_does_order_support_auto_refund( $order ) {
 /**
  * Update order bookings if a partial refund is perfomed (refund of one or more items)
  * @since 1.2.0 (was part of bookacti_update_booking_when_order_item_is_refunded before)
- * @version 1.11.5
+ * @version 1.12.9
  * @param WC_Order_Refund $refund
  */
 function bookacti_update_order_bookings_on_items_refund( $refund ) {
@@ -1821,7 +1824,7 @@ function bookacti_update_order_bookings_on_items_refund( $refund ) {
 		if( ! isset( $order_items[ $item_id ] ) ) { continue; }
 		
 		$refunded_qty = abs( intval( $refund_item->get_quantity() ) );
-		$refunded_amount = abs( round( $refund_item->get_total() + $refund_item->get_total_tax(), $price_decimals ) );
+		$refunded_amount = abs( round( (float) $refund_item->get_total() + (float) $refund_item->get_total_tax(), $price_decimals ) );
 		if( ! $refunded_qty || ! $refunded_amount ) { continue; }
 		
 		$refunded_items[ $item_id ] = $order_items[ $item_id ];
@@ -1890,7 +1893,7 @@ function bookacti_update_order_bookings_on_items_refund( $refund ) {
 /**
  * Update order bookings if a total refund is perfomed (refund of the whole order)
  * @since 1.2.0 (was part of bookacti_update_booking_when_order_item_is_refunded before)
- * @version 1.11.5
+ * @version 1.12.9
  * @param WC_Order_Refund $refund
  */
 function bookacti_update_order_bookings_on_order_refund( $refund ) {
@@ -1917,7 +1920,7 @@ function bookacti_update_order_bookings_on_order_refund( $refund ) {
 		if( empty( $items_bookings[ $item_id ] ) ) { continue; }
 		
 		// Get refunded qty and amount for each item
-		$refunded_qty = abs( $item->get_quantity() ) - abs( $order->get_qty_refunded_for_item( $item_id ) );
+		$refunded_qty = abs( intval( $item->get_quantity() ) ) - abs( intval( $order->get_qty_refunded_for_item( $item_id ) ) );
 		$refunded_amount = bookacti_wc_get_item_remaining_refund_amount( $item );
 		
 		foreach( $items_bookings[ $item_id ] as $item_booking ) {
@@ -1968,7 +1971,7 @@ function bookacti_update_order_bookings_on_order_refund( $refund ) {
 
 /**
  * Create a coupon to refund a booking
- * @version 1.9.0
+ * @version 1.12.9
  * @param array $bookings
  * @param string $booking_type Determine if the given id is a booking id or a booking group. Accepted values are 'single' or 'group'.
  * @param string $refund_message
@@ -2118,7 +2121,7 @@ function bookacti_refund_booking_with_coupon( $bookings, $booking_type, $refund_
 		$refund_date = $refund_date->format( 'Y-m-d H:i:s' );
 		
 		// Calculate the refunded quantity
-		$refunded_qty = abs( $item->get_quantity() ) - abs( $order->get_qty_refunded_for_item( $item->get_id() ) );
+		$refunded_qty = abs( intval( $item->get_quantity() ) ) - abs( intval( $order->get_qty_refunded_for_item( $item->get_id() ) ) );
 		
 		// Update refunds records array bound to the booking
 		$refunds[ $coupon[ 'coupon' ][ 'code' ] ] = apply_filters( 'bookacti_wc_booking_refund_data_coupon', array( 'date' => $refund_date, 'quantity' => $refunded_qty, 'amount' => $coupon[ 'coupon' ][ 'amount' ], 'method' => 'coupon', 'coupon' => $coupon[ 'coupon' ][ 'code' ] ), $coupon, $bookings, $booking_type, $refund_message );
@@ -2195,10 +2198,9 @@ function bookacti_wc_coupon_error_return_code( $message, $code, $coupon ) {
 add_filter( 'woocommerce_coupon_error', 'bookacti_wc_coupon_error_return_code', 1000, 3 );
 
 
-
 /**
  * Auto refund (for supported gateway)
- * @version 1.9.0
+ * @version 1.12.9
  * @param array $bookings
  * @param string $booking_type Determine if the given id is a booking id or a booking group id. Accepted values are 'single' or 'group'.
  * @param string $refund_message
@@ -2237,7 +2239,7 @@ function bookacti_auto_refund_booking( $bookings, $booking_type, $refund_message
 	$refund_tax = array();
 	if( isset( $item_taxes[ 'total' ] ) ) {
 		foreach( $item_taxes[ 'total' ] as $tax_id => $total ) {
-			$refunded_tax_amount = abs( $order->get_tax_refunded_for_item( $order_item_id, $tax_id ) );
+			$refunded_tax_amount = abs( (float) $order->get_tax_refunded_for_item( $order_item_id, $tax_id ) );
 			$refund_tax[ $tax_id ] = wc_format_decimal( $total - $refunded_tax_amount );
 		}
 	} else {
@@ -2246,7 +2248,7 @@ function bookacti_auto_refund_booking( $bookings, $booking_type, $refund_message
 	
 	$line_items	= array();
 	$line_items[ $order_item_id ] = array(
-		'qty'			=> $item->get_quantity() - abs( $order->get_qty_refunded_for_item( $order_item_id ) ),
+		'qty'			=> $item->get_quantity() - abs( intval( $order->get_qty_refunded_for_item( $order_item_id ) ) ),
 		'refund_total'	=> round( $item->get_total(), $price_decimals ) - $refunded_amounts[ 'total' ],
 		'refund_tax'	=> $refund_tax
 	);
@@ -2272,6 +2274,7 @@ function bookacti_auto_refund_booking( $bookings, $booking_type, $refund_message
 /**
  * Get refunded amounts total and tax for an order item
  * @since 1.9.0
+ * @version 1.12.9
  * @param WC_Order_Item_Product $item
  * @param boolean $return_array
  * @return float|array
@@ -2287,8 +2290,8 @@ function bookacti_wc_get_item_total_refunded( $item, $return_array = false ) {
 	foreach( $order->get_refunds() as $refund ) {
 		foreach( $refund->get_items( 'line_item' ) as $refunded_item ) {
 			if( absint( $refunded_item->get_meta( '_refunded_item_id' ) ) === intval( $item_id ) ) {
-				$refunded[ 'total' ] += abs( $refunded_item->get_total() );
-				$refunded[ 'tax' ] += abs( $refunded_item->get_total_tax() );
+				$refunded[ 'total' ] += abs( (float) $refunded_item->get_total() );
+				$refunded[ 'tax' ] += abs( (float) $refunded_item->get_total_tax() );
 			}
 		}
 	}
@@ -2489,34 +2492,29 @@ function bookacti_settings_field_reset_cart_timeout_on_change_callback() {
 
 /**
  * Determines if user is shop manager
- * @version 1.6.0
- * @param int $user_id
+ * @version 1.12.8
+ * @param int $user_id Default to current user
  * @return boolean
  */
 function bookacti_is_shop_manager( $user_id = 0 ) {
-
-	if( $user_id === 0 ) {
-		$user_id = get_current_user_id();
-	}
-
+	if( ! $user_id ) { $user_id = get_current_user_id(); }
 	$user = get_user_by( 'id', $user_id );
-	if ( isset( $user->roles ) && in_array( 'shop_manager', $user->roles, true ) ) {
-		return true;
-	}
-	return false;
+	return apply_filters( 'bookacti_is_shop_manager', isset( $user->roles ) && in_array( 'shop_manager', $user->roles, true ), $user_id );
 }
 
 
 /**
  * Check if the current page is a WooCommerce screen
  * @since 1.7.3 (was bookacti_is_wc_edit_product_screen)
- * @version 1.8.0
+ * @version 1.12.8
  * @return boolean
  */
 function bookacti_is_wc_screen( $screen_ids = array() ) {
+	$is_wc_screen = false;
 	$current_screen = function_exists( 'get_current_screen' ) ? get_current_screen() : false;
-	if( empty( $current_screen ) ) { return false; }
-	if( ! $screen_ids || ! is_array( $screen_ids ) ) { $screen_ids = wc_get_screen_ids(); }
-	if( isset( $current_screen->id ) && in_array( $current_screen->id, $screen_ids, true ) ) { return true; }
-	return false;
+	if( ! empty( $current_screen ) ) {
+		if( ! $screen_ids || ! is_array( $screen_ids ) ) { $screen_ids = wc_get_screen_ids(); }
+		if( isset( $current_screen->id ) && in_array( $current_screen->id, $screen_ids, true ) ) { $is_wc_screen = true; }
+	}
+	return apply_filters( 'bookacti_is_wc_screen', $is_wc_screen, $screen_ids );
 }

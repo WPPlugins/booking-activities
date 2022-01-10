@@ -7,14 +7,14 @@ $j( document ).ready( function() {
 	
 	/**
 	 * Check password strength
-	 * @version 1.8.8
+	 * @version 1.12.4
 	 */
 	$j( 'body' ).on( 'keyup mouseup change', '.bookacti-booking-form input[name=password], .bookacti-form-fields input[name=password]', function() {
 		var password_field			= $j( this );
 		var password_confirm_field	= null;
 		var password_strength_meter	= $j( this ).closest( '.bookacti-form-field-container' ).find( '.bookacti-password-strength-meter' );
 		var forbidden_words			= [];
-		var login_type				= password_field.closest( '.bookacti-booking-form, .bookacti-form-fields' ).find( 'input[name="login_type"]:checked' ).val();
+		var login_type				= password_field.closest( 'form, .bookacti-form-fields' ).find( 'input[name="login_type"]:checked' ).val();
 		
 		if( password_strength_meter.length && login_type === 'new_account' ) {
 			var pwd_strength = bookacti_check_password_strength( password_field, password_confirm_field, password_strength_meter, forbidden_words );
@@ -24,11 +24,18 @@ $j( document ).ready( function() {
 		}
 	});
 	
-	// Forgotten password dialog
+	
+	/**
+	 * Forgotten password dialog
+	 * @version 1.12.4
+	 * @param {Event} e
+	 */
 	$j( 'body' ).on( 'click', '.bookacti-forgotten-password-link', function( e ) {
-		e.preventDefault();
-		var field_id = $j( this ).data( 'field-id' );
-		bookacti_dialog_forgotten_password( field_id );
+		if( ! $j( this ).attr( 'href' ) || $j( this ).attr( 'href' ) === '#' ) { 
+			e.preventDefault();
+			var field_id = $j( this ).data( 'field-id' );
+			bookacti_dialog_forgotten_password( field_id );
+		}
 	});
 	
 	
@@ -77,7 +84,7 @@ $j( document ).ready( function() {
 	 * @version 1.9.0
 	 * @param {Event} e
 	 */
-	$j( 'body' ).on( 'submit', '.bookacti-booking-form', function( e ){
+	$j( 'body' ).on( 'submit', '.bookacti-booking-form', function( e ) {
 		// Prevent submission
 		e.preventDefault();
 		
@@ -122,11 +129,48 @@ $j( document ).ready( function() {
 	
 	
 	/**
-	 * Change activity summary on qty change
-	 * @version 1.11.3
+	 * Enable submit booking button
+	 * @version 1.12.4
+	 */
+	$j( 'body' ).on( 'bookacti_view_refreshed bookacti_displayed_info_cleared', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function() {
+		var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+		form.find( 'input[name="quantity"]' ).attr( 'disabled', false );
+		form.find( 'button[type="submit"]' ).attr( 'disabled', false );
+	});
+
+
+	/**
+	 * Disable submit booking button
+	 * @version 1.12.4
+	 */
+	$j( 'body' ).on( 'bookacti_error_displayed', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function() {
+		var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+		form.find( 'input[name="quantity"]' ).attr( 'disabled', true );
+		form.find( 'button[type="submit"]' ).attr( 'disabled', true );
+	});
+	
+	
+	/**
+	 * Trigger bookacti_booking_form_quantity_change - on page load
+	 * @since 1.12.4
+	 */
+	$j( 'form input[name="quantity"]' ).each( function() {
+		var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+		if( form.length && form.find( '.bookacti-booking-system' ).length ) { form.trigger( 'bookacti_booking_form_quantity_change', [ $j( this ).val(), $j( this ) ] ); }
+	});
+	
+	
+	/**
+	 * Change picked events list, set min and max quantity, and refresh total price field - on booking form quantity change
+	 * @version 1.12.4
 	 */
 	$j( 'body' ).on( 'keyup mouseup change', '.bookacti-booking-form input.bookacti-quantity, .bookacti-form-fields input.bookacti-quantity', function() {
-		var booking_system = $j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' ).find( '.bookacti-booking-system' );
+		var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+		if( ! form.length ) { return; }
+			
+		form.trigger( 'bookacti_booking_form_quantity_change', [ $j( this ).val(), $j( this ) ] );
+		
+		var booking_system = form.find( '.bookacti-booking-system' );
 		if( booking_system.length ) {
 			bookacti_set_min_and_max_quantity( booking_system );
 			bookacti_fill_picked_events_list( booking_system );
@@ -135,25 +179,41 @@ $j( document ).ready( function() {
 	
 	
 	/**
-	 * Enable submit booking button
-	 * @version 1.7.6
+	 * Trigger bookacti_booking_form_quantity_change when the the quantity is automatically changed after onther action
+	 * @since 1.2.14
+	 * @param {Event} e
+	 * @param {Int} old_quantity
+	 * @param {Object} qty_data
 	 */
-	$j( 'body' ).on( 'bookacti_view_refreshed bookacti_displayed_info_cleared', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function() {
-		var booking_form = $j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' );
-		booking_form.find( 'input[name="quantity"]' ).attr( 'disabled', false );
-		booking_form.find( 'button[type="submit"]' ).attr( 'disabled', false );
+	$j( 'body' ).on( 'bookacti_quantity_updated', '.bookacti-booking-form input.bookacti-quantity, .bookacti-form-fields input.bookacti-quantity', function( e, old_quantity, qty_data ) {
+		var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+		if( form.length ) { form.trigger( 'bookacti_booking_form_quantity_change', [ $j( this ).val(), $j( this ) ] ); }
 	});
-
-
+	
+	
 	/**
-	 * Disable submit booking button
-	 * @version 1.7.6
+	 * Refresh total price field - on bookacti_booking_form_quantity_change
+	 * @since 1.2.14
+	 * @param {Event} e
+	 * @param {Int} quantity
+	 * @param {HTMLElement} qty_field
 	 */
-	$j( 'body' ).on( 'bookacti_error_displayed', '.bookacti-booking-form .bookacti-booking-system, .bookacti-form-fields .bookacti-booking-system', function() {
-		var booking_form = $j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' );
-		booking_form.find( 'input[name="quantity"]' ).attr( 'disabled', true );
-		booking_form.find( 'button[type="submit"]' ).attr( 'disabled', true );
+	$j( 'body' ).on( 'bookacti_booking_form_quantity_change', 'form, .bookacti-form-fields', function( e, quantity, qty_field ) {
+		var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+		if( form.length ) { bookacti_update_total_price_field_data_and_refresh( form ); }
 	});
+	
+	
+	/**
+	 * Refresh total price field - on page load
+	 * @since 1.12.4
+	 */
+	if( $j( '.bookacti-form-field-type-total_price' ).length ) {
+		$j( '.bookacti-form-field-type-total_price' ).each( function() {
+			var form = $j( this ).closest( 'form' ).length ? $j( this ).closest( 'form' ) : $j( this ).closest( '.bookacti-form-fields' );
+			bookacti_update_total_price_field_data_and_refresh( form );
+		});
+	}
 });
 
 
@@ -200,7 +260,7 @@ function bookacti_init_form_dialogs() {
 /**
  * Display or hide the register fields according to the login type value
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.12.4
  * @param {HTMLElement} login_field_container
  */
 function bookacti_show_hide_register_fields( login_field_container ) {
@@ -208,6 +268,7 @@ function bookacti_show_hide_register_fields( login_field_container ) {
 	var password_strength	= login_field_container.find( '.bookacti-password-strength' );
 	var password_forgotten	= login_field_container.find( '.bookacti-forgotten-password' );
 	var password_field		= login_field_container.find( '.bookacti-login-field-password' );
+	var remember_field		= login_field_container.find( '.bookacti-login-field-remember' );
 	var register_fieldset	= login_field_container.find( '.bookacti-register-fields' );
 	var login_button		= login_field_container.find( '.bookacti-login-button' );
 	var button_container	= login_field_container.find( '.bookacti-login-field-submit-button' );
@@ -221,6 +282,7 @@ function bookacti_show_hide_register_fields( login_field_container ) {
 			password_field.show();
 			password_field.find( 'input[name="password"]' ).prop( 'required', true );
 		}
+		remember_field.show();
 		register_fieldset.show(); 
 		register_fieldset.find( '.bookacti-required-field' ).prop( 'required', true );
 		login_button.val( login_button.data( 'register-label' ) ).prop( 'disabled', false );
@@ -235,6 +297,7 @@ function bookacti_show_hide_register_fields( login_field_container ) {
 			password_field.show();
 			password_field.find( 'input[name="password"]' ).prop( 'required', true );
 		}
+		remember_field.show();
 		register_fieldset.hide(); 
 		register_fieldset.find( '.bookacti-required-field' ).prop( 'required', false );
 		login_button.val( login_button.data( 'login-label' ) ).prop( 'disabled', false );
@@ -242,7 +305,8 @@ function bookacti_show_hide_register_fields( login_field_container ) {
 	} else if( login_type === 'no_account' ) { 
 		password_field.hide();
 		password_field.find( 'input[name="password"]' ).prop( 'required', false );
-		register_fieldset.show(); 
+		remember_field.hide();
+		register_fieldset.show();
 		register_fieldset.find( '.bookacti-required-field' ).prop( 'required', true );
 		login_button.prop( 'disabled', true );
 		button_container.hide();
@@ -253,7 +317,7 @@ function bookacti_show_hide_register_fields( login_field_container ) {
 /**
  * Get password strength and display a password strength meter
  * @since 1.5.0
- * @version 1.8.8
+ * @version 1.12.0
  * @param {HTMLElement} password_field
  * @param {HTMLElement} password_confirm_field
  * @param {HTMLElement} password_strength_meter
@@ -266,8 +330,8 @@ function bookacti_check_password_strength( password_field, password_confirm_fiel
 	var pwd = password_field.val();
 	var confirm_pwd = password_confirm_field != null ? password_confirm_field.val() : pwd;
 	
-	// extend the forbidden words array with those from the site data
-	forbidden_words = forbidden_words.concat( wp.passwordStrength.userInputBlacklist() );
+	// extend the forbidden words array with those from the site data (Backward Compatibility)
+	forbidden_words = typeof wp.passwordStrength.userInputDisallowedList === 'function' ? forbidden_words.concat( wp.passwordStrength.userInputDisallowedList() ) : forbidden_words.concat( wp.passwordStrength.userInputBlacklist() );
 
 	// reset the strength meter status
 	password_field.removeClass( 'short bad good strong' );
@@ -306,7 +370,7 @@ function bookacti_check_password_strength( password_field, password_confirm_fiel
 /**
  * Submit login form
  * @since 1.8.0
- * @version 1.8.4
+ * @version 1.12.2
  * @param {HTMLElement} submit_button
  */
 function bookacti_submit_login_form( submit_button ) {
@@ -314,6 +378,9 @@ function bookacti_submit_login_form( submit_button ) {
 	if( ! submit_button.closest( '.bookacti-form-field-container' ).length ) { return; }
 	if( ! submit_button.closest( '.bookacti-form-field-container' ).find( '.bookacti-email' ).length ) { return; }
 	var field_container = submit_button.closest( '.bookacti-form-field-container' );
+	
+	// Temporarily disable the submit button
+	submit_button.prop( 'disabled', true );
 	
 	// Find the closest form or create a temporary form
 	if( ! submit_button.closest( 'form' ).length ) {
@@ -326,9 +393,7 @@ function bookacti_submit_login_form( submit_button ) {
 	var form = submit_button.closest( 'form' );
 	
 	// Find the error div or create a temporary one
-	if( ! form.find( '> .bookacti-notices' ).length ) {
-		form.append( '<div class="bookacti-notices"></div>' );
-	}
+	if( ! form.find( '> .bookacti-notices' ).length ) { form.append( '<div class="bookacti-notices"></div>' ); }
 	var error_div = form.find( '> .bookacti-notices' );
 	error_div.empty();
 	
@@ -338,6 +403,8 @@ function bookacti_submit_login_form( submit_button ) {
 	&& parseInt( form.find( '.bookacti-password_strength' ).val() ) < parseInt( form.find( '.bookacti-password_strength' ).attr( 'min' ) ) ) {
 		// Display the error message
 		error_div.append( '<ul class="bookacti-error-list"><li>' + bookacti_localized.error_password_not_strong_enough + '</li></ul>' ).show();
+		// Re-enable the submit button
+		submit_button.prop( 'disabled', false );
 		// Scroll to error message
 		bookacti_scroll_to( error_div, 500, 'middle' );
 		return;
@@ -350,19 +417,20 @@ function bookacti_submit_login_form( submit_button ) {
 	else { form.append( '<input type="hidden" name="action" value="bookactiSubmitLoginForm"/>' ); }
 	
 	// Get form field values
-	var data = new FormData( form.get(0) );
+	var data = { 'form_data': new FormData( form.get(0) ) };
+	
+	// Trigger action before sending form
+	field_container.trigger( 'bookacti_before_submit_login_form', [ data ] );
 	
 	// Restore form action field value
 	if( has_form_action ) { form.find( 'input[name="action"]' ).val( old_form_action ); } 
 	else { form.find( 'input[name="action"]' ).remove(); }
 	
-	// Trigger action before sending form
-	field_container.trigger( 'bookacti_before_submit_login_form', [ data ] );
-	
-	if( ! ( data instanceof FormData ) ) { return; }
-	
-	// Temporarily disable the submit button
-	submit_button.prop( 'disabled', true );
+	if( ! ( data.form_data instanceof FormData ) ) { 
+		// Re-enable the submit button
+		submit_button.prop( 'disabled', false );
+		return false;
+	}
 	
 	// Display a loader after the submit button too
 	var loading_div = '<div class="bookacti-loading-alt">' 
@@ -374,26 +442,24 @@ function bookacti_submit_login_form( submit_button ) {
 	$j.ajax({
 		url: bookacti_localized.ajaxurl,
 		type: 'POST',
-		data: data,
+		data: data.form_data,
 		dataType: 'json',
 		cache: false,
         contentType: false,
         processData: false,
 		success: function( response ) {
 			// Display feedback message
-			if( response.message ) {
-				var message_class = response.status === 'success' ? 'bookacti-success-list' : 'bookacti-error-list';
-				var message = '<ul class="' + message_class + '"><li>' + response.message + '</li></ul>';
-				error_div.append( message ).show();
+			var message = response.message ? response.message : ( response.messages ? response.messages : '' );
+			if( message ) {
+				var list_class = response.status === 'success' ? 'bookacti-success-list' : 'bookacti-error-list';
+				var list = '<ul class="' + list_class + '"><li>' + message + '</li></ul>';
+				error_div.append( list ).show();
 				bookacti_scroll_to( error_div, 500, 'middle' );
 			}
 			
 			if( response.status === 'success' ) {
-				// Make form data readable
-				var form_data_object = form.serializeObject();
-
 				// Trigger action after sending form
-				form.trigger( 'bookacti_login_form_submitted', [ response, form_data_object ] );
+				form.trigger( 'bookacti_login_form_submitted', [ response, data ] );
 
 				// Redirect
 				// Do not serialize user data
@@ -405,9 +471,6 @@ function bookacti_submit_login_form( submit_button ) {
 				redirect_url += redirect_url.indexOf( '?' ) >= 0 ? '&' + url_params : '?' + url_params;
 				window.location.replace( redirect_url );
 			}
-			
-			// Stop loading
-			submit_button.next( '.bookacti-loading-alt' ).remove();
 		},
 		error: function( e ){
 			// Fill error message
@@ -418,13 +481,12 @@ function bookacti_submit_login_form( submit_button ) {
 			bookacti_scroll_to( error_div, 500, 'middle' );
 			console.log( 'AJAX ' + bookacti_localized.error );
 			console.log( e );
-			
-			// Stop loading
-			submit_button.next( '.bookacti-loading-alt' ).remove();
 		},
 		complete: function() {
 			// Re-enable the submit button
 			submit_button.prop( 'disabled', false );
+			// Stop loading
+			submit_button.next( '.bookacti-loading-alt' ).remove();
 		}
 	});
 }
@@ -433,19 +495,19 @@ function bookacti_submit_login_form( submit_button ) {
 /**
  * Submit booking form
  * @since 1.7.6 (was bookacti_sumbit_booking_form)
- * @version 1.8.4
+ * @version 1.12.5
  * @param {HTMLElement} form
  */
 function bookacti_submit_booking_form( form ) {
 	var booking_system = form.find( '.bookacti-booking-system' );
 	
+	// Disable the submit button to avoid multiple booking
+	var submit_button = form.find( 'input[type="submit"]' );
+	if( submit_button.length ) { submit_button.prop( 'disabled', true ); }
+	
 	// Use the error div of the booking system by default, or if possible, the error div of the form
 	var error_div = form.find( '> .bookacti-notices' ).length ? form.find( '> .bookacti-notices' ) : booking_system.siblings( '.bookacti-notices' );
 	
-	// Disable the submit button to avoid multiple booking
-	var submit_button = form.find( 'input[type="submit"]' ).length ? form.find( 'input[type="submit"]' ) : null;
-	if( submit_button ) { submit_button.prop( 'disabled', true ); }
-
 	// Check if user is logged in
 	var is_logged_in = false;
 	if( typeof bookacti_localized.current_user_id !== 'undefined' ) {
@@ -457,7 +519,7 @@ function bookacti_submit_booking_form( form ) {
 		// Display the error message
 		error_div.empty().append( '<ul class="bookacti-error-list"><li>' + bookacti_localized.error_user_not_logged_in + '</li></ul>' ).show();
 		// Re-enable the submit button
-		if( submit_button ) { submit_button.prop( 'disabled', false ); }
+		if( submit_button.length ) { submit_button.prop( 'disabled', false ); }
 		// Scroll to error message
 		bookacti_scroll_to( error_div, 500, 'middle' );
 		return false;
@@ -471,7 +533,7 @@ function bookacti_submit_booking_form( form ) {
 			// Display the error message
 			error_div.empty().append( "<ul class='bookacti-error-list'><li>" + bookacti_localized.error_password_not_strong_enough + "</li></ul>" ).show();
 			// Re-enable the submit button
-			if( submit_button ) { submit_button.prop( 'disabled', false ); }
+			if( submit_button.length ) { submit_button.prop( 'disabled', false ); }
 			// Scroll to error message
 			bookacti_scroll_to( error_div, 500, 'middle' );
 			return false; // End script	
@@ -484,7 +546,7 @@ function bookacti_submit_booking_form( form ) {
 		// Scroll to error message
 		bookacti_scroll_to( booking_system.siblings( '.bookacti-notices' ), 500, 'middle' );
 		// Re-enable the submit button
-		if( submit_button ) { submit_button.prop( 'disabled', false ); }
+		if( submit_button.length ) { submit_button.prop( 'disabled', false ); }
 		return false; // End script
 	}
 
@@ -495,19 +557,23 @@ function bookacti_submit_booking_form( form ) {
 	else { form.append( '<input type="hidden" name="action" value="bookactiSubmitBookingForm"/>' ); }
 	
 	// Get form field values
-	var data = new FormData( form.get(0) );
+	var data = { 'form_data': new FormData( form.get(0) ) };
+	
+	// Trigger action before sending form
+	form.trigger( 'bookacti_before_submit_booking_form', [ data ] );
 	
 	// Restore form action field value
 	if( has_form_action ) { form.find( 'input[name="action"]' ).val( old_form_action ); } 
 	else { form.find( 'input[name="action"]' ).remove(); }
 	
-	// Trigger action before sending form
-	form.trigger( 'bookacti_before_submit_booking_form', [ data ] );
-	
-	if( ! ( data instanceof FormData ) ) { return; }
+	if( ! ( data.form_data instanceof FormData ) ) { 
+		// Re-enable the submit button
+		if( submit_button.length ) { submit_button.prop( 'disabled', false ); }
+		return false;
+	}
 	
 	// Display a loader after the submit button too
-	if( submit_button ) { 
+	if( submit_button.length ) { 
 		var loading_div = '<div class="bookacti-loading-alt">' 
 						+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
 						+ '<span class="bookacti-loading-alt-text" >' + bookacti_localized.loading + '</span>'
@@ -520,7 +586,7 @@ function bookacti_submit_booking_form( form ) {
 	$j.ajax({
 		url: bookacti_localized.ajaxurl,
 		type: 'POST',
-		data: data,
+		data: data.form_data,
 		dataType: 'json',
 		cache: false,
         contentType: false,
@@ -588,7 +654,7 @@ function bookacti_submit_booking_form( form ) {
 			console.log( e );
 		},
 		complete: function() { 
-			if( submit_button ) { 
+			if( submit_button.length ) { 
 				submit_button.next( '.bookacti-loading-alt' ).remove();
 				// Re-enable the submit button
 				submit_button.prop( 'disabled', false );
@@ -725,4 +791,138 @@ function bookacti_dialog_forgotten_password( field_id ) {
 			}
 		}]
     );
+}
+
+
+// TOTAL PRICE FIELD
+
+/**
+ * Update all total price field data and refresh it asynchronously
+ * Every functions changing the price field data should be triggered here
+ * @since 1.12.4
+ * @param {HTMLElement} form
+ */
+function bookacti_update_total_price_field_data_and_refresh( form ) {
+	// Check if the form has a total price field
+	if( ! form.find( '.bookacti-form-field-type-total_price' ).length ) { return; }
+	
+	var form_id = form.attr( 'id' );
+	var handler = 'bookacti_update_total_price_field_' + form_id;
+
+	// Clear the previous timeout
+	if( typeof window[ handler ] !== 'undefined' ) { if( window[ handler ] ) { clearTimeout( window[ handler ] ); } }
+
+	// Set a small timeout to trigger this process only once
+	window[ handler ] = setTimeout( function() {
+		bookacti_update_total_price_field_data( form );
+		bookacti_refresh_total_price_field( form );
+	}, 200 );
+}
+
+
+/**
+ * Update all total price field data
+ * @since 1.12.4
+ * @param {HTMLElement} form
+ */
+function bookacti_update_total_price_field_data( form ) {
+	bookacti_update_total_price_field_picked_events_data( form );
+	
+	// Every functions changing the price field data should be triggered here
+	form.trigger( 'bookacti_update_total_price_field_data' );
+}
+
+
+/**
+ * Update total price field picked events data
+ * @since 1.12.4
+ * @param {HTMLElement} form
+ */
+function bookacti_update_total_price_field_picked_events_data( form ) {
+	var form_id = form.attr( 'id' );
+	if( typeof bookacti.total_price_fields_data[ form_id ] === 'undefined' ) { 
+		bookacti.total_price_fields_data[ form_id ] = { 'items': [], 'total': { 'price': 0.00, 'price_to_display': '' } };
+	}
+	
+	var rows = bookacti.total_price_fields_data[ form_id ];
+	
+	// Remove old events entries
+	rows.items = $j.grep( rows.items, function( item ) {
+		if( typeof item.id === 'undefined' ) { return true; } // keep
+		return item.id.indexOf( 'picked-' ) < 0; // remove picked events items
+	});
+	
+	var booking_system = form.find( '.bookacti-booking-system' );
+	if( ! booking_system.length ) { return; }
+	
+	var booking_system_id = booking_system.attr( 'id' );
+	if( typeof bookacti.booking_system[ booking_system_id ][ 'picked_events' ] === 'undefined' ) { return; }
+	
+	// Add new events entries
+	var events_items = [];
+	var picked_events_list_items = bookacti_get_picked_events_list_items( booking_system );
+	
+	$j.each( picked_events_list_items, function( list_item_id, list_item_data ) {
+		if( list_item_data.quantity > 0 ) {
+			events_items.push( { id: 'picked-' + list_item_id, 'label': list_item_data.list_element.html(), 'price': list_item_data.price, 'price_to_display': list_item_data.price_to_display } );
+		}
+	});
+	
+	// Always place the events on the top of the array
+	rows.items = events_items.concat( rows.items );
+	
+	form.trigger( 'bookacti_total_price_field_picked_events_data', [ rows, picked_events_list_items ] );
+}
+
+
+/**
+ * Refresh total price field
+ * @since 1.12.4
+ * @param {HTMLElement} form
+ */
+function bookacti_refresh_total_price_field( form ) {
+	var form_id = form.attr( 'id' );
+	if( typeof bookacti.total_price_fields_data[ form_id ] === 'undefined' ) { return; }
+	if( $j.isEmptyObject( bookacti.total_price_fields_data[ form_id ] ) ) { return; }
+	
+	// bookacti.total_price_fields_data[ form_id ] = { 'items': [ 0: { id: '', 'label': '', 'price': 0.00, 'price_to_display': '' }, 1: ... ], 'total': { 'price': 0.00, 'price_to_display': '' } }
+	var rows = $j.extend( true, {}, bookacti.total_price_fields_data[ form_id ] ); 
+	
+	form.trigger( 'bookacti_refresh_total_price_field', [ rows ] );
+	
+	var grand_total = 0.00;
+	var grand_total_to_display = rows.total.price_to_display;
+	var price_table = form.find( '.bookacti-form-field-type-total_price .bookacti-total-price-table' );
+	var grand_total_container = form.find( '.bookacti-form-field-type-total_price .bookacti-grand-total-price-container' );
+	
+	if( price_table.length ) { price_table.find( 'tbody' ).empty(); }
+	
+	// Compute the grand total and display the items subtotals
+	$j.each( rows.items, function( i, item ) {
+		if( typeof item.price === 'undefined' ) { return true; } // skip
+		if( ! $j.isNumeric( item.price ) ) { return true; } // skip
+		
+		grand_total += parseFloat( item.price );
+		
+		if( price_table.length ) {
+			var label = typeof item.label !== 'undefined' ? item.label : '';
+			var price = item.price_to_display;
+			if( typeof item.price_to_display === 'undefined' ) { item.price_to_display = ''; }
+			if( ! item.price_to_display && item.price ) { 
+				item.price_to_display = bookacti_format_price( parseFloat( item.price ) );
+			}
+			
+			var row = $j( '<tr></tr>', { 'html': '<td>' + label + '</td><td>' + price + '</td>' });
+			price_table.find( 'tbody' ).append( row );
+		}
+	});
+	
+	if( ! grand_total_to_display && grand_total ) { grand_total_to_display = bookacti_format_price( grand_total ); }
+	if( grand_total_container.length ) { grand_total_container.html( grand_total_to_display ); }
+	
+	form.find( '.bookacti-form-field-type-total_price .bookacti-total-price-value' ).val( grand_total );
+	
+	form.find( '.bookacti-form-field-type-total_price:not(.bookacti-form-editor-field)' ).toggle( price_table.length ? ( price_table.find( 'tbody tr' ).length > 0 ) : ( grand_total_container.html().length > 0 ) );
+	
+	form.trigger( 'bookacti_total_price_field_refreshed', [ rows ] );
 }

@@ -137,7 +137,7 @@ add_action( 'woocommerce_before_delete_order_item', 'bookacti_cancel_bookings_wh
 
 /**
  * Change booking quantity and status when a refund is deleted
- * @version 1.11.5
+ * @version 1.12.9
  * @param int $refund_id
  * @param int $order_id
  */
@@ -165,7 +165,7 @@ function bookacti_update_booking_when_refund_is_deleted( $refund_id, $order_id )
 			if( ! $refunds ) { continue; }
 			
 			// Backward compatibility
-			$refund_id_index = array_search( $refund_id, $refunds ); // The refunds array used to be an array of ids only
+			$refund_id_index = array_search( $refund_id, $refunds, true ); // The refunds array used to be an array of ids only
 			if( $refund_id_index === false ) {
 				if( isset( $refunds[ $refund_id ] ) ) { $refund_id_index = $refund_id; }
 			}
@@ -177,7 +177,7 @@ function bookacti_update_booking_when_refund_is_deleted( $refund_id, $order_id )
 			// Get the new item quantity 
 			// (we still need to substract $refunded_qty because it is possible to have multiple refunds, 
 			// so even if you delete one, you still need to substract the quantity of the others)
-			$item_qty = $item->get_quantity() - abs( $order->get_qty_refunded_for_item( $item_id ) );
+			$item_qty = $item->get_quantity() - abs( intval( $order->get_qty_refunded_for_item( $item_id ) ) );
 			$refunded_qty = isset( $refunds[ $refund_id_index ][ 'quantity' ] ) ? intval( $refunds[ $refund_id_index ][ 'quantity' ] ) : 0;
 			
 			// Update bookings quantity, and maybe update bookings status if they were refunded
@@ -242,16 +242,17 @@ add_filter( 'bookacti_managers_roles_exceptions', 'bookacti_add_shop_manager_to_
 
 /**
  * Bypass template manager check for shop managers
- * @version 1.7.19
- * @param boolean $allowed
+ * @version 1.12.7
+ * @param boolean $true
+ * @param int $user_id Default to current user
  * @return boolean
  */
-function bookacti_bypass_checks_for_shop_managers( $allowed ) {
-	return bookacti_is_shop_manager() ? true : $allowed;
+function bookacti_bypass_checks_for_shop_managers( $true, $user_id = 0 ) {
+	return bookacti_is_shop_manager( $user_id ) ? true : $true;
 }
-add_filter( 'bookacti_bypass_template_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
-add_filter( 'bookacti_bypass_activity_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
-add_filter( 'bookacti_bypass_form_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 1 );
+add_filter( 'bookacti_bypass_template_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );
+add_filter( 'bookacti_bypass_activity_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );
+add_filter( 'bookacti_bypass_form_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );
 
 
 
@@ -260,7 +261,7 @@ add_filter( 'bookacti_bypass_form_managers_check', 'bookacti_bypass_checks_for_s
 
 /**
  * Add 'Activity' custom product type option
- * @version 1.11.3
+ * @version 1.12.0
  * @param array $options_array
  * @return array
  */
@@ -268,9 +269,9 @@ function bookacti_add_product_type_option( $options_array ) {
 	$options_array[ 'bookacti_is_activity' ] = array(
 			'id'            => '_bookacti_is_activity',
 			'wrapper_class' => 'show_if_simple',
-			'label'         => __( 'Activity', 'booking-activities' ),
+			'label'         => esc_html__( 'Activity', 'booking-activities' ),
 			/* translators: Description of the 'Activity' type of product in WooCommerce */
-			'description'   => __( 'Activities are bookable according to the defined calendar, and expire in cart.', 'booking-activities' ),
+			'description'   => esc_html__( 'Activities are bookable according to the defined calendar, and expire in cart.', 'booking-activities' ),
 			'default'       => 'no'
 		);
 
@@ -281,12 +282,13 @@ add_filter( 'product_type_options', 'bookacti_add_product_type_option', 100, 1 )
 
 /**
  * Add 'Activity' custom product tab
+ * @version 1.12.0
  * @param array $tabs
  * @return array
  */
 function bookacti_create_activity_tab( $tabs ) {
 	$tabs[ 'activity' ] = array(
-		'label'     => __( 'Activity', 'booking-activities' ),
+		'label'     => esc_html__( 'Activity', 'booking-activities' ),
 		'target'    => 'bookacti_activity_options',
 		'class'     => array( 'bookacti_show_if_activity', 'hide_if_grouped', 'hide_if_external' ),
 		'priority'  => 20
@@ -299,7 +301,7 @@ add_filter( 'woocommerce_product_data_tabs', 'bookacti_create_activity_tab', 10,
 
 /**
  * Content of the activity tab
- * @version 1.8.0
+ * @version 1.12.3
  * @global int $thepostid
  */
 function bookacti_activity_tab_content() {
@@ -342,13 +344,13 @@ function bookacti_activity_tab_content() {
 					if( $can_edit_forms ) {
 						if( $forms_nb ) {
 							?>
-							<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) ); ?>' target='_blank'>
+							<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) ); ?>'>
 								<?php esc_html_e( 'Edit this form', 'booking-activities' ); ?>
 							</a>
 							<?php
 						} else {
 							?>
-							<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=new' ) ); ?>' target='_blank'>
+							<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=new' ) ); ?>'>
 								<?php esc_html_e( 'Create a form', 'booking-activities' ); ?>
 							</a>
 							<?php
@@ -419,7 +421,7 @@ add_action( 'woocommerce_variation_options', 'bookacti_add_variation_option', 10
 
 /**
  * Add custom fields for activity variation product type
- * @version 1.8.0
+ * @version 1.12.3
  * @param int $loop
  * @param array $variation_data
  * @param WP_Post $variation
@@ -464,13 +466,13 @@ function bookacti_add_variation_fields( $loop, $variation_data, $variation ) {
 				if( $can_edit_forms ) {
 					if( $forms_nb ) {
 						?>
-						<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) ); ?>' target='_blank'>
+						<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $current_form ) ); ?>'>
 							<?php esc_html_e( 'Edit this form', 'booking-activities' ); ?>
 						</a>
 						<?php
 					} else {
 						?>
-						<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=new' ) ); ?>' target='_blank'>
+						<a href='<?php echo esc_url( admin_url( 'admin.php?page=bookacti_forms&action=new' ) ); ?>'>
 							<?php esc_html_e( 'Create a form', 'booking-activities' ); ?>
 						</a>
 						<?php

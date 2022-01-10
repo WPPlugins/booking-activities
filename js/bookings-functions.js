@@ -13,13 +13,15 @@ $j( document ).ready( function() {
 	/**
 	 * Add data to booking actions
 	 * @since 1.7.6
-	 * @version 1.8.0
+	 * @version 1.12.0
 	 * @param {Event} e
 	 * @param {Object} data
 	 */
 	$j( '#bookacti-booking-list, .bookacti-user-booking-list-table' ).on( 'bookacti_booking_action_data', 'tr.bookacti-single-booking, tr.bookacti-booking-group', function( e, data ) {
-		if( data instanceof FormData ) { 
-			data.append( 'locale', bookacti_localized.current_locale );
+		var is_FormData = false;
+		if( typeof data.form_data !== 'undefined' ) { if( data.form_data instanceof FormData ) { is_FormData = true; } }
+		if( is_FormData ) {
+			data.form_data.append( 'locale', bookacti_localized.current_locale );
 		} else {
 			data.locale = bookacti_localized.current_locale;
 		}
@@ -335,7 +337,7 @@ function bookacti_change_export_type_according_to_active_tab() {
 
 /**
  * Show bookings of a group
- * @version 1.8.0
+ * @version 1.12.2
  * @param {int} booking_group_id
  * @returns {false|null}
  */
@@ -343,7 +345,7 @@ function bookacti_display_grouped_bookings( booking_group_id ) {
 	booking_group_id = typeof booking_group_id !== 'undefined' && $j.isNumeric( booking_group_id ) ? booking_group_id : false;
 	if( ! booking_group_id ) { return false; }
 	
-	var group_row = $j( '.bookacti-show-booking-group-bookings[data-booking-group-id="' + booking_group_id + '"]:focus' ).closest( 'tr' );
+	var group_row = $j( '.bookacti-show-booking-group-bookings[data-booking-group-id="' + booking_group_id + '"]:focus' ).first().closest( 'tr' );
 	
 	group_row.find( '.bookacti-show-booking-group-bookings' ).toggleClass( 'active' );
 	
@@ -480,7 +482,7 @@ function bookacti_refresh_booking_group_frame() {
 
 /**
  * Check if sent data correspond to displayed data
- * @version 1.9.0
+ * @version 1.12.0
  * @param {HTMLElement} booking_system
  * @param {int} quantity
  * @returns {boolean}
@@ -516,26 +518,27 @@ function bookacti_validate_picked_events( booking_system, quantity ) {
 	
 	if( typeof form_values[ 'selected_events' ] === 'undefined' )	{ valid_form.events_selected = false; }
 	else if( $j.isEmptyObject( form_values[ 'selected_events' ] ) )	{ valid_form.events_selected = false; }
-	if( $j.isEmptyObject( picked_events ) )							{ valid_form.events_selected = false; }
+	if( ! picked_events.length )									{ valid_form.events_selected = false; }
 	
 	// Check if the picked events inputs match the picked events object
 	if( valid_form.events_selected ) {
 		var i = 0;
-		$j.each( picked_events, function( j, event ) {
+		$j.each( picked_events, function( j, picked_event ) {
 			// Break the loop if a problem has been detected
 			if( ! valid_form.consistent_inputs ) { return false; }
 
 			// Groups of events
-			if( parseInt( event.group_id ) > 0 ) {
-				if( form_values[ 'selected_events' ][ i ][ 'group_id' ] != event.group_id ) {
+			if( parseInt( picked_event.group_id ) > 0 ) {
+				if( form_values[ 'selected_events' ][ i ][ 'group_id' ] != picked_event.group_id
+				||  form_values[ 'selected_events' ][ i ][ 'group_date' ] !== picked_event.group_date ) {
 					valid_form.consistent_inputs = false;
 				}
 
 			// Single events
 			} else {
-				if( form_values[ 'selected_events' ][ i ][ 'id' ] != event.id 
-				||  form_values[ 'selected_events' ][ i ][ 'start' ] !== event.start 
-				||  form_values[ 'selected_events' ][ i ][ 'end' ] !== event.end ) {
+				if( form_values[ 'selected_events' ][ i ][ 'id' ] != picked_event.id 
+				||  form_values[ 'selected_events' ][ i ][ 'start' ] !== picked_event.start 
+				||  form_values[ 'selected_events' ][ i ][ 'end' ] !== picked_event.end ) {
 					valid_form.consistent_inputs = false;
 				}
 			}

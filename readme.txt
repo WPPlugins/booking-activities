@@ -3,11 +3,11 @@ Contributors: bookingactivities, yoancutillas
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7EKU434L7NEVC
 Tags: booking, reservation, booking form, woocommerce booking, booking events
 Requires at least: 3.6
-Tested up to: 5.8
+Tested up to: 5.9
 Requires PHP: 5.3
-Stable tag: 1.11.5
+Stable tag: 1.12.9
 License: GPLv3 or later
-License URI: http://www.gnu.org/licenses/gpl-3.0.html
+License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
 Reservation system specialized in activities: sports, leisure, courses, events, tourism, and more! Works great with WooCommerce.
 
@@ -21,7 +21,7 @@ It is very easy to use:
 2. Copy / Paste a **shortcode** to display a booking form. Or **integrate it with WooCommerce** products.
 3. **Pick** an event on this calendar and book it. 
 
-Try this reservation tool live on the [demo website](http://demo.booking-activities.fr/en/)!
+Try this reservation tool live on the [demo website](https://demo.booking-activities.fr/en/)!
 
 [youtube https://www.youtube.com/watch?v=Q7gbK5i4DPU]
 
@@ -159,7 +159,7 @@ Then feel free to tell us if you miss a feature, if you find a bug or anything t
 = I am not an activity provider, can this plugin still meet my needs? =
 Yes of course. It is basically a reservation system based on event scheduling. In other words, you build your event calendar and allow them to be booked. You can find another purposes to it.
 To know if it actually meets your needs, simply try it, it's free. 
-If you are on a hurry, you can just check the [demo website](http://demo.booking-activities.fr/en/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme).
+If you are on a hurry, you can just check the [demo website](https://demo.booking-activities.fr/en/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme).
 Or read the full [features description](https://booking-activities.fr/en/documentation/features/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme) if you are looking for something in particular.
 
 = Create and fill your first calendar = 
@@ -321,6 +321,89 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 == Changelog ==
 
+= 1.12.9 - 2022/01/10 =
+* Fix - Activities filter not working in booking list
+* Fix - Cast to int or float before using abs to prevent PHP error with PHP 8
+
+= 1.12.8 - 2021/12/20 =
+* Fix - Shop managers may not be allowed to manage calendars and forms since 1.12.7
+* Fix - Select2 selectboxes may have incorrect width after reinitialization on WC single product pages
+
+= 1.12.7 - 2021/12/15 =
+* Tweak - Add {product_id} and {product_title} notification tags (with WooCommerce)
+* Fix - Bypass manager checks for shop managers and administrators may not work if performed for non current user
+* Dev - Add bookacti_allow_others_booking_changes hook to allow to display action buttons on others' bookings on frontend
+
+= 1.12.6 - 2021/12/06 =
+* Tweak - Change the backend ON/OFF switch appearence (supports RTL)
+* Fix - Missing space between concatenated texts in picked events list
+* Fix - Bookings are cancelled if the WC gateway empties cart after failed payment (non default behaviour, compatibility fix)
+* Fix - Select2 dropdown may disappear if click is not held (always display the search box)
+* Fix - Activity tab may appear in WC product data even if the activity box was not checked
+* Dev - Support third parameter in bookacti_translate_text hook (for qTranslate-XT)
+
+= 1.12.5 - 2021/10/29 =
+* Fix - JS error if booking form had no submit button
+
+= 1.12.4 - 2021/10/27 =
+* Feature - Add a "Total price" field, it can be used with WooCommerce, the Prices and Credits add-on or the Advanced Forms add-on only
+* Tweak - Add an optional "Remember me" checkbox field in "User data (login / registration)" field settings
+* Tweak - Add an optional "Redirect URL" option for the forgotten password link in "User data (login / registration)" field settings ("Login" tab, advanced options) to replace the Forgotten password dialog
+* Fix - Site title special characters were not decoded in email notifications subjects
+* Fix - Administrator role in multisite installs can now manage everything created in Booking Activities on their own site
+* Fix - Form fields display was not properly refreshed in form editor after resetting their options, a page refresh was needed
+* Fix - Loading feedback was not displayed if the form action was to redirect to another page
+* Fix - Request a refund button appeared in frontend to administrators when it should not
+* Fix - On iOS, picked events title may be undefined, if Display Pack add-on tooltip feature was used
+* Fix - PHP warning if Site language was not set
+
+= 1.12.3 - 2021/09/23 =
+* Tweak - Add loading feedbacks after validating booking actions dialogs (change status, quantity, reschedule)
+* Tweak - Open new tabs only for external links and exports in backend navigation
+* Tweak - Allow read-only access to bookings with the bookacti_manage_bookings capability
+* Tweak - Add a line break before displaying events availability in basic views (e.g.: month view)
+* Fix - Custom label of the feedback textarea was not displayed in refund dialog
+* Fix - Display the option to customize the submit button only if WC is installed in Messages settings, because it needs to be customized for each form
+* Dev - Make sure the event background is added before availability div in basic views
+* Dev - Set the array_search to strict mode
+
+= 1.12.2 - 2021/09/08 =
+* Tweak - Disable login button after click
+* Tweak - Disable submit button after click when form action is "Add to cart" too
+* Tweak - Hide Paypal and Stripe buttons on activity single products pages because the user needs to adds the booking to cart first for a proper working
+* Fix - Events were not all loaded if the "Load events every" option was set to a too small number
+* Fix - Error messages may not be displayed (if any) after submitting login form
+* Fix - Error message not properly formatted when a booking already made is detected in WC cart
+* Fix - Incorrect form action when submitting registration form if the form contained duplicated fields (in both booking form and registration form) with Advanced Forms add-on
+* Fix - Incorrect number of columns after booking action performed in frontent booking lists having one_row_per_participant parameter active with Advanced Forms add-on
+* Dev - Allow other plugins to change all FormData js object before they are sent
+
+= 1.12.1 - 2021/08/26 =
+* Fix - Issue preventing bookings refunds to work
+
+= 1.12.0 - 2021/08/23 =
+* **[See the user-friendly release note](https://booking-activities.fr/en/blog/booking-activities-1-12-repeat-groups-of-events/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme)**
+* Breaking change - Remove opening and closing dates from calendar settings in calendar editor
+* Breaking change - Remove the archiving tool. You can still find the backups you have made in wp-content/uploads/booking-activities/archives and manually import them with phpMyAdmin.
+* Feature - Groups of events can be automatically repeated (like events)
+* Feature - Unbind repeated groups of events occurrences
+* Feature - Add a button to jump to a specific date in calendar editor
+* Tweak - Remove restrictions on event availability and repetition frequency, you can update them regardless of bookings made
+* Tweak - WC cart items with a booking attached are no longer removed after a failed payment, so the customer can try again
+* Tweak - Add the {booking_ical_url} notification tag and refactor the way booked events are exported
+* Tweak - Display links to the Bookings tab on the customer's WC account dashboard
+* Tweak - Display the booking form in full width below the WC product image and description by default (option in Booking Activities > Settings > WooCommerce tab)
+* Fix - TinyMCE editor was not loaded in settings dialogs if the Visual view was loaded by default, set the Text tab by default as a workaround
+* Fix - The icon to unpick an event span tag was not correctly closed
+* Optimization - Groups of events and Bookings numbers are loaded by interval (like events) instead of all at once
+* Optimization - Reduce the number of queries to load the calendar editor
+* Dev - Display form fields name, type and id in HTML data attributes
+* Dev - Allow plugins to change FormData thanks to the js hook bookacti_before_submit_booking_form
+* Dev - Breaking change - the wp_bookacti_exceptions table was totally refactored and the API related to exceptions too
+* Dev - Refactor the events, activities, group of events and group categories data sanitization when updating them from the calendar editor
+* Dev - Move the functions to run once after specific updates to controller-legacy.php
+* Dev - Store the activity_id in the wp_bookacti_groups_events table (part of removing dependencies between bookings and events (groups))
+
 = 1.11.5 - 2021/08/02 =
 * Fix - Invalid key error when exporting bookings on multisite installs
 * Fix - Notifications were sent after partial refund in WooCommerce
@@ -331,7 +414,7 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 = 1.11.3 - 2021/06/11 =
 * Tweak - Improve feedback when a non-default form action is selected and WC is installed
-* Tweak - The WC refund coupon codes are crossed out is in the booking lists if they are no longer valid
+* Tweak - The WC refund coupon codes are crossed out in the booking lists if they are no longer valid
 * Fix - Cannot update event availability to 0
 * Fix - Missing js dependencies in backend non Booking Activities screens
 * Fix - Reschedule booking form must prevents from selecting multiple events
@@ -343,10 +426,10 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 * Tweak - Show the bookings list of the selected user and status only on calendars showing booked events only
 * Fix - Fix a bug introduced in 1.11.1 where Bookings page may timeout if WooCommerce is active and has a lot of orders
 
-= 1.11.1 - 2021/05/24 =
+= 1.11.1 – 2021/05/24 =
 * Fix - Order data were blank in bookings lists and exports after the 10 first orders
 
-= 1.11.0 - 2021/05/05 =
+= 1.11.0 – 2021/05/05 =
 * **[See the user-friendly release note](https://booking-activities.fr/en/blog/booking-activities-1-11-advanced-options-to-repeat-events/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme)**
 * Feature - Repeat events: option to skip n days / weeks / months between each occurrence (e.g.: repeat every 2 days)
 * Feature - Repeat events weekly: select the days of the week on which the event should be repeated
@@ -843,7 +926,7 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 = 1.5.8 - 2018/09/28 =
 * Fix - Hidden fields were shown after hitting "Make a new booking" button
 * Fix - "Generate Password" option prevented the form to be sent (password field not focusable)
-* Fix - PHP error when updating a recurring event if the new range doesn't include all booked occurrences
+* Fix - PHP error when updating a reccurring event if the new range doesn't include all booked occurrences
 * Fix - WC orders bookings status were not change with WooCommerce < 3.0.0
 * Fix - Remove corrupted cart items bookings when they are removed from cart
 * Fix - Update auto refund process to WC 3.0+ way (kept backward compatibility)
@@ -1014,7 +1097,7 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 = 1.3.1 - 2018/01/28 =
 * Fix - Empty booking list if booking groups table was empty
-* Fix - "Do not exist" error when trying to book single non-recurring events that did exist
+* Fix - "Do not exist" error when trying to book single non-reccurring events that did exist
 * Fix - Incorrect booking values if the booking was made with a booking form
 * Fix - Bookings numbers were not reloaded after booking form was sent
 
@@ -1212,10 +1295,17 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 == Upgrade Notice ==
 
+= 1.12.0 =
+Major changes in code:
+* If you have purchased add-ons, you need to update them too.
+* If you have custom code, you may need to adapt it. No support can be provided for your custom code.
+* The archiving tool has been removed. You can still find the backups you have made in wp-content/uploads/booking-activities/archives and manually import them with phpMyAdmin.
+* You won't be able to restore your previous backups of the wp_bookacti_exceptions table as is after the update
+
 = 1.9.0 =
 Major changes in code:
 * If you have purchased add-ons, you need to update them too.
-* If you have custom code, you probably need to adapt it. No support can be provided for your custom code.
+* If you have custom code, you may need to adapt it. No support can be provided for your custom code.
 
 = 1.1.0 =
 Major update with breaking changes. To be safe, make a backup of your database. 

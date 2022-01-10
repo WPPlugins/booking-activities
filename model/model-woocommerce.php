@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
  * Get array of woocommerce products and product variations titles ordered by ids
  * @since 1.7.10
- * @version 1.8.0
+ * @version 1.12.4
  * @global wpdb $wpdb
  * @param string $product_search
  * @return array
@@ -57,10 +57,13 @@ function bookacti_get_products_titles( $search = '' ) {
 	}
 	
 	$products = $wpdb->get_results( $query, OBJECT );
-
+	
 	$products_array = array();
 	if( $products ) {
 		foreach( $products as $product ) {
+			// Remove auto-draft entries
+			if( strpos( $product->title, 'AUTO-DRAFT' ) !== false ) { continue; }
+			
 			if( $product->post_type !== 'product_variation' ){
 				if( ! isset( $products_array[ $product->id ] ) ) { $products_array[ $product->id ] = array(); }
 				$products_array[ $product->id ][ 'title' ] = $product->title;
@@ -70,6 +73,11 @@ function bookacti_get_products_titles( $search = '' ) {
 				if( ! isset( $products_array[ $product->parent ][ 'variations' ] ) ) { $products_array[ $product->parent ][ 'variations' ] = array(); }
 				$products_array[ $product->parent ][ 'variations' ][ $product->id ][ 'title' ] = $product->variations_title ? $product->variations_title : $product->id;
 			}
+		}
+		
+		// Remove variations if their parent variable product doesn't exist
+		foreach( $products_array as $product_id => $product ) {
+			if( ! isset( $product[ 'type' ] ) || ! isset( $product[ 'type' ] ) ) { unset( $products_array[ $product_id ] ); }
 		}
 	}
 	
@@ -327,7 +335,7 @@ function bookacti_cancel_order_remaining_bookings( $order_id, $not_booking_ids =
 
 /**
  * Deactivate expired bookings
- * @version	1.8.6
+ * @version	1.12.0
  * @global wpdb $wpdb
  * @return array|string|false
  */
@@ -384,10 +392,10 @@ function bookacti_deactivate_expired_bookings() {
 	
 	$return = $expired_ids;
 	
-	// Turn bookings state to 'expired'
+	// Turn bookings state to 'expired' (or 'cancelled' if the booking is part of an order)
 	if( $expired_ids ) {
 		$query	= 'UPDATE ' . BOOKACTI_TABLE_BOOKINGS . ' '
-				. ' SET active = 0, state = "expired" '
+				. ' SET active = 0, state = IF( ISNULL( NULLIF( order_id, 0 ) ), "expired", "cancelled" ) '
 				. ' WHERE id IN ( %d';
 		for( $i=1,$len=count($expired_ids); $i < $len; ++$i ) {
 			$query .= ', %d';
@@ -405,10 +413,10 @@ function bookacti_deactivate_expired_bookings() {
 		}
 	}
 	
-	// Turn booking groups state to 'expired'
+	// Turn booking groups state to 'expired' (or 'cancelled' if the booking group is part of an order)
 	if( $return !== false && $expired_group_ids ) {
 		$query	= 'UPDATE ' . BOOKACTI_TABLE_BOOKING_GROUPS . ' '
-				. ' SET active = 0, state = "expired" '
+				. ' SET active = 0, state = IF( ISNULL( NULLIF( order_id, 0 ) ), "expired", "cancelled" ) '
 				. ' WHERE id IN ( %d';
 		for( $i=1,$len=count($expired_group_ids); $i < $len; ++$i ) {
 			$query .= ', %d';

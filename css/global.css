@@ -3,6 +3,7 @@
 /** GLOBAL **/
 
 /* Select2 */
+.bookacti-select2-no-ajax, .bookacti-select2-ajax { transition: none !important; }
 .bookacti-user-selectbox	{ width: 100%; }
 .select2-dropdown			{ z-index: 3999999 !important; }
 .bookacti-user-selectbox + .select2-container .select2-selection--single { margin: 0; }
@@ -46,7 +47,7 @@
 
 /* Tooltip */
 .bookacti-form-field-label label,
-.bookacti-tip-icon			{ display: inline-block; vertical-align: middle; margin: 0; }
+.bookacti-tip-icon			{ margin: 0; }
 .bookacti-tip-icon			{ padding-left: 5px; }
 .bookacti-tip-icon:before	{ content:'\0043'; font-family: 'booking_activities_icons'; color: #565d61; font-weight: normal; font-size: 14px; cursor: help; vertical-align: middle; }
 .bookacti-tip-container ul  { list-style-type: disc; padding-inline-start: 20px; }
@@ -74,6 +75,7 @@
 .bookacti-booking-events-list.bookacti-custom-scrollbar { max-height: 200px; overflow: auto; }
 
 .bookacti-picked-group-of-events-list { list-style-type: none; border-left: 1px solid rgba(0,0,0,0.2); padding-left: 10px; margin: 5px 2px 10px 1px; white-space: nowrap; overflow: auto; }
+.bookacti-picked-group-of-events-list li:last-child { margin-bottom: 0; }
 
 .bookacti-unpick-event-icon:before { content: '\2716'; color: red; padding-right: 5px; cursor: pointer; }
 
@@ -136,6 +138,7 @@
 
 .bookacti-calendar .fc-basic-view .fc-event .fc-title		{ display: block; }
 .bookacti-calendar .fc-basic-view .fc-content-skeleton tr	{ background-color: transparent !important; }
+.bookacti-calendar:not( .badp-eventLimit-auto ) .fc-basic-view .bookacti-availability-container { position: relative; text-align: right; }
 
 .fc-popover .fc-widget-content { max-height: 300px; overflow-y: auto; }
 

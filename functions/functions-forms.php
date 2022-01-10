@@ -443,12 +443,11 @@ function bookacti_get_default_form_field_common_data() {
  * Get fields data
  * @see bookacti_format_form_field_data to properly format your array
  * @since 1.5.0
- * @version 1.6.0
+ * @version 1.12.4
  * @param string $field_name
  * @return array
  */
 function bookacti_get_default_form_fields_data( $field_name = '' ) {
-	
 	// Set the common default data
 	$default_data = bookacti_get_default_form_field_common_data();
 	
@@ -498,10 +497,10 @@ function bookacti_get_default_form_fields_data( $field_name = '' ) {
 			'tip'			=> array_merge( $login_defaults[ 'tip' ], $login_type_defaults[ 'tip' ], $register_defaults[ 'tip' ] )
 		),
 		'free_text' => array( 
-			'name'			=> 'free_text',
-			'type'			=> 'free_text',
-			'title'			=> esc_html__( 'Free text', 'booking-activities' ),
-			'unique' 		=> 0
+			'name'		=> 'free_text',
+			'type'		=> 'free_text',
+			'title'		=> esc_html__( 'Free text', 'booking-activities' ),
+			'unique' 	=> 0
 		),
 		'quantity' => array( 
 			'name'		=> 'quantity',
@@ -517,6 +516,12 @@ function bookacti_get_default_form_fields_data( $field_name = '' ) {
 			'title'		=> esc_html__( 'Terms', 'booking-activities' ),
 			'label'		=> esc_html__( 'I have read and agree to the terms and conditions', 'booking-activities' ),
 			'required'	=> 1
+		),
+		'total_price' => array( 
+			'name'		=> 'total_price',
+			'type'		=> 'total_price',
+			'title'		=> esc_html__( 'Total price', 'booking-activities' ),
+			'label'		=> esc_html__( 'Total price', 'booking-activities' )
 		),
 		'submit' => array( 
 			'name'		=> 'submit',
@@ -546,7 +551,7 @@ function bookacti_get_default_form_fields_data( $field_name = '' ) {
  * Get fields metadata
  * @see bookacti_format_form_field_data to properly format your array
  * @since 1.5.0
- * @version 1.9.3
+ * @version 1.12.4
  * @param string $field_name
  * @return array
  */
@@ -612,15 +617,17 @@ function bookacti_get_default_form_fields_meta( $field_name = '' ) {
 			'register_button_label'		=> esc_html__( 'Register', 'booking-activities' ),
 			'min_password_strength'		=> 4,
 			'generate_password'			=> 0,
+			'remember'					=> 0,
 			'send_new_account_email'	=> 1,
 			'new_user_role'				=> 'default',
 			'displayed_fields'			=> array_merge( $login_defaults[ 'displayed' ], $login_type_defaults[ 'displayed' ], $register_defaults[ 'displayed' ] ),
 			'required_fields'			=> array_merge( $login_defaults[ 'required' ], $login_type_defaults[ 'required' ], $register_defaults[ 'required' ] )
 		),
-		'free_text'	=> array(),
-		'quantity'	=> array(),
-		'terms'		=> array(),
-		'submit'	=> array()
+		'free_text'		=> array(),
+		'quantity'		=> array(),
+		'terms'			=> array(),
+		'total_price'	=> array( 'price_breakdown' => 1 ),
+		'submit'		=> array()
 	), $field_name );
 	
 	if( $field_name ) {
@@ -660,7 +667,7 @@ function bookacti_get_available_form_action_triggers() {
 /**
  * Format field data according to its type
  * @since 1.5.0
- * @version 1.9.3
+ * @version 1.12.4
  * @param array|string $raw_field_data
  * @return array|false
  */
@@ -726,7 +733,7 @@ function bookacti_format_form_field_data( $raw_field_data ) {
 	} else if( $raw_field_data[ 'name' ] === 'login' ) {
 		// Format meta values
 		$keys_by_type = array( 
-			'bool'		=> array( 'automatic_login', 'generate_password', 'send_new_account_email', 'login_first', 'login_button' ),
+			'bool'		=> array( 'automatic_login', 'generate_password', 'send_new_account_email', 'login_first', 'login_button', 'remember' ),
 			'int'		=> array( 'min_password_strength' ),
 			'str_id'	=> array( 'new_user_role' ),
 			'str'		=> array( 'login_button_label', 'register_button_label' )
@@ -783,6 +790,10 @@ function bookacti_format_form_field_data( $raw_field_data ) {
 		if( isset( $raw_field_data[ 'value' ] ) ) {
 			$field_data[ 'value' ] = wpautop( $raw_field_data[ 'value' ] );
 		}
+	} else if( $raw_field_data[ 'name' ] === 'total_price' ) {
+		// Format meta values
+		$keys_by_type = array( 'bool' => array( 'price_breakdown' ) );
+		$field_meta = bookacti_sanitize_values( $default_meta, $raw_field_data, $keys_by_type, $field_meta );
 	}
 	
 	// Format common values
@@ -810,7 +821,7 @@ function bookacti_format_form_field_data( $raw_field_data ) {
 /**
  * Sanitize field data according to its type
  * @since 1.5.0
- * @version 1.9.3
+ * @version 1.12.4
  * @param array|string $raw_field_data
  * @return array|false
  */
@@ -897,7 +908,7 @@ function bookacti_sanitize_form_field_data( $raw_field_data ) {
 	} else if( $raw_field_data[ 'name' ] === 'login' ) {
 		// Sanitize meta values
 		$keys_by_type = array( 
-			'bool'		=> array( 'automatic_login', 'generate_password', 'send_new_account_email', 'login_first', 'login_button' ),
+			'bool'		=> array( 'automatic_login', 'generate_password', 'send_new_account_email', 'login_first', 'login_button', 'remember' ),
 			'int'		=> array( 'min_password_strength' ),
 			'str_id'	=> array( 'new_user_role' ),
 			'str'		=> array( 'login_button_label', 'register_button_label' )
@@ -957,6 +968,10 @@ function bookacti_sanitize_form_field_data( $raw_field_data ) {
 		if( isset( $raw_field_data[ 'value' ] ) ) {
 			$field_data[ 'value' ] = bookacti_sanitize_form_field_free_text( $raw_field_data[ 'value' ] );
 		}
+	} else if( $raw_field_data[ 'name' ] === 'total_price' ) {
+		// Sanitize meta values
+		$keys_by_type = array( 'bool' => array( 'price_breakdown' ) );
+		$field_meta = bookacti_sanitize_values( $default_meta, $raw_field_data, $keys_by_type, $field_meta );
 	}
 	
 	// Sanitize common values
@@ -1025,7 +1040,7 @@ function bookacti_update_form_field_meta( $meta, $field_id_or_name, $form_id = 0
 /**
  * Sanitize the values entered by the user in the form fields
  * @since 1.5.0
- * @version 1.7.16
+ * @version 1.12.4
  * @param array $values
  * @param string $field_type
  * @return array
@@ -1041,6 +1056,7 @@ function bookacti_sanitize_form_field_values( $values, $field_type = '' ) {
 		$sanitized_values[ 'email' ]	= ! empty( $values[ 'email' ] ) ? sanitize_email( stripslashes( $values[ 'email' ] ) ) : '';
 		$sanitized_values[ 'password' ]	= ! empty( $values[ 'password' ] ) ? trim( stripslashes( $values[ 'password' ] ) ) : '';
 		$sanitized_values[ 'password_strength' ] = ! empty( $values[ 'password_strength' ] ) ? intval( $values[ 'password_strength' ] ) : 1;
+		$sanitized_values[ 'remember' ] = ! empty( $values[ 'remember' ] ) ? 1 : 0;
 		
 		$login_types = bookacti_get_login_type_field_default_options();
 		$sanitized_values[ 'login_type' ] = ! empty( $values[ 'login_type' ] ) && in_array( $values[ 'login_type' ], array_keys( $login_types ), true ) ? $values[ 'login_type' ] : '';
@@ -1063,7 +1079,7 @@ function bookacti_sanitize_form_field_values( $values, $field_type = '' ) {
 /**
  * Display a form field
  * @since 1.5.0
- * @version 1.5.4
+ * @version 1.12.0
  * @param array $field
  * @param string $instance_id
  * @param string $context
@@ -1071,19 +1087,19 @@ function bookacti_sanitize_form_field_values( $values, $field_type = '' ) {
  * @return string|void
  */
 function bookacti_display_form_field( $field, $instance_id = '', $context = 'display', $echo = true ) {
-	
 	if( empty( $field[ 'name' ] ) ) { return ''; }
 	
 	if( ! $instance_id ) { $instance_id = rand(); }
 	$field_id	= ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
 	$field_class= 'bookacti-form-field-container';
-	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); } 
-	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); } 
-	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); }
+	$field_css_data = '';
+	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
 	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
 	ob_start();
 ?>
-	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' >
+	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
 	<?php if( ! empty( $field[ 'label' ] ) && is_string( $field[ 'label' ] ) ) { ?>
 		<div class='bookacti-form-field-label' >
 			<label>
@@ -1383,42 +1399,62 @@ function bookacti_sanitize_form_field_order( $form_id, $field_order ) {
 
 
 /**
+ * Get form fields order
+ * @since 1.12.0
+ * @version 1.12.3
+ * @param int $form_id
+ * @return array
+ */
+function bookacti_get_form_fields_order( $form_id ) {
+	$form_id = intval( $form_id );
+	$fields_order = wp_cache_get( 'form_fields_order_' . $form_id, 'bookacti' );
+	if( $form_id && ! $fields_order ) {
+		$fields_order = bookacti_ids_to_array( bookacti_get_metadata( 'form', $form_id, 'field_order', true ) );
+		wp_cache_set( 'form_fields_order_' . $form_id, $fields_order, 'bookacti' );
+	}
+	return $fields_order ? $fields_order : array();
+}
+
+
+/**
  * Sort fields array by field order
  * @since 1.5.0
+ * @version 1.12.0
  * @param int $form_id
  * @param array $fields
  * @param boolean $remove_unordered_fields Whether to remove the fields that are not in the field order array 
+ * @param boolean $keep_keys Whether to keep the keys
  * @return array
  */
-function bookacti_sort_form_fields_array( $form_id, $fields, $remove_unordered_fields = false ) {
+function bookacti_sort_form_fields_array( $form_id, $fields, $remove_unordered_fields = false, $keep_keys = false ) {
 	// Sort form fields by customer custom order
-	$field_order = bookacti_get_metadata( 'form', $form_id, 'field_order', true );
+	$field_order = bookacti_get_form_fields_order( $form_id );
 	
 	if( $field_order ) { 
-		$ordered_fields		= array();
-		$remaining_fields	= $fields;
+		$ordered_fields = array();
+		$remaining_fields = $fields;
 		foreach( $field_order as $field_id ) {
 			foreach( $fields as $i => $field ) {
 				if( $field[ 'field_id' ] !== $field_id ) { continue; }
-
-				$ordered_fields[] = $fields[ $i ];
+				if( $keep_keys ) { $ordered_fields[ $i ] = $fields[ $i ]; }
+				else { $ordered_fields[] = $fields[ $i ]; }
 				unset( $remaining_fields[ $i ] );
-
 				break;
 			}
 		}
 
 		// Add the remaining unordered fields (if any)
 		if( ! $remove_unordered_fields && $remaining_fields ) {
-			foreach( $remaining_fields as $remaining_field ) {
-				$ordered_fields[] = $remaining_field;
+			foreach( $remaining_fields as $i => $remaining_field ) {
+				if( $keep_keys ) { $ordered_fields[ $i ] = $remaining_field; }
+				else { $ordered_fields[] = $remaining_field; }
 			}
 		}
 	} else {
-		$ordered_fields = array_values( $fields );
+		$ordered_fields = $keep_keys ? $fields : array_values( $fields );
 	}
 	
-	return apply_filters( 'bookacti_ordered_form_fields', $ordered_fields, $form_id, $fields, $remove_unordered_fields );
+	return apply_filters( 'bookacti_ordered_form_fields', $ordered_fields, $form_id, $fields, $remove_unordered_fields, $keep_keys );
 }
 
 
@@ -1429,6 +1465,7 @@ function bookacti_sort_form_fields_array( $form_id, $fields, $remove_unordered_f
 /**
  * Get login fields default data
  * @since 1.6.0
+ * @version 1.12.4
  * @return array
  */
 function bookacti_get_login_fields_default_data() {
@@ -1462,6 +1499,15 @@ function bookacti_get_login_fields_default_data() {
 			'value'			=> '', 
 			'required'		=> 0, 
 			'displayed'		=> 1
+		),
+		'remember' => array( 
+			'name'			=> 'remember', 
+			'type'			=> 'checkbox', 
+			'label'			=> esc_html__( 'Remember me', 'booking-activities' ), 
+			'placeholder'	=> 0, 
+			'tip'			=> '', 
+			'required'		=> 0, 
+			'displayed'		=> 0
 		)
 	);
 	
@@ -1567,7 +1613,7 @@ function bookacti_get_register_fields_default_data() {
 /**
  * Format form filters
  * @since 1.5.0
- * @version 1.6.0
+ * @version 1.12.3
  * @param array $filters 
  * @return array
  */
@@ -1599,7 +1645,7 @@ function bookacti_format_form_filters( $filters = array() ) {
 		if( in_array( $filter, array( 'id' ), true ) ) {
 			if( is_numeric( $current_value ) )	{ $current_value = array( $current_value ); }
 			if( ! is_array( $current_value ) )	{ $current_value = $default_value; }
-			else if( ( $i = array_search( 'all', $current_value ) ) !== false ) { unset( $current_value[ $i ] ); }
+			else if( ( $i = array_search( 'all', $current_value, true ) ) !== false ) { unset( $current_value[ $i ] ); }
 		
 		} else if( in_array( $filter, array( 'title' ), true ) ) {
 			if( ! is_string( $current_value ) ) { $current_value = $default_value; }
@@ -1607,7 +1653,7 @@ function bookacti_format_form_filters( $filters = array() ) {
 		} else if( in_array( $filter, array( 'status' ), true ) ) {
 			if( is_string( $current_value ) )	{ $current_value = array( $current_value ); }
 			if( ! is_array( $current_value ) )	{ $current_value = $default_value; }
-			else if( ( $i = array_search( 'all', $current_value ) ) !== false ) { unset( $current_value[ $i ] ); }
+			else if( ( $i = array_search( 'all', $current_value, true ) ) !== false ) { unset( $current_value[ $i ] ); }
 			
 		} else if( in_array( $filter, array( 'active' ), true ) ) {
 				 if( in_array( $current_value, array( true, 'true', 1, '1' ), true ) )	{ $current_value = 1; }
@@ -1647,7 +1693,7 @@ function bookacti_format_form_filters( $filters = array() ) {
 /**
  * Display 'managers' metabox content for forms
  * @since 1.5.0
- * @version 1.8.8
+ * @version 1.12.0
  */
 function bookacti_display_form_managers_meta_box( $form ) {
 	// Get current form managers option list
@@ -1658,7 +1704,7 @@ function bookacti_display_form_managers_meta_box( $form ) {
 	$form_managers_cap = array( 'bookacti_edit_forms' );
 	$form_managers_args = array(
 		'option_label' => array( 'display_name', ' (', 'user_login', ')' ), 
-		'id' => 'bapap-add-new-booking-pass-template-managers-select-box', 
+		'id' => 'bapap-add-new-form-managers-select-box', 
 		'name' => '', 
 		'class' => 'bookacti-add-new-items-select-box bookacti-managers-selectbox',
 		'role__in' => apply_filters( 'bookacti_managers_roles', array_merge( bookacti_get_roles_by_capabilities( $form_managers_cap ), $form_managers_cap ), 'form' ),

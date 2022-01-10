@@ -34,7 +34,7 @@ add_action( 'bookacti_display_form_field_calendar', 'bookacti_display_form_field
 /**
  * Display the form field 'login'
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.12.4
  * @param string $html
  * @param array $field
  * @param string $instance_id
@@ -44,16 +44,17 @@ add_action( 'bookacti_display_form_field_calendar', 'bookacti_display_form_field
 function bookacti_display_form_field_login( $html, $field, $instance_id, $context ) {
 	$field_id		= ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
 	$field_class	= 'bookacti-form-field-container';
+	$field_css_data = '';
 	
-	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); } 
-	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); } 
-	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); }
+	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
 	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
 	if( ! empty( $field[ 'login_button' ] ) ){ $field_class .= ' bookacti-has-login-button'; }
 	
 	ob_start();
 	?>
-	<div class='<?php echo $field_class; ?> bookacti-user-is-not-logged-in' id='<?php echo $field_id; ?>' >
+	<div class='<?php echo $field_class; ?> bookacti-user-is-not-logged-in' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
 	<?php
 		// Display login types
 		$login_types = bookacti_get_login_type_field_default_options();
@@ -65,7 +66,7 @@ function bookacti_display_form_field_login( $html, $field, $instance_id, $contex
 		if( $login_types ) {
 			$login_types_class = count( $login_types ) === 1 ? 'bookacti-login-types-hidden' : '';
 		?>
-			<div class='bookacti-form-field-login-field-container bookacti-login-field-login-type bookacti-custom-radio-button-container <?php echo $login_types_class; ?>' >
+			<div class='bookacti-form-field-login-field-container bookacti-login-field-login-type bookacti-custom-radio-button-container <?php echo $login_types_class; ?>' data-field-name='login_type'>
 		<?php
 			// Set the default login type on the first available by default
 			reset( $login_types );
@@ -101,7 +102,8 @@ function bookacti_display_form_field_login( $html, $field, $instance_id, $contex
 	?>
 		<div class='bookacti-user-data-fields'>
 			<div class='bookacti-log-in-fields'>
-				<div class='bookacti-form-field-login-field-container bookacti-login-field-email' id='<?php echo $field_id; ?>-email-container'>
+				<?php do_action( 'bookacti_login_fields_before', $field, $instance_id, $context ); ?>
+				<div class='bookacti-form-field-login-field-container bookacti-login-field-email' id='<?php echo $field_id; ?>-email-container' data-field-name='email' data-field-type='email'>
 					<div class='bookacti-form-field-label' >
 						<label for='<?php echo $field_id . '-email'; ?>' >
 						<?php 
@@ -129,7 +131,7 @@ function bookacti_display_form_field_login( $html, $field, $instance_id, $contex
 					</div>
 					<?php do_action( 'bookacti_login_field_after_email', $field, $instance_id, $context ); ?>
 				</div>
-				<div class='bookacti-form-field-login-field-container bookacti-login-field-password <?php if( ! empty( $field[ 'generate_password' ] ) ) { echo 'bookacti-generated-password '; } if( ! $field[ 'required_fields' ][ 'password' ] ) { echo 'bookacti-password-not-required'; } ?>' id='<?php echo $field_id; ?>-password-container' >
+				<div class='bookacti-form-field-login-field-container bookacti-login-field-password <?php if( ! empty( $field[ 'generate_password' ] ) ) { echo 'bookacti-generated-password '; } if( ! $field[ 'required_fields' ][ 'password' ] ) { echo 'bookacti-password-not-required'; } ?>' id='<?php echo $field_id; ?>-password-container' data-field-name='password' data-field-type='password'>
 					<div class='bookacti-form-field-label' >
 						<label for='<?php echo $field_id . '-password'; ?>' >
 						<?php 
@@ -164,16 +166,18 @@ function bookacti_display_form_field_login( $html, $field, $instance_id, $contex
 							<?php
 						}
 						
-						if( ! empty( $field[ 'displayed_fields' ][ 'forgotten_password' ] ) ) { 
+						if( ! empty( $field[ 'displayed_fields' ][ 'forgotten_password' ] ) ) {
+							$forgotten_password_url = ! empty( $field[ 'placeholder' ][ 'forgotten_password' ] ) ? esc_attr( apply_filters( 'bookacti_translate_text', $field[ 'placeholder' ][ 'forgotten_password' ] ) ) : '';
 						?>
 							<div class='bookacti-forgotten-password' >
-								<a href='#' class='bookacti-forgotten-password-link' data-field-id='<?php echo $field_id; ?>' ><?php echo esc_html( apply_filters( 'bookacti_translate_text', $field[ 'label' ][ 'forgotten_password' ] ) ) ?></a>
+								<a href='<?php echo $forgotten_password_url ? $forgotten_password_url : '#'; ?>' class='bookacti-forgotten-password-link' data-field-id='<?php echo $field_id; ?>' ><?php echo esc_html( apply_filters( 'bookacti_translate_text', $field[ 'label' ][ 'forgotten_password' ] ) ) ?></a>
 							<?php
 								if( ! empty( $field[ 'tip' ][ 'forgotten_password' ] ) ) {
 									bookacti_help_tip( esc_html( apply_filters( 'bookacti_translate_text', $field[ 'tip' ][ 'forgotten_password' ] ) ) );
 								}
 							?>
 							</div>
+							<?php if( ! $forgotten_password_url ) { ?>
 							<div data-field-id='<?php echo $field_id; ?>' class='bookacti-forgotten-password-dialog bookacti-form-dialog' title='<?php esc_html_e( 'Forgotten password', 'booking-activities' ); ?>' style='display:none;' >
 								<div class='bookacti-forgotten-password-dialog-description' >
 									<p>
@@ -200,11 +204,40 @@ function bookacti_display_form_field_login( $html, $field, $instance_id, $contex
 								</div>
 							</div>
 						<?php 
+							}
 						}
 						?>
 					</div>
 					<?php do_action( 'bookacti_login_field_after_password', $field, $instance_id, $context ); ?>
 				</div>
+				<?php
+				if( ! empty( $field[ 'displayed_fields' ][ 'remember' ] ) ) { 
+				?>
+				<div class='bookacti-form-field-login-field-container bookacti-login-field-remember' id='<?php echo $field_id; ?>-remember-container' data-field-name='remember' data-field-type='checkbox'>
+					<div class='bookacti-form-field-label' >
+						<label for='<?php echo $field_id . '-remember'; ?>'>
+							<?php echo esc_html( apply_filters( 'bookacti_translate_text', $field[ 'label' ][ 'remember' ] ) ); ?>
+						</label>
+					<?php if( ! empty( $field[ 'tip' ][ 'remember' ] ) ) { bookacti_help_tip( esc_html( apply_filters( 'bookacti_translate_text', $field[ 'tip' ][ 'remember' ] ) ) ); } ?>
+					</div>
+					<div class='bookacti-form-field-content'>
+					<?php
+						$args = array(
+							'type'	=> 'checkbox',
+							'name'	=> 'remember',
+							'value'	=> ! empty( $_REQUEST[ 'remember' ] ) || ! empty( $field[ 'placeholder' ][ 'remember' ] ) ? 1 : 0,
+							'id'	=> $field_id . '-remember',
+							'class'	=> 'bookacti-form-field bookacti-remember'
+						);
+						bookacti_display_field( $args );
+					?>
+					</div>
+					<?php do_action( 'bookacti_login_field_after_remember', $field, $instance_id, $context ); ?>
+				</div>
+				<?php
+				}
+				do_action( 'bookacti_login_fields_after', $field, $instance_id, $context );
+				?>
 			</div>
 			<?php 
 			if( ! empty( $field[ 'displayed_fields' ][ 'new_account' ] ) || ! empty( $field[ 'displayed_fields' ][ 'no_account' ] ) ) { 
@@ -219,7 +252,7 @@ function bookacti_display_form_field_login( $html, $field, $instance_id, $contex
 
 						foreach( $register_fields as $register_field_name => $register_field ) {
 							if( ! empty( $field[ 'displayed_fields' ][ $register_field_name ] ) ) { ?>
-								<div class='bookacti-form-field-login-field-container bookacti-login-field-<?php echo $register_field_name; ?>' id='<?php echo esc_attr( $field_id . '-' . $register_field_name ); ?>-container' >
+								<div class='bookacti-form-field-login-field-container bookacti-login-field-<?php echo $register_field_name; ?>' id='<?php echo esc_attr( $field_id . '-' . $register_field_name ); ?>-container' data-field-name='<?php echo esc_attr( $register_field_name ); ?>' data-field-type='<?php echo esc_attr( $register_field[ 'type' ] ); ?>'>
 									<?php if( $register_field[ 'type' ] !== 'checkbox' ) { ?>
 										<div class='bookacti-form-field-label' >
 											<label for='<?php echo esc_attr( $field_id . '-' . $register_field_name ); ?>' >
@@ -283,7 +316,7 @@ add_filter( 'bookacti_html_form_field_login', 'bookacti_display_form_field_login
 /**
  * Display the form field "Login / Registration" when the user is already logged in
  * @since 1.5.0
- * @version 1.8.7
+ * @version 1.12.0
  * @param string $html
  * @param array $field
  * @param string $instance_id
@@ -300,13 +333,14 @@ function bookacti_display_form_field_login_when_logged_in( $html, $field, $insta
 	$user			= get_user_by( 'id', get_current_user_id() );
 	$field_id		= ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
 	$field_class	= 'bookacti-form-field-container';
-	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); } 
-	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); } 
-	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); }
+	$field_css_data = '';
+	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
 	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
 	ob_start();
 	?>
-	<div class='<?php echo $field_class; ?> bookacti-user-is-logged-in' id='<?php echo $field_id; ?>' >
+	<div class='<?php echo $field_class; ?> bookacti-user-is-logged-in' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
 		<div class='bookacti-form-field-login-field-container bookacti-login-field-log-out' id='<?php echo $field_id; ?>-email-container' >
 			<div class='bookacti-logout-form-field-container'>
 				<span>
@@ -353,7 +387,7 @@ add_action( 'bookacti_display_form_field_quantity', 'bookacti_display_form_field
 /**
  * Display the form field 'checkbox'
  * @since 1.5.2
- * @version 1.9.0
+ * @version 1.12.0
  * @param string $html
  * @param array $field
  * @param string $instance_id
@@ -363,9 +397,10 @@ add_action( 'bookacti_display_form_field_quantity', 'bookacti_display_form_field
 function bookacti_display_form_field_checkbox( $html, $field, $instance_id, $context ) {
 	$field_id		= ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
 	$field_class	= 'bookacti-form-field-container';
-	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); } 
-	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); } 
-	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); }
+	$field_css_data = '';
+	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
 	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
 	$is_checked = ! empty( $_REQUEST[ $field[ 'name' ] ] ) ? 1 : ( ! empty( $field[ 'value' ] ) ? 1 : 0 );
 	
@@ -381,7 +416,7 @@ function bookacti_display_form_field_checkbox( $html, $field, $instance_id, $con
 	
 	ob_start();
 	?>
-	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' >
+	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
 		<div class='bookacti-form-field-checkbox-field-container bookacti-form-field-content' >
 			<div class='bookacti-form-field-checkbox-input' >
 				<input type='hidden' name='<?php echo esc_attr( $args[ 'name' ] ); ?>' value='0'/>
@@ -417,7 +452,7 @@ add_filter( 'bookacti_html_form_field_checkbox', 'bookacti_display_form_field_ch
 /**
  * Display the form field 'submit'
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.12.0
  * @param string $html
  * @param array $field
  * @param string $instance_id
@@ -427,13 +462,14 @@ add_filter( 'bookacti_html_form_field_checkbox', 'bookacti_display_form_field_ch
 function bookacti_display_form_field_submit( $html, $field, $instance_id, $context ) {
 	$field_id		= ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
 	$field_class	= 'bookacti-form-field-container';
-	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); } 
-	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); } 
-	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); }
+	$field_css_data = '';
+	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
 	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
 	ob_start();
 	?>
-	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' >
+	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
 		<input type='<?php echo $context === 'edit' ? 'button' : 'submit'; ?>' class='bookacti-submit-form button' value='<?php echo esc_attr( apply_filters( 'bookacti_translate_text', $field[ 'value' ] ) ); ?>'/>
 		<input type='button' class='bookacti-new-booking-button button' value='<?php echo bookacti_get_message( 'booking_form_new_booking_button' ); ?>' style='display:none;'/>
 	</div>
@@ -504,6 +540,80 @@ function bookacti_display_compulsory_quantity_form_field( $fields, $form, $insta
 add_filter( 'bookacti_displayed_form_fields', 'bookacti_display_compulsory_quantity_form_field', 100, 4 );
 
 
+/**
+ * Remove the Total Price field by default, since it is only used by third party plugins
+ * @since 1.2.14
+ * @param array $fields_data
+ * @param string $field_name
+ * @return array
+ */
+function bookacti_remove_unused_total_price_field( $fields_data, $field_name = '' ) {
+	$used = apply_filters( 'bookacti_is_total_price_field_used', false );
+	if( ! $used && isset( $fields_data[ 'total_price' ] ) ) { unset( $fields_data[ 'total_price' ] ); }
+	return $fields_data;
+}
+add_filter( 'bookacti_default_form_fields_data', 'bookacti_remove_unused_total_price_field', 10, 2 );
+add_filter( 'bookacti_default_form_fields_meta', 'bookacti_remove_unused_total_price_field', 10, 2 );
+
+
+/**
+ * Display the form field "Total price"
+ * @since 1.12.4
+ * @param string $html
+ * @param array $field
+ * @param string $instance_id
+ * @param string $context
+ */
+function bookacti_display_form_field_total_price( $html, $field, $instance_id = '', $context = '' ) {
+	if( ! $instance_id ) { $instance_id = rand(); }
+	$field_id = ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
+	
+	$field_class = 'bookacti-form-field-container';
+	$field_css_data = 'style="display:none;"';
+	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
+	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
+	
+	$tip = ! empty( $field[ 'tip' ] ) ? apply_filters( 'bookacti_translate_text', $field[ 'tip' ] ) : '';
+	$tip = esc_attr( $tip ) ? bookacti_help_tip( $tip, false ) : '';
+	
+	ob_start();
+?>
+	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
+		<input type='hidden' name='total_price' value='' class='bookacti-total-price-value'/>
+	<?php if( ! empty( $field[ 'label' ] ) ) { ?>
+			<label><?php echo apply_filters( 'bookacti_translate_text', $field[ 'label' ] ); ?></label>
+			<?php echo $tip; ?>
+	<?php } 
+	if( ! empty( $field[ 'price_breakdown' ] ) ) { ?>
+		<table class='bookacti-total-price-table'>
+			<thead>
+				<tr>
+					<th><?php esc_html_e( 'Items', 'booking-activities' ); ?></th>
+					<th><?php esc_html_e( 'Price', 'booking-activities' ); ?></th>
+				</tr>
+			</thead>
+			<tbody></tbody>
+			<tfoot>
+				<tr>
+					<th><?php esc_html_e( 'Total', 'booking-activities' ); if( empty( $field[ 'label' ] ) ) { echo $tip; } ?></th>
+					<th class='bookacti-grand-total-price-container'></th>
+				</tr>
+			</tfoot>
+		</table>
+	<?php } else { ?>
+		<span class='bookacti-grand-total-price-container'></span>
+	<?php 
+		if( empty( $field[ 'label' ] ) ) { echo $tip; }
+	} ?>
+	</div>
+<?php
+	return ob_get_clean();
+}
+add_filter( 'bookacti_html_form_field_total_price', 'bookacti_display_form_field_total_price', 10, 4 );
+
+
 
 
 // FORM
@@ -564,7 +674,7 @@ add_action( 'wp_ajax_nopriv_bookactiForgottenPassword', 'bookacti_controller_for
 /**
  * Check if login form is correct and then register / log the user in
  * @since 1.8.0
- * @version 1.9.0
+ * @version 1.12.4
  */
 function bookacti_controller_validate_login_form() {
 	// Check nonce
@@ -676,7 +786,7 @@ function bookacti_controller_validate_login_form() {
 	}
 	
 	// Log the user in
-	$is_logged_in = bookacti_log_user_in( $user->user_login );
+	$is_logged_in = bookacti_log_user_in( $user->user_login, $login_values[ 'remember' ] );
 	if( ! $is_logged_in ) { 
 		$return_array[ 'error' ] = 'cannot_log_in';
 		$return_array[ 'messages' ][ 'cannot_log_in' ] = esc_html__( 'An error occurred while trying to log you in.', 'booking-activities' );
@@ -704,7 +814,7 @@ add_action( 'wp_ajax_nopriv_bookactiSubmitLoginForm', 'bookacti_controller_valid
 /**
  * Check if booking form is correct and then book the event, or send the error message
  * @since 1.5.0
- * @version 1.9.1
+ * @version 1.12.4
  */
 function bookacti_controller_validate_booking_form() {
 	// Check nonce
@@ -843,7 +953,7 @@ function bookacti_controller_validate_booking_form() {
 		
 		// Log the user in programmatically
 		if( $login_field[ 'automatic_login' ] && isset( $user ) && is_a( $user, 'WP_User' ) ) {
-			$is_logged_in = bookacti_log_user_in( $user->user_login );
+			$is_logged_in = bookacti_log_user_in( $user->user_login, $login_values[ 'remember' ] );
 			if( ! $is_logged_in ) { 
 				$return_array[ 'error' ] = 'cannot_log_in';
 				$return_array[ 'messages' ][ 'cannot_log_in' ] = esc_html__( 'An error occurred while trying to log you in.', 'booking-activities' );
@@ -896,9 +1006,9 @@ function bookacti_controller_validate_booking_form() {
 			$booking_data = bookacti_sanitize_booking_data( array( 
 				'user_id'			=> $booking_form_values[ 'user_id' ],
 				'form_id'			=> $booking_form_values[ 'form_id' ],
-				'event_id'			=> $picked_event[ 'id' ],
-				'event_start'		=> $picked_event[ 'start' ],
-				'event_end'			=> $picked_event[ 'end' ],
+				'event_id'			=> $picked_event[ 'events' ][ 0 ][ 'id' ],
+				'event_start'		=> $picked_event[ 'events' ][ 0 ][ 'start' ],
+				'event_end'			=> $picked_event[ 'events' ][ 0 ][ 'end' ],
 				'quantity'			=> $booking_form_values[ 'quantity' ],
 				'status'			=> $booking_form_values[ 'status' ],
 				'payment_status'	=> $booking_form_values[ 'payment_status' ],
@@ -918,6 +1028,7 @@ function bookacti_controller_validate_booking_form() {
 				'user_id'			=> $booking_form_values[ 'user_id' ],
 				'form_id'			=> $booking_form_values[ 'form_id' ],
 				'event_group_id'	=> $picked_event[ 'group_id' ],
+				'group_date'		=> $picked_event[ 'group_date' ],
 				'grouped_events'	=> $picked_event[ 'events' ],
 				'quantity'			=> $booking_form_values[ 'quantity' ],
 				'status'			=> $booking_form_values[ 'status' ],
@@ -938,9 +1049,9 @@ function bookacti_controller_validate_booking_form() {
 		$return_array[ 'status' ] = 'success';
 		$return_array[ 'messages' ][ 'booked' ] = bookacti_get_message( 'booking_success' );
 		
-		$return_array = apply_filters( 'bookacti_booking_form_validated_response', $return_array, $booking_form_values, $form_id );
-		
 		do_action( 'bookacti_booking_form_validated', $return_array, $booking_form_values, $form_id );
+		
+		$return_array = apply_filters( 'bookacti_booking_form_validated_response', $return_array, $booking_form_values, $form_id );
 		
 		if( $return_array[ 'messages' ] ) { $return_array[ 'message' ] = implode( '</li><li>', $return_array[ 'messages' ] ); }
 		bookacti_send_json( $return_array, 'submit_booking_form' );
@@ -1055,10 +1166,10 @@ add_action( 'admin_footer-booking-activities_page_bookacti_forms', 'bookacti_pri
 /**
  * Create a booking form from REQUEST parameters
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.12.6
  */
 function bookacti_controller_create_form() {
-	if( empty( $_REQUEST[ 'action' ] ) || $_REQUEST[ 'action' ] !== 'new' ) { return; }
+	if( empty( $_REQUEST[ 'action' ] ) || ( isset( $_REQUEST[ 'action' ] ) && $_REQUEST[ 'action' ] !== 'new' ) ) { return; }
 	
 	// Exit if not allowed to create a form
 	$can_create_form = current_user_can( 'bookacti_create_forms' );
@@ -1074,7 +1185,7 @@ function bookacti_controller_create_form() {
 		$default_calendar_meta = array();
 		if( ! empty( $_REQUEST[ 'calendar_field' ][ 'calendars' ] ) ) {
 			$calendar_ids = bookacti_ids_to_array( $_REQUEST[ 'calendar_field' ][ 'calendars' ] );
-			$template_data = bookacti_get_mixed_template_data( $calendar_ids, false );
+			$template_data = bookacti_get_mixed_template_data( $calendar_ids );
 			$default_calendar_meta = $template_data[ 'settings' ];
 		}
 		$raw_calendar_meta = array_merge( $default_calendar_meta, $_REQUEST[ 'calendar_field' ] );
@@ -1087,6 +1198,8 @@ function bookacti_controller_create_form() {
 	// Change current url to the edit url
 	$form_url = admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id );
 	header( 'Location: ' . $form_url );
+	
+	exit;
 }
 add_action( 'load-booking-activities_page_bookacti_forms', 'bookacti_controller_create_form', 5 );
 
@@ -1338,7 +1451,7 @@ add_action( 'wp_ajax_bookactiUpdateFormMeta', 'bookacti_controller_update_form_m
 /**
  * AJAX Controller - Insert a form field
  * @since 1.5.0
- * @version 1.9.2
+ * @version 1.12.0
  */
 function bookacti_controller_insert_form_field() {
 	// Check nonce
@@ -1394,7 +1507,7 @@ function bookacti_controller_insert_form_field() {
 	}
 
 	// Update field order
-	$field_order	= bookacti_get_metadata( 'form', $form_id, 'field_order', true );
+	$field_order	= bookacti_get_form_fields_order( $form_id );
 	$field_order[]	= $field_id;
 	bookacti_update_metadata( 'form', $form_id, array( 'field_order' => $field_order ) );
 
@@ -1417,7 +1530,7 @@ add_action( 'wp_ajax_bookactiInsertFormField', 'bookacti_controller_insert_form_
 /**
  * AJAX Controller - Remove a form field
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.12.3
  */
 function bookacti_controller_remove_form_field() {
 	$field_id	= intval( $_POST[ 'field_id' ] );
@@ -1438,9 +1551,9 @@ function bookacti_controller_remove_form_field() {
 	do_action( 'bookacti_form_field_removed', $field );
 
 	// Update field order
-	$field_order = bookacti_get_metadata( 'form', $field[ 'form_id' ], 'field_order', true );
+	$field_order = bookacti_get_form_fields_order( $field[ 'form_id' ] );
 	if( $field_order ) {
-		$order_index = array_search( $field_id, $field_order );
+		$order_index = array_search( $field_id, $field_order, true );
 
 		if( $order_index !== false ) {
 			unset( $field_order[ $order_index ] );
@@ -1539,7 +1652,7 @@ add_action( 'wp_ajax_bookactiUpdateFormField', 'bookacti_controller_update_form_
 /**
  * AJAX Controller - Reset form meta
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.12.4
  */
 function bookacti_controller_reset_form_field() {
 	$field_id	= intval( $_POST[ 'field_id' ] );
@@ -1569,6 +1682,7 @@ function bookacti_controller_reset_form_field() {
 	do_action( 'bookacti_form_field_reset', $field );
 
 	// Get field data and HTML for editor
+	wp_cache_delete( 'form_field_data_' . $field_id, 'bookacti' );
 	$field_data	= bookacti_get_form_field_data( $field_id );
 	$field_html = bookacti_display_form_field_for_editor( $field_data, false );
 
@@ -1686,7 +1800,7 @@ add_action( 'wp_ajax_bookactiResetExportEventsUrl', 'bookacti_controller_reset_f
 /**
  * Export events of a specific form
  * @since 1.6.0
- * @version 1.7.13
+ * @version 1.12.0
  */
 function bookacti_export_form_events_page() {
 	if( empty( $_REQUEST[ 'action' ] ) || $_REQUEST[ 'action' ] !== 'bookacti_export_form_events' ) { return; }
@@ -1697,40 +1811,38 @@ function bookacti_export_form_events_page() {
 	
 	// Check if the secret key exists
 	$key = ! empty( $_REQUEST[ 'key' ] ) ? $_REQUEST[ 'key' ] : '';
-	if( ! $key ) { esc_html_e( 'Missing key.', 'booking-activities' ); exit; }
+	if( ! $key ) { esc_html_e( 'Missing secret key.', 'booking-activities' ); exit; }
 	
 	// Check if the secret key is correct
 	$secret_key = bookacti_get_metadata( 'form', $form_id, 'secret_key', true );
-	if( $key !== $secret_key ) { esc_html_e( 'Invalid key.', 'booking-activities' ); exit; }
+	if( $key !== $secret_key ) { esc_html_e( 'Invalid secret key.', 'booking-activities' ); exit; }
 	
 	// Check if the form has a valid 'calendar' field
 	$calendar_field = bookacti_get_form_field_data_by_name( $form_id, 'calendar' );
 	if( ! $calendar_field ) { esc_html_e( 'Cannot find the calendar field of the requested form.', 'booking-activities' ); exit; }
 	
-	$atts = apply_filters( 'bookacti_export_events_attributes', array_merge( bookacti_format_booking_system_url_attributes( $calendar_field ), array(
-		'groups_single_events' => 1
-	)));
-	
-	// Check the filename
-	$filename = ! empty( $_REQUEST[ 'filename' ] ) ? sanitize_title_with_dashes( $_REQUEST[ 'filename' ] ) : ( ! empty( $atts[ 'filename' ] ) ? sanitize_title_with_dashes( $atts[ 'filename' ] ) : 'booking-activities-events-form-' . $form_id );
-	if( ! $filename ) { esc_html_e( 'Invalid filename.', 'booking-activities' ); exit; }
-	$atts[ 'filename' ] = $filename;
-	if( substr( $filename, -4 ) !== '.ics' ) { $filename .= '.ics'; }
-	
+	// Set the file name, and the calendar name and description
 	$form = bookacti_get_form( $form_id );
-	if( $form ) {
-		$calname	= apply_filters( 'bookacti_translate_text', $form[ 'title' ] );
-		/* translators: %s is the form title */
-		$caldesc	= sprintf( esc_html__( 'Form "%s"', 'booking-activities' ), apply_filters( 'bookacti_translate_text', $form[ 'title' ] ) );
-	} else {
-		$calname	= sprintf( esc_html__( 'Form #%d', 'booking-activities' ), $form_id );
-		$caldesc	= $calname;
-	}
+	$filename = ! empty( $_REQUEST[ 'filename' ] ) ? sanitize_title_with_dashes( $_REQUEST[ 'filename' ] ) : 'booking-activities-events-form-' . $form_id;
+	$calname = $form ? apply_filters( 'bookacti_translate_text', $form[ 'title' ] ) : sprintf( esc_html__( 'Form #%d', 'booking-activities' ), $form_id );
+	/* translators: %s is the form title */
+	$caldesc = $form ? sprintf( esc_html__( 'Form "%s"', 'booking-activities' ), apply_filters( 'bookacti_translate_text', $form[ 'title' ] ) ) : $calname;
 	
 	// Increment the sequence number each time to make sure that the events will be updated
 	$sequence = intval( bookacti_get_metadata( 'form', $form_id, 'ical_sequence', true ) ) + 1;
 	bookacti_update_metadata( 'form', $form_id, array( 'ical_sequence' => $sequence ) );
 	
-	bookacti_export_events_page( $atts, $calname, $caldesc, $sequence );
+	// Let third party plugins change the booking system attributes
+	$atts = apply_filters( 'bookacti_export_form_events_attributes', array_merge( 
+			bookacti_format_booking_system_url_attributes( $calendar_field ), 
+			array( 'groups_single_events' => 1, 'filename' => $filename, 'calname' => $calname, 'caldesc' => $caldesc, 'sequence' => $sequence )
+		)
+	);
+	
+	// Check the filename
+	if( empty( $atts[ 'filename' ] ) ) { esc_html_e( 'Invalid filename.', 'booking-activities' ); exit; }
+	if( substr( $filename, -4 ) !== '.ics' ) { $filename .= '.ics'; }
+	
+	bookacti_export_events_page( $atts, $atts[ 'calname' ], $atts[ 'caldesc' ], $atts[ 'sequence' ] );
 }
 add_action( 'init', 'bookacti_export_form_events_page', 10 );
