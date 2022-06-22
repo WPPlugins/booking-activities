@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
  * Send a new status notification for a booking attached to an order item
  * @since 1.9.0
- * @version 1.11.5
+ * @version 1.14.1
  * @param array $order_item_booking
  * @param string $new_status
  * @param WC_Order $order
@@ -19,13 +19,13 @@ function bookacti_wc_send_order_item_booking_status_notification( $order_item_bo
 	$notify_admin = 0;
 	if(	 in_array( $new_status, array( 'booked', 'pending' ) )
 	&& ! in_array( $action, array( 'woocommerce_mark_order_status', 'editpost' ) ) ) {
-		$admin_notification	= bookacti_get_notification_settings( 'admin_new_booking' );
-		$notify_admin		= ! empty( $admin_notification[ 'active_with_wc' ] ) ? 1 : 0;
+		$admin_notification = bookacti_get_notification_settings( 'admin_new_booking' );
+		$notify_admin = ! empty( $admin_notification[ 'active_with_wc' ] ) ? 1 : 0;
 	}
 	
 	// Check if the customer must be notified
-	$customer_notification	= bookacti_get_notification_settings( 'customer_' . $new_status . '_booking' );
-	$notify_customer		= ! empty( $customer_notification[ 'active_with_wc' ] ) ? 1 : 0;
+	$customer_notification = bookacti_get_notification_settings( 'customer_' . $new_status . '_booking' );
+	$notify_customer = ! empty( $customer_notification[ 'active_with_wc' ] ) ? 1 : 0;
 	
 	// If nobody needs to be notified, do nothing
 	if( ! $notify_admin && ! $notify_customer ) { return; }
@@ -49,14 +49,16 @@ function bookacti_wc_send_order_item_booking_status_notification( $order_item_bo
 	$old_status = $order_item_booking[ 'type' ] === 'group' ? $order_item_booking[ 'bookings' ][ 0 ]->group_state : $order_item_booking[ 'bookings' ][ 0 ]->state;
 	if( $old_status === $new_status && ! $forced ) { return; }
 	
+	$notification_args = apply_filters( 'bookacti_wc_order_item_booking_status_notification_args', array(), $order_item_booking, $new_status, $order, $forced );
+	
 	// Send a booking confirmation to the customer
 	if( $notify_customer && $new_status ) {
-		bookacti_send_notification( 'customer_' . $new_status . '_booking', $order_item_booking[ 'id' ], $order_item_booking[ 'type' ] );
+		bookacti_send_notification( 'customer_' . $new_status . '_booking', $order_item_booking[ 'id' ], $order_item_booking[ 'type' ], $notification_args );
 	}
 
 	// Notify administrators that a new booking has been made
 	if( $notify_admin ) {
-		bookacti_send_notification( 'admin_new_booking', $order_item_booking[ 'id' ], $order_item_booking[ 'type' ] );
+		bookacti_send_notification( 'admin_new_booking', $order_item_booking[ 'id' ], $order_item_booking[ 'type' ], $notification_args );
 	}
 	
 	do_action( 'bookacti_wc_send_order_item_booking_status_notification', $order_item_booking, $new_status, $order, $forced );
@@ -83,16 +85,12 @@ add_action( 'bookacti_wc_order_item_booking_updated', 'bookacti_wc_send_notifica
 /**
  * Add a mention to notifications
  * @since 1.8.6 (was bookacti_add_admin_refunded_booking_notification before)
+ * @version 1.14.0
  * @param array $notifications
  * @return array
  */
 function bookacti_add_price_info_to_admin_refund_notifications( $notifications ) {
-	$refund_message = preg_replace( '/\t+/', '', 
-			PHP_EOL
-		.	__( '<h4>Refund</h4>
-			Price: {price}
-			Coupon: {refund_coupon_code}
-			', 'booking-activities' ) );
+	$refund_message = __( '<h4>Refund</h4>Price: {price}<br/>Coupon: {refund_coupon_code}', 'booking-activities' );
 	if( isset( $notifications[ 'admin_refund_requested_booking' ] ) ) { 
 		$notifications[ 'admin_refund_requested_booking' ][ 'email' ][ 'message' ] .= $refund_message;
 	}
@@ -216,15 +214,14 @@ add_filter( 'bookacti_notifications_tags', 'bookacti_wc_notifications_tags', 15,
 /**
  * Set WC notifications tags values
  * @since 1.6.0
- * @version 1.12.7
+ * @version 1.14.0
  * @param array $tags
  * @param object $booking
  * @param string $booking_type
  * @param array $notification
- * @param string $locale
  * @return array
  */
-function bookacti_wc_notifications_tags_values( $tags, $booking, $booking_type, $notification, $locale ) {
+function bookacti_wc_notifications_tags_values( $tags, $booking, $booking_type, $notification ) {
 	if( ! $booking ) { return $tags; }
 	
 	$item = $booking_type === 'group' ? bookacti_get_order_item_by_booking_group_id( $booking ) : bookacti_get_order_item_by_booking_id( $booking );
@@ -232,20 +229,21 @@ function bookacti_wc_notifications_tags_values( $tags, $booking, $booking_type, 
 	// Use WC user data if the booking was made with WC, or if we only have these data
 	$user = is_numeric( $booking->user_id ) ? get_user_by( 'id', $booking->user_id ) : null;
 	if( $user ) {
-		if( ! empty( $user->billing_first_name ) && ( $item || empty( $tags[ '{user_firstname}' ] ) ) )	{ $tags[ '{user_firstname}' ]	= $user->billing_first_name; }
-		if( ! empty( $user->billing_last_name ) && ( $item || empty( $tags[ '{user_lastname}' ] ) ) )	{ $tags[ '{user_lastname}' ]	= $user->billing_last_name; }
-		if( ! empty( $user->billing_email ) && ( $item || empty( $tags[ '{user_email}' ] ) ) )			{ $tags[ '{user_email}' ]		= $user->billing_email; }
-		if( ! empty( $user->billing_phone ) && ( $item || empty( $tags[ '{user_phone}' ] ) ) )			{ $tags[ '{user_phone}' ]		= $user->billing_phone; }
+		if( ! empty( $user->billing_first_name ) && ( $item || empty( $tags[ '{user_firstname}' ] ) ) ) { $tags[ '{user_firstname}' ] = $user->billing_first_name; }
+		if( ! empty( $user->billing_last_name )  && ( $item || empty( $tags[ '{user_lastname}' ] ) ) )  { $tags[ '{user_lastname}' ]  = $user->billing_last_name; }
+		if( ! empty( $user->billing_email )      && ( $item || empty( $tags[ '{user_email}' ] ) ) )     { $tags[ '{user_email}' ]     = $user->billing_email; }
+		if( ! empty( $user->billing_phone )      && ( $item || empty( $tags[ '{user_phone}' ] ) ) )     { $tags[ '{user_phone}' ]     = $user->billing_phone; }
 	}
 	
 	if( ! $item ) { return $tags; }
 	
-	$product_id = $item->get_variation_id() ? $item->get_variation_id() : $item->get_product_id();
+	$item_id         = $item->get_id();
+	$product_id      = $item->get_variation_id() ? $item->get_variation_id() : $item->get_product_id();
+	$order_id        = $item->get_order_id();
 	$order_item_name = $item->get_name();
-	$tags[ '{product_id}' ]		= $product_id ? $product_id : '';
-	$tags[ '{product_title}' ]	= $order_item_name ? apply_filters( 'bookacti_translate_text', $order_item_name, $locale ) : '';
+	$tags[ '{product_id}' ]    = $product_id ? $product_id : '';
+	$tags[ '{product_title}' ] = $order_item_name !== '' ? apply_filters( 'bookacti_translate_text_external', $order_item_name, '', true, array( 'domain' => 'woocommerce', 'object_type' => 'order_item', 'object_id' => $item_id, 'field' => 'title', 'order_id' => $order_id ) ) : $order_item_name;
 	
-	$item_id = $item->get_id();
 	$item_price = (float) $item->get_total() + (float) $item->get_total_tax();
 	$currency = get_post_meta( $booking->order_id, '_order_currency', true );
 	$tags[ '{price}' ]	= $currency ? wc_price( $item_price, array( 'currency' => $currency ) ) : $item_price;
@@ -268,7 +266,7 @@ function bookacti_wc_notifications_tags_values( $tags, $booking, $booking_type, 
 	
 	return $tags;
 }
-add_filter( 'bookacti_notifications_tags_values', 'bookacti_wc_notifications_tags_values', 15, 5 );
+add_filter( 'bookacti_notifications_tags_values', 'bookacti_wc_notifications_tags_values', 15, 4 );
 
 
 /**
@@ -356,3 +354,28 @@ function bookacti_woocommerce_add_refund_request_email_message( $notification, $
 	return $notification;
 }
 add_filter( 'bookacti_notification_data', 'bookacti_woocommerce_add_refund_request_email_message', 10, 6 );
+
+
+/**
+ * Replace recipient email with order email if the booking is bound to an order
+ * @since 1.14.2
+ * @param array $notification
+ * @param array $tags
+ * @param string $locale
+ * @param object $booking
+ * @param string $booking_type
+ * @param array $args
+ * @return array
+ */
+function bookacti_wc_replace_notification_recipient_user_email_with_order_email( $notification, $tags, $locale, $booking, $booking_type, $args ) {
+	if( substr( $notification[ 'id' ], 0, 6 ) === 'admin_' || empty( $booking->order_id ) ) { return $notification; }
+	
+	$order = wc_get_order( $booking->order_id );
+	if( ! $order ) { return $notification; }
+	
+	$billing_email = $order->get_billing_email( 'edit' );
+	if( $billing_email && is_email( $billing_email ) ) { $notification[ 'email' ][ 'to' ] = array( $billing_email ); }
+	
+	return $notification;
+}
+add_filter( 'bookacti_notification_data', 'bookacti_wc_replace_notification_recipient_user_email_with_order_email', 5, 6 );

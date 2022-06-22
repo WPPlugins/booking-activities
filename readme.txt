@@ -3,9 +3,9 @@ Contributors: bookingactivities, yoancutillas
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7EKU434L7NEVC
 Tags: booking, reservation, booking form, woocommerce booking, booking events
 Requires at least: 3.6
-Tested up to: 5.9
+Tested up to: 6.0
 Requires PHP: 5.3
-Stable tag: 1.13.0
+Stable tag: 1.14.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -86,7 +86,7 @@ Try this reservation tool live on the [demo website](https://demo.booking-activi
 
 **Translation ready**
 
-* **Multilingual support** with ★ [qTranslate-XT](https://github.com/qtranslate/qtranslate-xt) (free plugin)
+* **Multilingual support** with WPML and ★ [qTranslate-XT](https://github.com/qtranslate/qtranslate-xt) (free plugin)
 * ★ Auto-detect and switch languages, date/time format, first day of the week...
 * Customize most frontend messages directly in the settings
 * Fully translated in English and French. You can also help us [translating Booking Activities](https://translate.wordpress.org/projects/wp-plugins/booking-activities) in your language.
@@ -320,6 +320,46 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 
 == Changelog ==
+
+= 1.14.3 - 2022/06/22 =
+* Tweak - Use the default WP From email if the option is empty
+* Tweak - Rename the "lang" parameter in bookings export to "locale"
+* Fix - Allow commas when formatting arrays for csv and ical exports 
+* Fix - PHP warning when trying to display user selectbox in bookings page if users were deleted
+* Fix - PHP error when refunding a booking
+
+= 1.14.2 - 2022/06/19 =
+* Tweak - Send email notifications to WC order billing email address instead of user account email address
+* Tweak - Change the bookings owner too when updating the WC order owner
+* Fix - AJAX error when trying to move a booked event to an earlier date in calendar editor
+* Fix - Update the nonces of the frontend booking dialogs via javascript to avoid invalid nonce cache issue
+* Fix - Request a refund button appeared in frontend booking lists to administrator for booking groups that were not cancelled
+* Dev - Use TipTip library instead of jQuery-UI Tooltip to avoid conflicts with Bootstrap tooltip
+* Dev - (Beta) Compatibility with Persistent Object Cache (Memcached, Redis...)
+
+= 1.14.1 - 2022/06/13 =
+* Fix - Notifications may not be translated according to recipient language with qTranslate-XT
+* Dev - Add hooks to change notifications args before they are sent
+
+= 1.14.0 - 2022/06/08 =
+* **[See the user-friendly release note](https://booking-activities.fr/en/blog/booking-activities-1-14-wpml-compatibility-multilingual-sites/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme)**
+* Compatibility - Support for WPML
+* Tweak - Moved the Calendar localization option to the General tab in the settings
+* Tweak - Allow Booking Activities to natively work with third-party WC product types (may not work as intended though)
+* Fix - WC customer data may not be exported in bookings exports
+* Fix - Bookings were not rescheduled when a booked event was resized
+* Fix - Bookings were not cancelled when a past single booked event was cancelled
+* Fix - Some events may appear twice if Trim empty days option is ON
+* Fix - Bookings calendar Day end option value was not properly displayed if overnight
+* Fix - Events disapearing on backend bookings calendar after rescheduling a booking
+* Fix - WC cart items were not removed if their attached booking was deleted
+* Fix - No longer remove commas in CSV export (causing incorrect price formatting)
+* Fix - PHP warning when trying to display a booking form with unknown fields
+* Fix - JS error may occur when trying to jump to a date in calendar editor
+* Fix - JS error may occur when trying to insert a group of events in calendar editor
+* Dev - Do not rely on the key parameter of cart item arrays as it can be changed regardless of the real cart item key
+* Dev - Use bookacti_get_formatted_booking_events_list() in bookacti_wc_get_item_bookings_events_list_html()
+* Dev - Refactor booking form CRUD
 
 = 1.13.0 - 2022/03/01 =
 * **[See the user-friendly release note](https://booking-activities.fr/en/blog/booking-activities-1-13-days-off/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme)**
