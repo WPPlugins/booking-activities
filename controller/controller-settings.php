@@ -4,15 +4,20 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * Init Booking Activities settings
- * @version 1.14.0
+ * @version 1.15.16
  */
 function bookacti_init_settings() { 
-	/* General settings Section */
+	/* General settings Section - 1 - Misc */
 	add_settings_section( 
 		'bookacti_settings_section_general',
 		esc_html__( 'General settings', 'booking-activities' ),
 		'bookacti_settings_section_general_callback',
-		'bookacti_general_settings'
+		'bookacti_general_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-general'
+		)
 	);
 	
 	add_settings_field(  
@@ -70,14 +75,6 @@ function bookacti_init_settings() {
 		'bookacti_general_settings', 
 		'bookacti_settings_section_general' 
 	);
-	
-	add_settings_field(  
-		'default_booking_state', 
-		esc_html__( 'Default booking state', 'booking-activities' ), 
-		'bookacti_settings_field_default_booking_state_callback', 
-		'bookacti_general_settings', 
-		'bookacti_settings_section_general' 
-	);
 
 	add_settings_field(  
 		'default_payment_status', 
@@ -87,6 +84,14 @@ function bookacti_init_settings() {
 		'bookacti_settings_section_general' 
 	);
 	
+	add_settings_field(  
+		'default_booking_state', 
+		esc_html__( 'Default booking state', 'booking-activities' ), 
+		'bookacti_settings_field_default_booking_state_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general' 
+	);
+
 	add_settings_field(  
 		'display_private_columns', 
 		esc_html__( 'Allow private columns in frontend booking lists', 'booking-activities' ), 
@@ -104,13 +109,72 @@ function bookacti_init_settings() {
 	);
 	
 	
+	/* General settings Section - 2 - Price */
+	add_settings_section( 
+		'bookacti_settings_section_general_price',
+		esc_html__( 'Price format', 'booking-activities' ),
+		'bookacti_settings_section_general_price_callback',
+		'bookacti_general_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-price'
+		)
+	);
+	
+	add_settings_field(  
+		'price_currency_symbol', 
+		esc_html__( 'Currency', 'booking-activities' ), 
+		'bookacti_settings_field_price_currency_symbol_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general_price'
+	);
+	
+	
+	add_settings_field(  
+		'price_currency_position', 
+		esc_html__( 'Currency position', 'booking-activities' ), 
+		'bookacti_settings_field_price_currency_position_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general_price'
+	);
+	
+	add_settings_field(  
+		'price_thousand_separator', 
+		esc_html__( 'Thousand separator', 'booking-activities' ), 
+		'bookacti_settings_field_price_thousand_separator_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general_price'
+	);
+	
+	add_settings_field(  
+		'price_decimal_separator', 
+		esc_html__( 'Decimal separator', 'booking-activities' ), 
+		'bookacti_settings_field_price_decimal_separator_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general_price'
+	);
+	
+	add_settings_field(  
+		'price_decimals_number', 
+		esc_html__( 'Number of decimals', 'booking-activities' ), 
+		'bookacti_settings_field_price_decimals_number_callback', 
+		'bookacti_general_settings', 
+		'bookacti_settings_section_general_price'
+	);
+	
 	
 	/* Cancellation settings Section */
 	add_settings_section( 
 		'bookacti_settings_section_cancellation',
 		esc_html__( 'Cancellation settings', 'booking-activities' ),
 		'bookacti_settings_section_cancellation_callback',
-		'bookacti_cancellation_settings'
+		'bookacti_cancellation_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-cancellation'
+		)
 	);
 	
 	add_settings_field(  
@@ -153,7 +217,12 @@ function bookacti_init_settings() {
 		'bookacti_settings_section_notifications_general',
 		esc_html__( 'Notifications', 'booking-activities' ),
 		'bookacti_settings_section_notifications_general_callback',
-		'bookacti_notifications_settings'
+		'bookacti_notifications_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-notifications-general'
+		)
 	);
 	
 	add_settings_field( 
@@ -170,7 +239,12 @@ function bookacti_init_settings() {
 		'bookacti_settings_section_notifications_email',
 		esc_html__( 'Email notifications settings', 'booking-activities' ),
 		'bookacti_settings_section_notifications_email_callback',
-		'bookacti_notifications_settings'
+		'bookacti_notifications_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-notifications-email'
+		)
 	);
 		
 	add_settings_field( 
@@ -196,7 +270,12 @@ function bookacti_init_settings() {
 		'bookacti_settings_section_messages',
 		esc_html__( 'Messages', 'booking-activities' ),
 		'bookacti_settings_section_messages_callback',
-		'bookacti_messages_settings'
+		'bookacti_messages_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-messages'
+		)
 	);
 	
 	
@@ -206,19 +285,25 @@ function bookacti_init_settings() {
 		'bookacti_settings_section_licenses',
 		esc_html__( 'Licenses settings', 'booking-activities' ),
 		'bookacti_settings_section_licenses_callback',
-		'bookacti_licenses_settings'
+		'bookacti_licenses_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-licenses'
+		)
 	);
 	
-	register_setting( 'bookacti_general_settings',			'bookacti_general_settings' );
-	register_setting( 'bookacti_cancellation_settings',		'bookacti_cancellation_settings' );
-	register_setting( 'bookacti_notifications_settings',	'bookacti_notifications_settings' );
-	register_setting( 'bookacti_messages_settings',			'bookacti_messages_settings' );
-	register_setting( 'bookacti_licenses_settings',			'bookacti_licenses_settings' );
+	register_setting( 'bookacti_general_settings', 'bookacti_general_settings' );
+	register_setting( 'bookacti_cancellation_settings', 'bookacti_cancellation_settings' );
+	register_setting( 'bookacti_notifications_settings', 'bookacti_notifications_settings' );
+	register_setting( 'bookacti_messages_settings', 'bookacti_messages_settings' );
+	register_setting( 'bookacti_licenses_settings', 'bookacti_licenses_settings' );
 		
 	/* Allow plugins to add settings and sections */
 	do_action( 'bookacti_add_settings' );
 }
 add_action( 'admin_init', 'bookacti_init_settings' );
+
 
 
 
@@ -280,17 +365,20 @@ add_filter( 'set-screen-option', 'bookacti_save_screen_options', 10, 3 );
 /**
  * Create a settings page for each notification
  * @since 1.2.1 (was bookacti_fill_notifications_settings_section)
- * @version 1.14.0
+ * @version 1.15.13
  * @param string $notification_id
  */
 function bookacti_fill_notification_settings_page( $notification_id ) {
 	if( ! $notification_id ) { return; }
 	$recipient = substr( $notification_id, 0, 6 ) === 'admin_' ? 'admin' : 'customer';
 	$recipient_label = $recipient === 'admin' ? esc_html__( 'Administrator', 'booking-activities' ) : esc_html__( 'Customer', 'booking-activities' );
+	$default_settings = bookacti_get_notification_default_settings( $notification_id );
 	$notification_settings = bookacti_get_notification_settings( $notification_id, true );
+	$notification_title = $notification_settings[ 'title' ] !== $default_settings[ 'title' ] ? $notification_settings[ 'title' ] : '';
 	?>
 		<h2>
-			<?php echo esc_html__( 'Notification', 'booking-activities' ) . ' - ' . $recipient_label . ' - ' . $notification_settings[ 'title' ]; ?>
+			<?php echo esc_html__( 'Notification', 'booking-activities' ) . ' - ' . $recipient_label . ' - '; ?>
+			<input type='text' name='bookacti_notification[title]' placeholder='<?php echo esc_attr( $default_settings[ 'title' ] ); ?>' value='<?php echo esc_attr( $notification_title ); ?>'/>
 			<span class='bookacti-notification-id-container'>(<?php echo esc_html_x( 'id', 'An id is a unique identification number', 'booking-activities' ) . ': <em>' . $notification_settings[ 'id' ] . '</em>'; ?>)</span>
 		</h2>
 		
@@ -430,14 +518,14 @@ add_action( 'bookacti_notification_settings_page', 'bookacti_fill_notification_s
 /**
  * Update notifications data
  * @since 1.2.0
- * @version 1.8.6
+ * @version 1.15.5
  */
 function bookacti_controller_update_notification() {
 	// Sanitize current option page ID
 	$option_page = ! empty( $_POST[ 'option_page' ] ) ? sanitize_title_with_dashes( $_POST[ 'option_page' ] ) : '';
 	
 	// Check nonce
-	$is_nonce_valid	= check_ajax_referer( $option_page, '_wpnonce', false );
+	$is_nonce_valid	= check_ajax_referer( $option_page, 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_notification' ); }
 	
 	// Check capabilities
@@ -769,7 +857,7 @@ add_filter( 'editable_extensions', 'bookacti_add_editable_extensions', 10, 2 );
 /**
  * Search users for AJAX selectbox
  * @since 1.7.19
- * @version 1.8.3
+ * @version 1.15.12
  */
 function bookacti_controller_search_select2_users() {
 	// Check nonce
@@ -796,7 +884,6 @@ function bookacti_controller_search_select2_users() {
 		'search' => $term !== '' ? '*' . esc_attr( $term ) . '*' : '',
 		'search_columns' => array( 'user_login', 'user_url', 'user_email', 'user_nicename', 'display_name' ),
 		'option_label' => array( 'first_name', ' ', 'last_name', ' (', 'user_login', ' / ', 'user_email', ')' ),
-		'allow_current' => 0,
 		'include' => $id__in, 'exclude' => $id__not_in,
 		'role' => $role, 'role__in' => $role__in, 'role__not_in' => $role__not_in,
 		'meta' => true, 'meta_single' => true,
@@ -806,11 +893,6 @@ function bookacti_controller_search_select2_users() {
 	
 	$users = bookacti_get_users_data( $args );
 	$options = array();
-	
-	// Add "Current user" option
-	if( ! empty( $_REQUEST[ 'allow_current' ] ) ) {
-		$options[] = array( 'id' => 'current', 'text' => esc_html__( 'Current user', 'booking-activities' ) );
-	}
 	
 	// Add user options
 	foreach( $users as $user ) {

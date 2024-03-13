@@ -2,7 +2,7 @@
 /**
  * Form editor dialogs
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.19
  */
 
 // Exit if accessed directly
@@ -19,15 +19,15 @@ foreach( $fields_default as $field_name => $field_data ) {
 <!-- Add a new field dialog -->
 <div id='bookacti-insert-form-field-dialog' class='bookacti-backend-dialog bookacti-form-dialog' style='display:none;' title='<?php esc_html_e( 'Add a field to the form', 'booking-activities' ); ?>' >
 	<form id='bookacti-insert-form-field-form' >
-		<input type='hidden' name='action' value='bookactiInsertFormField' />
+		<input type='hidden' name='action' value='bookactiInsertFormField'/>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_insert_form_field' ); ?>'/>
 		<?php 
-			wp_nonce_field( 'bookacti_insert_form_field', 'nonce_insert_form_field', false ); 
 			do_action( 'bookacti_insert_form_field_dialog_before', $form_edit, $form_fields_edit );
 		?>
 		<div id='bookacti-insert-form-field-selectbox-container'>
 			<p class='bookacti-dialog-intro'><?php esc_html_e( 'Pick the field to add to your form:', 'booking-activities' ); ?></p>
 			<label for='bookacti-field-to-insert'><?php esc_html_e( 'Field to insert', 'booking-activities' ); ?></label>
-			<select name='field_to_insert' id='bookacti-field-to-insert' >
+			<select name='field_to_insert' id='bookacti-field-to-insert' class='bookacti-select2-no-ajax'>
 			<?php 
 				// Get fields already added
 				$field_already_added = array();
@@ -55,8 +55,8 @@ foreach( $fields_default as $field_name => $field_data ) {
 <!-- Remove field dialog -->
 <div id='bookacti-remove-form-field-dialog' class='bookacti-backend-dialog bookacti-form-dialog' style='display:none;' title='<?php esc_html_e( 'Remove this field from the form', 'booking-activities' ); ?>' >
 	<form id='bookacti-remove-form-field-form' >
-		<?php wp_nonce_field( 'bookacti_remove_form_field', 'nonce_remove_form_field', false ); ?>
 		<input type='hidden' name='action' value='bookactiRemoveFormField' />
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_remove_form_field' ); ?>'/>
 		<div><?php esc_html_e( 'Are you sure to delete this field permanently?', 'booking-activities' ); ?></div>
 	</form>
 </div>
@@ -169,7 +169,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		/**
 		 * Display the content of the "Filters" tab of the "Calendar" dialog
 		 * @since 1.5.0
-		 * @version 1.9.3
+		 * @version 1.15.19
 		 * @param array $params
 		 */
 		function bookacti_fill_calendar_dialog_filters_tab( $params ) {
@@ -186,7 +186,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		<fieldset id='bookacti-groups-of-events-fieldset'>
 			<legend><?php esc_html_e( 'Groups of events', 'booking-activities' ); ?></legend>
 			<?php 
-				$fields = bookacti_get_booking_system_fields_default_data( array( 'group_categories', 'groups_only', 'groups_single_events' ) );
+				$fields = bookacti_get_booking_system_fields_default_data( array( 'group_categories', 'groups_only', 'groups_single_events', 'groups_first_event_only' ) );
 				bookacti_display_fields( $fields );
 			?>
 		</fieldset>
@@ -375,7 +375,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		/**
 		 * Display the content of the "Calendar" tab of the "Calendar" dialog
 		 * @since 1.5.0
-		 * @version 1.13.0
+		 * @version 1.15.0
 		 * @param array $params
 		 */
 		function bookacti_fill_calendar_dialog_calendar_tab( $params ) {
@@ -384,7 +384,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		<fieldset id='bookacti-working-time-fieldset'>
 			<legend><?php esc_html_e( 'Working time', 'booking-activities' ); ?></legend>
 			<?php 
-				$fields = bookacti_get_fullcalendar_fields_default_data( array( 'minTime', 'maxTime' ) );
+				$fields = bookacti_get_fullcalendar_fields_default_data( array( 'slotMinTime', 'slotMaxTime' ) );
 				bookacti_display_fields( $fields );
 			?>
 		</fieldset>
@@ -1190,7 +1190,6 @@ foreach( $fields_default as $field_name => $field_data ) {
 					'type'  => 'checkbox',
 					'name'  => 'value',
 					'id'    => 'bookacti-terms-value',
-					'class' => 'bookacti-translatable',
 					'tip'   => esc_html__( 'Whether the checkbox should be checked by default.', 'booking-activities' )
 				);
 				bookacti_display_field( $args );
@@ -1217,8 +1216,8 @@ foreach( $fields_default as $field_name => $field_data ) {
 <!-- Export events dialog -->
 <div id='bookacti-export-events-dialog' class='bookacti-backend-dialog bookacti-form-dialog' style='display:none;' title='<?php esc_html_e( 'Export events from this calendar', 'booking-activities' ); ?>'>
 	<form id='bookacti-export-events-form'>
-		<?php wp_nonce_field( 'bookacti_reset_export_events_url', 'nonce_reset_export_events_url', false ); ?>
 		<input type='hidden' name='action' value=''/>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_export_events_url' ); ?>'/>
 		<?php
 			$lang = bookacti_get_current_lang_code();
 			$secret_key = bookacti_get_metadata( 'form', $form_id, 'secret_key', true );
@@ -1227,7 +1226,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 				bookacti_update_metadata( 'form', $form_id, array( 'secret_key' => $secret_key ) );
 			}
 			
-			$ical_url = esc_url( home_url( '?action=bookacti_export_form_events&filename=booking-activities-events-form-' . $form_id . '&form_id=' . $form_id . '&key=' . $secret_key . '&past_events=auto&lang=' . $lang ) );
+			$ical_url = esc_url( home_url( '?action=bookacti_export_form_events&filename=booking-activities-events-form-' . $form_id . '&form_id=' . $form_id . '&key=' . $secret_key . '&past_events=auto&locale=' . $lang ) );
 			
 			$gcal_import_ical = '<a href="https://support.google.com/calendar/answer/37118" target="_blank">' . esc_html_x( 'import', 'verb', 'booking-activities' ) . '</a>';
 			$gcal_sync_ical   = '<a href="https://support.google.com/calendar/answer/37100" target="_blank">' . esc_html_x( 'sync', 'verb', 'booking-activities' ) . '</a>';

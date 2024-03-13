@@ -51,6 +51,7 @@ add_action( 'bookacti_uninstall', 'bookacti_clear_cron_event_to_clean_expired_bo
 /**
  * Get customer id for non-logged in users
  * @since 1.4.0
+ * @version 1.15.0
  * @global woocommerce $woocommerce
  * @param int $current_user_id
  * @return int|string
@@ -59,7 +60,7 @@ function bookacti_get_customer_id_for_non_logged_in_users( $current_user_id ) {
 	if( $current_user_id ) { return $current_user_id; }
 
 	global $woocommerce;
-	if( isset( $woocommerce->session ) ) {
+	if( ! empty( $woocommerce->session ) && is_object( $woocommerce->session ) && method_exists( $woocommerce->session, 'get_customer_id' ) ) {
 		return $woocommerce->session->get_customer_id();
 	}
 
@@ -70,7 +71,6 @@ add_filter( 'bookacti_current_user_id', 'bookacti_get_customer_id_for_non_logged
 
 /**
  * Add 'in_cart' state to active states
- * 
  * @param array $active_states
  * @return array
  */
@@ -86,14 +86,14 @@ add_filter( 'bookacti_active_booking_states', 'bookacti_add_woocommerce_active_b
 
 /**
  * Add booking states labels related to cart
- * @version 1.6.0
+ * @version 1.15.15
  * @param array $labels
  * @return array
  */
 function bookacti_add_in_cart_state_label( $labels ) {
-	$labels[ 'in_cart' ] =  array( 'display_state' => 'warning',	'label' => esc_html__( 'In cart', 'booking-activities' ) );
-	$labels[ 'expired' ] =  array( 'display_state' => 'bad',		'label' => esc_html__( 'Expired', 'booking-activities' ) );
-	$labels[ 'removed' ] =  array( 'display_state' => 'bad',		'label' => esc_html__( 'Removed', 'booking-activities' ) );
+	$labels[ 'in_cart' ] =  array( 'display_state' => 'warning', 'label' => esc_html__( 'In cart', 'booking-activities' ) );
+	$labels[ 'expired' ] =  array( 'display_state' => 'bad',     'label' => esc_html__( 'Expired', 'booking-activities' ) );
+	$labels[ 'removed' ] =  array( 'display_state' => 'bad',     'label' => esc_html__( 'Removed', 'booking-activities' ) );
 
 	return $labels;
 }
@@ -162,6 +162,7 @@ add_action( 'woocommerce_system_status_tool_executed', 'bookacti_wc_controller_r
 /**
  * Update the bookings of an order to "Booked" when it turns "Completed"
  * @since 1.9.0 (was bookacti_turn_temporary_booking_to_permanent)
+ * @version 1.15.10
  * @param int $order_id
  * @param WC_Order $order
  * @param string $booking_status
@@ -170,13 +171,14 @@ add_action( 'woocommerce_system_status_tool_executed', 'bookacti_wc_controller_r
  */
 function bookacti_wc_update_completed_order_bookings( $order_id, $order = null ) {
 	if( ! $order ) { $order = wc_get_order( $order_id ); }
-
+	
 	// Change state of all bookings of the order from 'pending' to 'booked'
 	$new_data = array(
-		'order_id' => $order_id,
-		'status' => 'booked',
-		'payment_status' => 'paid',
-		'active' => 'auto'
+		'order_id'           => $order_id,
+		'status'             => 'booked',
+		'payment_status'     => 'paid',
+		'active'             => 'auto',
+		'is_order_completed' => true // Used for deferring notifications to woocommerce_order_status_changed
 	);
 	
 	bookacti_wc_update_order_items_bookings( $order, $new_data, array( 'in__status' => array( 'pending', 'in_cart' ) ) );
@@ -192,7 +194,7 @@ add_action( 'woocommerce_order_status_completed', 'bookacti_wc_update_completed_
 /**
  * Update the bookings of a failed order to "Booked" or "Pending" when it turns to an active status
  * @since 1.9.0 (was bookacti_turn_failed_order_bookings_status_to_complete)
- * @version 1.11.0
+ * @version 1.15.8
  * @param int $order_id
  * @param string $old_status
  * @param string $new_status
@@ -209,13 +211,14 @@ function bookacti_wc_update_failed_order_bookings_to_complete( $order_id, $old_s
 		$booking_status = 'pending';
 		$payment_status = 'owed';
 	}
-
+	
 	// Change state of all bookings of the order from 'pending' to 'booked'
 	$new_data = array(
-		'order_id' => $order_id,
-		'status' => $booking_status,
+		'order_id'       => $order_id,
+		'status'         => $booking_status,
 		'payment_status' => $payment_status,
-		'active' => 'auto'
+		'active'         => 'auto',
+		'is_new_order'   => $new_status !== 'pending'
 	);
 	bookacti_wc_update_order_items_bookings( $order, $new_data, array( 'in__status' => array( 'pending', 'cancelled', 'in_cart', 'removed', 'expired' ) ) );
 }
@@ -225,19 +228,19 @@ add_action( 'woocommerce_order_status_changed', 'bookacti_wc_update_failed_order
 /**
  * Update the bookings of an order to "Cancelled" when it turns "Cancelled"
  * @since 1.9.0 (was bookacti_cancelled_order)
+ * @version 1.15.10
  * @param int $order_id
  * @param WC_Order $order
  */
 function bookacti_wc_update_cancelled_order_bookings( $order_id, $order = null ) {
 	if( ! $order ) { $order = wc_get_order( $order_id ); }
 
-	// Change state of all bookings of the order from 'pending' to 'booked'
+	// Change state of all bookings of the order
 	$new_data = array(
-		'order_id' => $order_id,
 		'status' => 'cancelled',
-		'active' => 'auto'
+		'active' => 0
 	);
-	bookacti_wc_update_order_items_bookings( $order, $new_data, array( 'in__status' => array( 'booked', 'pending', 'in_cart' ) ) );
+	bookacti_wc_update_order_items_bookings( $order, $new_data, array( 'in__status' => array( 'booked', 'pending', 'in_cart' ), 'in__order_id' => array( $order_id ) ) );
 	
 	// It is possible that pending bookings remain bound to the order if the user change his mind after he placed the order, but before he paid it.
 	// He then changed his cart, placed a new order, paid it, and only part of the old order is booked (or even nothing), the rest is still 'pending'
@@ -253,6 +256,7 @@ add_action( 'woocommerce_order_status_cancelled', 'bookacti_wc_update_cancelled_
  * - "Processing" if the order has only activities but not virtual
  * And update the bookings of the order to "Pending" if there are at least one activity in the middle of other products
  * @since 1.9.0 (was bookacti_set_order_status_to_completed_after_payment)
+ * @version 1.15.5
  * @param string $order_status
  * @param int $order_id
  * @return string
@@ -281,7 +285,7 @@ function bookacti_wc_payment_complete_order_status( $order_status, $order_id ) {
 		$item_bookings_ids = bookacti_wc_format_order_item_bookings_ids( $item );
 		
 		// Is activity
-		if( $item_bookings_ids ) { $are_activities = false; }
+		if( ! $item_bookings_ids ) { $are_activities = false; }
 
 		// Is virtual
 		$product = $item[ 'variation_id' ] ? wc_get_product( $item[ 'variation_id' ] ) : wc_get_product( $item[ 'product_id' ] );
@@ -301,7 +305,7 @@ function bookacti_wc_payment_complete_order_status( $order_status, $order_id ) {
 	// If there are at least one activity in the middle of other products, 
 	// we won't mark the order as 'completed', but we still need to mark the bookings as 'pending' and 'owed'
 	// until the order changes state. At that time the bookings state will be redefined by other hooks
-	// such as "woocommerce_order_status_pending_to_processing" and "woocommerce_order_status_completed"
+	// such as "woocommerce_order_status_pending_to_processing" and "woocommerce_order_status_changed"
 	} else if( $has_activities ) {
 		$new_data = array(
 			'order_id' => $order_id,
@@ -324,6 +328,7 @@ add_filter( 'woocommerce_payment_complete_order_status', 'bookacti_wc_payment_co
  * Update the bookings of a "Pending" order to "Booked" when it turns "Processing" or "On Hold" if the order has been Paid
  * If the order was not paid, send the "Pending" bookings notifications
  * @since 1.9.0 (was bookacti_turn_paid_order_item_bookings_to_permanent)
+ * @version 1.15.8
  * @param int $order_id
  * @param WC_Order $order
  */
@@ -338,7 +343,7 @@ function bookacti_wc_update_paid_order_bookings( $order_id, $order = null ) {
 	if( ! $order->get_date_paid( 'edit' ) ) { 
 		foreach( $order_items_bookings as $item_id => $order_item_bookings ) {
 			foreach( $order_item_bookings as $order_item_booking ) {
-				bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, 'pending', $order, true );
+				bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, 'pending', $order, true, true );
 			}
 		}
 		return;
@@ -381,10 +386,11 @@ function bookacti_wc_update_paid_order_bookings( $order_id, $order = null ) {
 	// Turn all bookings to booked
 	if( $non_virtual_booking_status === 'booked' ) {
 		$new_data = array(
-			'order_id' => $order_id,
-			'status' => 'booked',
+			'order_id'       => $order_id,
+			'status'         => 'booked',
 			'payment_status' => 'paid',
-			'active' => 'auto'
+			'active'         => 'auto',
+			'is_new_order'   => true
 		);
 
 		$where = array( 
@@ -399,10 +405,11 @@ function bookacti_wc_update_paid_order_bookings( $order_id, $order = null ) {
 		// Turn non virtual activities to their permanent booking status
 		if( $non_virtual_item_booking_ids || $non_virtual_item_booking_group_ids ) {
 			$new_data = array(
-				'order_id' => $order_id,
-				'status' => $non_virtual_booking_status,
+				'order_id'       => $order_id,
+				'status'         => $non_virtual_booking_status,
 				'payment_status' => 'paid',
-				'active' => 'auto'
+				'active'         => 'auto',
+				'is_new_order'   => true
 			);
 
 			$where = array(
@@ -421,7 +428,7 @@ function bookacti_wc_update_paid_order_bookings( $order_id, $order = null ) {
 					if( $old_status !== $new_data[ 'status' ] ) { continue; }
 					if( $order_item_booking[ 'type' ] === 'single' && ! in_array( $order_item_booking[ 'id' ], $updated[ 'booking_ids' ], true ) ) { continue; }
 					if( $order_item_booking[ 'type' ] === 'group' && ! in_array( $order_item_booking[ 'id' ], $updated[ 'booking_group_ids' ], true ) ) { continue; }
-					bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_data[ 'status' ], $order, true );
+					bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_data[ 'status' ], $order, true, true );
 				}
 			}
 		}
@@ -429,10 +436,11 @@ function bookacti_wc_update_paid_order_bookings( $order_id, $order = null ) {
 		// Turn virtual activities to booked in any case 
 		if( $virtual_item_booking_ids || $virtual_item_booking_group_ids ) {
 			$new_data = array(
-				'order_id' => $order_id,
-				'status' => 'booked',
+				'order_id'       => $order_id,
+				'status'         => 'booked',
 				'payment_status' => 'paid',
-				'active' => 'auto'
+				'active'         => 'auto',
+				'is_new_order'   => true
 			);
 
 			$where = array(
@@ -455,7 +463,7 @@ add_action( 'woocommerce_order_status_pending_to_on-hold', 'bookacti_wc_update_p
 /**
  * Update the bookings of an order to "In cart" when it turns from "Pending" to "Failed" and its bookings are still in cart
  * @since 1.12.0
- * @version 1.12.6
+ * @version 1.15.10
  * @param int $order_id
  * @param WC_Order $order
  */
@@ -508,7 +516,7 @@ function bookacti_wc_update_failed_order_in_cart_bookings( $order_id, $order = n
 			'status' => 'cancelled',
 			'active' => 0
 		);
-		bookacti_wc_update_order_items_bookings( $order, $new_data, array_merge( array( 'in__status' => array( 'booked', 'pending', 'in_cart' ) ), $not_in_cart_filters ) );
+		bookacti_wc_update_order_items_bookings( $order, $new_data, array_merge( array( 'in__status' => array( 'booked', 'pending', 'in_cart' ), 'in__order_id' => array( $order_id ) ), $not_in_cart_filters ) );
 	}
 	
 	// It is possible that pending bookings remain bound to the order if the user change his mind after he placed the order, but before he paid it.
@@ -536,7 +544,7 @@ add_action( 'bookacti_booking_state_changed', 'bookacti_wc_update_booking_order_
 /**
  * Update order bookings user_id when the order customer_id changes
  * @since 1.14.2
- * @version 1.14.3
+ * @version 1.15.10
  * @param WC_Order $order
  * @param array $updated_props
  */
@@ -546,7 +554,7 @@ function bookacti_wc_update_customer_id_order_bookings( $order, $updated_props =
 	if( in_array( 'customer_id', $updated_props, true ) || ( ! $user_id && in_array( 'billing_email', $updated_props, true ) ) ) {
 		if( ! $user_id ) { $user_id = $order->get_billing_email( 'edit' ); }
 		if( $user_id && ( is_numeric( $user_id ) || is_email( $user_id ) ) ) { 
-			bookacti_wc_update_order_items_bookings( $order, array( 'user_id' => $user_id ) );
+			bookacti_wc_update_order_items_bookings( $order, array( 'user_id' => $user_id ), array( 'in__order_id' => array( $order->get_id() ) ) );
 		}
 	}
 }
@@ -614,7 +622,7 @@ add_filter( 'woocommerce_email_order_items_table', 'bookacti_order_items_unset_e
 /**
  * Add WC data to the booking list
  * @since 1.6.0 (was bookacti_woocommerce_fill_booking_list_custom_columns before)
- * @version 1.14.0
+ * @version 1.15.17
  * @param array $booking_list_items
  * @param array $bookings
  * @param array $booking_groups
@@ -623,11 +631,10 @@ add_filter( 'woocommerce_email_order_items_table', 'bookacti_order_items_unset_e
  * @param Bookings_List_Table $booking_list
  * @return array
  */
-function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $bookings, $booking_groups, $displayed_groups, $users, $booking_list ) {
+function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $bookings, $booking_groups, $displayed_groups, $bookings_per_group, $users, $booking_list ) {
 	if( ! $booking_list_items ) { return $booking_list_items; }
 
-	$admin_url = admin_url();
-	$can_edit_users = current_user_can( 'edit_users' );
+	$can_edit_users    = current_user_can( 'edit_users' );
 	$can_edit_products = current_user_can( 'edit_published_products' ) && current_user_can( 'edit_others_products' );
 
 	$order_ids = array();
@@ -643,7 +650,7 @@ function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $booki
 
 			// Set a link for "view-order" action
 			if( isset( $booking_list_item[ 'actions' ][ 'view-order' ] ) ) {
-				$booking_list_items[ $booking_id ][ 'actions' ][ 'view-order' ][ 'link' ] = $admin_url . 'post.php?action=edit&post=' . $booking_list_item[ 'order_id' ];
+				$booking_list_items[ $booking_id ][ 'actions' ][ 'view-order' ][ 'link' ] = \Automattic\WooCommerce\Utilities\OrderUtil::get_order_admin_edit_url( $booking_list_item[ 'order_id' ] );
 			}
 		} else {
 			// Remove "view-order" action
@@ -658,7 +665,7 @@ function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $booki
 			if( $booking_list_item[ 'order_id' ] || empty( $booking_list_item[ 'customer' ] ) ) {
 				$display_name  = ! empty( $user->first_name ) && ! empty( $user->last_name ) ? $user->first_name . ' ' . $user->last_name : $user->display_name;
 				$customer_name = ! empty( $user->billing_first_name ) && ! empty( $user->billing_last_name ) ? $user->billing_first_name . ' ' . $user->billing_last_name : $display_name;
-				$customer      = $can_edit_users ? '<a href="' . esc_url( $admin_url . 'user-edit.php?user_id=' . $booking_list_item[ 'user_id' ] ) . '">' . esc_html( $customer_name ) . '</a>' : esc_html( $customer_name );
+				$customer      = $can_edit_users ? '<a href="' . esc_url( admin_url( 'user-edit.php?user_id=' . $booking_list_item[ 'user_id' ] ) ) . '">' . esc_html( $customer_name ) . '</a>' : esc_html( $customer_name );
 				$booking_list_items[ $booking_id ][ 'customer' ] = $customer;
 			}
 
@@ -709,7 +716,7 @@ function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $booki
 			$order_item_title = $order_item->get_name();
 			$product_title = $order_item_title !== '' ? apply_filters( 'bookacti_translate_text_external', $order_item_title, false, true, array( 'domain' => 'woocommerce', 'object_type' => 'order_item', 'object_id' => $order_item_id, 'field' => 'title', 'order_id' => $order_id ) ) : $order_item_title;
 			if( ! empty( $order_item[ 'product_id' ] ) && $can_edit_products ) {
-				$product_title = '<a href="' . esc_url( $admin_url . 'post.php?action=edit&post=' . $order_item[ 'product_id' ] ) . '">' . $product_title . '</a>';
+				$product_title = '<a href="' . esc_url( admin_url( 'post.php?action=edit&post=' . $order_item[ 'product_id' ] ) ) . '">' . $product_title . '</a>';
 			}
 			$booking_list_items[ $booking_id ][ 'product' ] = $product_title;
 
@@ -758,15 +765,15 @@ function bookacti_add_wc_data_to_booking_list_items( $booking_list_items, $booki
 		}
 	}
 
-	return apply_filters( 'bookacti_booking_list_items_with_wc_data', $booking_list_items, $bookings, $booking_groups, $displayed_groups, $users, $booking_list, $orders, $order_items );
+	return apply_filters( 'bookacti_booking_list_items_with_wc_data', $booking_list_items, $bookings, $booking_groups, $displayed_groups, $bookings_per_group, $users, $booking_list, $orders, $order_items );
 }
-add_filter( 'bookacti_booking_list_items', 'bookacti_add_wc_data_to_booking_list_items', 10, 6 );
+add_filter( 'bookacti_booking_list_items', 'bookacti_add_wc_data_to_booking_list_items', 10, 7 );
 
 
 /**
  * Fill WC bookings export columns
  * @since 1.6.0
- * @version 1.14.0
+ * @version 1.15.5
  * @param array $booking_items
  * @param array $bookings
  * @param array $booking_groups
@@ -820,7 +827,7 @@ function bookacti_fill_wc_columns_in_bookings_export( $booking_items, $bookings,
 		}
 	}
 
-	if( array_intersect( $args[ 'columns' ], array( 'product_id', 'variation_id', 'order_item_title', 'order_item_price', 'order_item_tax' ) ) ) {
+	if( array_intersect( $args[ 'columns' ], array( 'product_id', 'variation_id', 'order_item_title', 'order_item_price', 'order_item_tax', 'payment_method' ) ) ) {
 		// Order item data
 		$order_items = bookacti_wc_get_order_items_by_bookings( $booking_ids, $booking_group_ids );
 		if( ! $order_items ) { return $booking_items; }
@@ -847,12 +854,17 @@ function bookacti_fill_wc_columns_in_bookings_export( $booking_items, $bookings,
 				if( ! isset( $booking_items[ $booking_id ] ) ) { continue; }
 				
 				$order_id = $order_item->get_order_id();
-				$order_item_title = $order_item->get_name();
+				$order    = wc_get_order( $order_id );
+				$order_item_title     = $order_item->get_name();
+				$payment_method_id    = $order ? $order->get_payment_method() : '';
+				$payment_method_title = $order ? $order->get_payment_method_title() : '';
 				$booking_items[ $booking_id ][ 'product_id' ]       = $order_item->get_product_id();
-				$booking_items[ $booking_id ][ 'variation_id' ]     = $order_item->get_variation_id();
-				$booking_items[ $booking_id ][ 'order_item_title' ] = $order_item_title !== '' ? apply_filters( 'bookacti_translate_text_external', $order_item_title, '', true, array( 'domain' => 'woocommerce', 'object_type' => 'order_item', 'object_id' => $order_item_id, 'field' => 'title', 'order_id' => $order_id ) ) : $order_item_title;
-				$booking_items[ $booking_id ][ 'order_item_price' ] = $args[ 'raw' ] ? $order_item->get_total() : html_entity_decode( wc_price( $order_item->get_total() ) );
-				$booking_items[ $booking_id ][ 'order_item_tax' ]   = $args[ 'raw' ] ? $order_item->get_total_tax() : html_entity_decode( wc_price( $order_item->get_total_tax() ) );
+				$booking_items[ $booking_id ][ 'variation_id' ]      = $order_item->get_variation_id();
+				$booking_items[ $booking_id ][ 'order_item_title' ]  = $order_item_title !== '' ? apply_filters( 'bookacti_translate_text_external', $order_item_title, '', true, array( 'domain' => 'woocommerce', 'object_type' => 'order_item', 'object_id' => $order_item_id, 'field' => 'title', 'order_id' => $order_id ) ) : $order_item_title;
+				$booking_items[ $booking_id ][ 'order_item_price' ]  = $args[ 'raw' ] ? $order_item->get_total() : html_entity_decode( wc_price( $order_item->get_total() ) );
+				$booking_items[ $booking_id ][ 'order_item_tax' ]    = $args[ 'raw' ] ? $order_item->get_total_tax() : html_entity_decode( wc_price( $order_item->get_total_tax() ) );
+				$booking_items[ $booking_id ][ 'payment_method_id' ] = $payment_method_id;
+				$booking_items[ $booking_id ][ 'payment_method' ]    = $payment_method_title !== '' ? apply_filters( 'bookacti_translate_text_external', $payment_method_title, '', true, array( 'domain' => 'woocommerce', 'object_type' => 'payment_method', 'object_id' => $payment_method_id, 'field' => 'title', 'order_id' => $order_id ) ) : $payment_method_title;
 			}
 		}
 	}
@@ -865,16 +877,18 @@ add_filter( 'bookacti_booking_items_to_export', 'bookacti_fill_wc_columns_in_boo
 /**
  * Add WC bookings export columns
  * @since 1.6.0
- * @version 1.12.3
+ * @version 1.15.5
  * @param array $columns_labels
  * @return array
  */
 function bookacti_wc_bookings_export_columns( $columns_labels ) {
-	$columns_labels[ 'product_id' ]			= esc_html__( 'Product ID', 'booking-activities' );
-	$columns_labels[ 'variation_id' ]		= esc_html__( 'Product variation ID', 'booking-activities' );
-	$columns_labels[ 'order_item_title' ]	= esc_html__( 'Product title', 'booking-activities' );
-	$columns_labels[ 'order_item_price' ]	= esc_html__( 'Product price', 'booking-activities' );
-	$columns_labels[ 'order_item_tax' ]		= esc_html__( 'Product tax', 'booking-activities' );
+	$columns_labels[ 'product_id' ]        = esc_html__( 'Product ID', 'booking-activities' );
+	$columns_labels[ 'variation_id' ]      = esc_html__( 'Product variation ID', 'booking-activities' );
+	$columns_labels[ 'order_item_title' ]  = esc_html__( 'Product title', 'booking-activities' );
+	$columns_labels[ 'order_item_price' ]  = esc_html__( 'Product price', 'booking-activities' );
+	$columns_labels[ 'order_item_tax' ]    = esc_html__( 'Product tax', 'booking-activities' );
+	$columns_labels[ 'payment_method_id' ] = esc_html__( 'Payment method ID', 'booking-activities' );
+	$columns_labels[ 'payment_method' ]    = esc_html__( 'Payment method', 'booking-activities' );
 	
 	$pos = array_search( 'customer_roles', array_keys( $columns_labels ), true );
 	if( $pos === false ) { $pos = count( $columns_labels ) - 1; }
@@ -1151,7 +1165,7 @@ add_filter( 'bookacti_refund_booking', 'bookacti_woocommerce_refund_booking', 10
  * Update quantity when a partial refund in done, 
  * Update booking state when a total refund is done
  * @since 1.2.0 (was named bookacti_update_booking_when_order_item_is_refunded before)
- * @version 1.9.0
+ * @version 1.15.4
  * @param int $refund_id
  * @param array $args
  */
@@ -1160,9 +1174,9 @@ function bookacti_update_order_bookings_on_refund( $refund_id, $args ) {
 	if( ! $refund ) { return; }
 	
 	// Partial refund: the refund has been perform on one or several items
-	if( ! empty( $args[ 'line_items' ] ) ) {
+	if( ! empty( $refund->get_items() ) ) {
 		bookacti_update_order_bookings_on_items_refund( $refund );
-
+	
 	// Total refund: the order state has changed to 'Refunded'
 	} else {
 		bookacti_update_order_bookings_on_order_refund( $refund );

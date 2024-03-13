@@ -51,14 +51,15 @@ $j( document ).ready( function() {
 /**
  * Filter the booking list with current filters values
  * @since 1.8.0
+ * @version 1.15.15
  * @param {Int} paged
  */
 function bookacti_filter_booking_list( paged ) {
 	paged = paged ? paged : 1;
 	var booking_system = $j( '#bookacti-booking-system-bookings-page' );
 	
-	var data = $j( '#bookacti-booking-list-filters-form' ).serializeObject();
-	data.paged = paged;
+	var data    = bookacti_serialize_object( $j( '#bookacti-booking-list-filters-form' ) );
+	data.paged  = paged;
 	data.action = 'bookactiGetBookingList';
 	
 	// Select only available templates
@@ -71,22 +72,22 @@ function bookacti_filter_booking_list( paged ) {
 	
 	booking_system.trigger( 'bookacti_filter_booking_list_data', [ data ] );
 	
-	// Loading feedback
-	bookacti_start_loading_booking_system( booking_system );
-	
 	var column_nb = $j( '#bookacti-booking-list thead .manage-column:not(.hidden)' ).length ? $j( '#bookacti-booking-list thead .manage-column:not(.hidden)' ).length : 1;
-	var loading_div = 
-	'<div class="bookacti-loading-alt">' 
-		+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
-		+ '<span class="bookacti-loading-alt-text" >' + bookacti_localized.loading + '</span>'
-	+ '</div>';
-	$j( '#bookacti-booking-list #the-list' ).html( '<tr class="no-items" ><td class="colspanchange" colspan="' + column_nb + '" >' + loading_div + '</td></tr>' );
 	
-	$j.ajax({
+	bookacti.current_filter_request = $j.ajax({
 		url: bookacti_localized.ajaxurl,
 		type: 'POST',
 		data: data,
 		dataType: 'json',
+		beforeSend: function() {
+			if( bookacti.current_filter_request != null ) {
+				bookacti.current_filter_request.abort();
+			}
+			
+			// Loading feedback
+			bookacti_start_loading_booking_system( booking_system );
+			$j( '#bookacti-booking-list #the-list' ).html( '<tr class="no-items" ><td class="colspanchange" colspan="' + column_nb + '" >' + bookacti_get_loading_html() + '</td></tr>' );
+		},
 		success: function( response ) {
 			if( response.status === 'success' ) {
 				// Update the booking list
@@ -108,11 +109,13 @@ function bookacti_filter_booking_list( paged ) {
 			}
 		},
 		error: function( e ) {
+			if( e.statusText == 'abort' ) { return; }
 			console.log( 'AJAX ' + bookacti_localized.error );
 			console.log( e );
 		},
 		complete: function() {
 			bookacti_stop_loading_booking_system( booking_system );
+			bookacti_remove_loading_html( $j( '#bookacti-booking-list #the-list' ) );
 		}
 	});
 }
@@ -120,7 +123,7 @@ function bookacti_filter_booking_list( paged ) {
 
 /**
  * Change template-related filters
- * @version 1.9.0
+ * @version 1.15.6
  */
 function bookacti_update_template_related_filters() {
 	// Update activities filter
@@ -145,41 +148,42 @@ function bookacti_update_template_related_filters() {
 		});
 		if( hide_activity ) {
 			if( $j( option ).is( ':selected' ) ) { $j( option ).prop( 'selected', false ); }
-			$j( option ).hide();
+			$j( option ).attr( 'disabled', true ).hide();
 		} else {
-			$j( option ).show();
+			$j( option ).attr( 'disabled', false ).show();
 		}
 	});
+	
+	// Refresh select2
+	if( $j( '#bookacti-booking-filter-activities' ).hasClass( 'select2-hidden-accessible' ) ) { $j( '#bookacti-booking-filter-activities' ).select2( 'destroy' ); bookacti_select2_init(); }
 }
 
 
 /**
  * Refresh booking list calendar accoding to dates
- * @version 1.8.6
+ * @version 1.15.6
  */
 function bookacti_refresh_calendar_according_to_date_filter() {
 	if( ! $j( '#bookacti-booking-system-filter-container' ).is( ':visible' ) ) { return false; }
 
-	var booking_system		= $j( '#bookacti-booking-system-bookings-page' );
-	var booking_system_id	= booking_system.attr( 'id' );
-	var calendar			= booking_system.find( '.bookacti-calendar' );
-	var from_date			= $j( '#bookacti-booking-filter-dates-from' ).val();
-	var to_date				= $j( '#bookacti-booking-filter-dates-to' ).val();
+	var booking_system    = $j( '#bookacti-booking-system-bookings-page' );
+	var booking_system_id = booking_system.attr( 'id' );
+	var from_date = $j( '#bookacti-booking-filter-dates-from' ).val();
+	var to_date   = $j( '#bookacti-booking-filter-dates-to' ).val();
 	
 	var interval_filter = {
-		"start": moment.utc( from_date ? from_date + ' 00:00:00' : '1970-02-01 00:00:00' ).locale( 'en' ),
-		"end": moment.utc( to_date ? to_date + ' 23:59:59' : '2037-12-31 23:59:59' ).locale( 'en' )
+		"start": from_date ? moment.utc( from_date + ' 00:00:00' ).locale( 'en' ) : '',
+		"end": to_date ? moment.utc( to_date + ' 23:59:59' ).locale( 'en' ) : ''
 	};
 	
-	bookacti.booking_system[ booking_system_id ][ 'start' ] = interval_filter.start.format( 'YYYY-MM-DD HH:mm:ss' );
-	bookacti.booking_system[ booking_system_id ][ 'end' ] = interval_filter.end.format( 'YYYY-MM-DD HH:mm:ss' );
+	bookacti.booking_system[ booking_system_id ][ 'start' ] = interval_filter.start ? interval_filter.start.format( 'YYYY-MM-DD HH:mm:ss' ) : '';
+	bookacti.booking_system[ booking_system_id ][ 'end' ] = interval_filter.end ? interval_filter.end.format( 'YYYY-MM-DD HH:mm:ss' ) : '';
 	
-	var valid_range = {
-		"start": interval_filter.start.format( 'YYYY-MM-DD' ),
-		"end": interval_filter.end.add( 1, 'days' ).format( 'YYYY-MM-DD' )
-	};
+	var valid_range = {};
+	if( interval_filter.start ) { valid_range.start = interval_filter.start.format( 'YYYY-MM-DD' ); }
+	if( interval_filter.end )   { valid_range.end   = interval_filter.end.add( 1, 'days' ).format( 'YYYY-MM-DD' ); }
 	
-	calendar.fullCalendar( 'option', 'validRange', valid_range );
+	bookacti.fc_calendar[ booking_system_id ].setOption( 'validRange', valid_range );
 }
 
 
@@ -201,33 +205,33 @@ function bookacti_unpick_all_events_filter() {
 
 /**
  * Reload bookings booking system according to filters
- * @version 1.8.0
+ * @version 1.15.14
  * @param {HTMLElement} booking_system
  */
 function bookacti_reload_booking_system_according_to_filters( booking_system ) {
-	var booking_system_id	= booking_system.attr( 'id' );
+	var booking_system_id = booking_system.attr( 'id' );
 	
-	var selected_templates	= $j( '#bookacti-booking-filter-templates' ).val();
-	var selected_status		= $j( '#bookacti-booking-filter-status' ).val();
-	var selected_user		= $j( '#bookacti-booking-filter-customer' ).val();
-	var selected_from		= $j( '#bookacti-booking-filter-dates-from' ).val();
-	var selected_end		= $j( '#bookacti-booking-filter-dates-end' ).val();
+	var selected_templates = $j( '#bookacti-booking-filter-templates' ).val();
+	var selected_status    = $j( '#bookacti-booking-filter-status' ).val();
+	var selected_user      = $j( '#bookacti-booking-filter-customer' ).val();
+	var selected_from      = $j( '#bookacti-booking-filter-dates-from' ).val();
+	var selected_end       = $j( '#bookacti-booking-filter-dates-end' ).val();
 	
 	// Select only available templates
-	if( ! selected_templates ) {
+	if( ! selected_templates || $j.isEmptyObject( selected_templates ) ) {
 		selected_templates = [];
 		$j( '#bookacti-booking-filter-templates option' ).each( function() {
 			selected_templates.push( $j( this ).val() );
 		});
 	}
 	
-	bookacti.booking_system[ booking_system_id ][ 'calendars' ]			= selected_templates;
-	bookacti.booking_system[ booking_system_id ][ 'activities' ]		= [];
-	bookacti.booking_system[ booking_system_id ][ 'group_categories' ]	= [];
-	bookacti.booking_system[ booking_system_id ][ 'status' ]			= selected_status ? selected_status : [];
-	bookacti.booking_system[ booking_system_id ][ 'user_id' ]			= selected_user ? selected_user : 0;
-	bookacti.booking_system[ booking_system_id ][ 'start' ]				= selected_from ? selected_from + ' 00:00:00' : '';
-	bookacti.booking_system[ booking_system_id ][ 'end' ]				= selected_end ? selected_end + ' 23:59:59' : '';
+	bookacti.booking_system[ booking_system_id ][ 'calendars' ]        = selected_templates;
+	bookacti.booking_system[ booking_system_id ][ 'activities' ]       = [];
+	bookacti.booking_system[ booking_system_id ][ 'group_categories' ] = [];
+	bookacti.booking_system[ booking_system_id ][ 'status' ]           = selected_status ? selected_status : [];
+	bookacti.booking_system[ booking_system_id ][ 'user_id' ]          = selected_user ? selected_user : 0;
+	bookacti.booking_system[ booking_system_id ][ 'start' ]            = selected_from ? selected_from + ' 00:00:00' : '';
+	bookacti.booking_system[ booking_system_id ][ 'end' ]              = selected_end ? selected_end + ' 23:59:59' : '';
 	
 	// Unpick selected event
 	bookacti_unpick_all_events_filter();
@@ -241,7 +245,7 @@ function bookacti_reload_booking_system_according_to_filters( booking_system ) {
 
 /**
  * Init booking actions
- * @version 1.8.0
+ * @version 1.15.4
  */
 function bookacti_init_booking_actions() {
 	$j( '.bookacti-user-booking-list-table, .woocommerce-table, #bookacti-booking-list' ).on( 'click', '.bookacti-booking-action, .bookacti-booking-group-action', function ( e ) {
@@ -294,11 +298,6 @@ function bookacti_init_booking_actions() {
 			}
 		}
 	});
-	
-	// Add / remove items in multiple selectbox
-	if( $j( 'body.booking-activities_page_bookacti_bookings' ).length ) {
-		bookacti_init_add_and_remove_items();
-	}
 }
 
 
@@ -337,13 +336,12 @@ function bookacti_change_export_type_according_to_active_tab() {
 
 /**
  * Show bookings of a group
- * @version 1.12.2
+ * @version 1.15.0
  * @param {int} booking_group_id
- * @returns {false|null}
  */
 function bookacti_display_grouped_bookings( booking_group_id ) {
 	booking_group_id = typeof booking_group_id !== 'undefined' && $j.isNumeric( booking_group_id ) ? booking_group_id : false;
-	if( ! booking_group_id ) { return false; }
+	if( ! booking_group_id ) { return; }
 	
 	var group_row = $j( '.bookacti-show-booking-group-bookings[data-booking-group-id="' + booking_group_id + '"]:focus' ).first().closest( 'tr' );
 	
@@ -360,7 +358,7 @@ function bookacti_display_grouped_bookings( booking_group_id ) {
 			group_row.next( '.bookacti-gouped-booking.hidden.dummy' ).remove();
 			group_row.nextUntil( 'tr:not(.bookacti-gouped-booking)' ).removeClass( 'hidden' );
 		}
-		return false; 
+		return; 
 	}
 	
 	// Columns to display
@@ -419,25 +417,23 @@ function bookacti_display_grouped_bookings( booking_group_id ) {
 
 /**
  * Start booking row loading
+ * @version 1.15.0
  * @param {HTMLElement} row
  */
 function bookacti_booking_row_enter_loading_state( row ) {
-	var loading_div = 
-	'<div class="bookacti-loading-alt">' 
-		+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
-	+ '</div>';
 	row.find( '.bookacti-booking-state' ).hide();
-	row.find( '.bookacti-booking-state' ).after( loading_div );
+	bookacti_add_loading_html( row.find( '.bookacti-booking-state' ), 'after' );
 	row.find( '.bookacti-booking-action' ).attr( 'disabled', true );
 }
 
 
 /**
  * Stop booking row loading
+ * @version 1.15.0
  * @param {HTMLElement} row
  */
 function bookacti_booking_row_exit_loading_state( row ) {
-	row.find( '.bookacti-loading-alt' ).remove();
+	bookacti_remove_loading_html( row );
 	row.find( '.bookacti-booking-state' ).show();
 	row.find( '.bookacti-booking-action' ).attr( 'disabled', false );
 }
@@ -482,7 +478,7 @@ function bookacti_refresh_booking_group_frame() {
 
 /**
  * Check if sent data correspond to displayed data
- * @version 1.12.0
+ * @version 1.15.13
  * @param {HTMLElement} booking_system
  * @param {int} quantity
  * @returns {boolean}
@@ -506,12 +502,12 @@ function bookacti_validate_picked_events( booking_system, quantity ) {
 	var form_values = { 'selected_events': {} };
 	
 	if( form.length ) {
-		form_values = form.serializeObject();
+		form_values = bookacti_serialize_object( form );
 	} else {
 		var inputs = booking_system.siblings( '.bookacti-booking-system-inputs' );
 		if( inputs.length ) { 
 			inputs.wrap( '<form class="bookacti-temporary-form"></form>' );
-			form_values = inputs.closest( 'form.bookacti-temporary-form' ).serializeObject();
+			form_values = bookacti_serialize_object( inputs.closest( 'form.bookacti-temporary-form' ) );
 			inputs.unwrap( 'form.bookacti-temporary-form' );
 		}
 	}

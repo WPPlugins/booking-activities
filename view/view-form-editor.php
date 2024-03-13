@@ -2,7 +2,7 @@
 /**
  * Form editor page
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.13
  */
 
 // Exit if accessed directly
@@ -19,7 +19,7 @@ if( ! $form_id ) { exit; }
 // Exit if not allowed to edit current form
 $can_manage_form = bookacti_user_can_manage_form( $form_id );
 $can_edit_form   = current_user_can( 'bookacti_edit_forms' );
-if ( ! $can_edit_form || ! $can_manage_form ) { echo __( 'You are not allowed to do that.', 'booking-activities' ); exit; }
+if ( ! $can_edit_form || ! $can_manage_form ) { esc_html_e( 'You are not allowed to do that.', 'booking-activities' ); exit; }
 
 // Get form data
 $form_raw = bookacti_get_form_data( $form_id, true );
@@ -84,12 +84,12 @@ if( ! $form_edit ) { exit; }
 		<form name='post' action='<?php echo $redirect_url; ?>' method='post' id='bookacti-form-editor-page-form' novalidate>
 			<?php
 			/* Used to save closed meta boxes and their order */
-			wp_nonce_field( 'bookacti_update_form', 'nonce_update_form', false );
 			wp_nonce_field( 'meta-box-order', 'meta-box-order-nonce', false );
 			wp_nonce_field( 'closedpostboxes', 'closedpostboxesnonce', false );
 			?>
 			<input type='hidden' name='page' value='bookacti_forms'/>
 			<input type='hidden' name='action' value='bookactiUpdateForm'/>
+			<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_update_form' ); ?>'/>
 			<input type='hidden' name='is_active' value='<?php echo $form_edit[ 'active' ]; ?>'/>
 			<input type='hidden' name='form_id' value='<?php echo $form_id; ?>' id='bookacti-form-id'/>
 			
@@ -120,11 +120,7 @@ if( ! $form_edit ) { exit; }
 								if( ! $templates ) {
 									$editor_path   = 'admin.php?page=bookacti_calendars';
 									$editor_url    = admin_url( $editor_path );
-									$error_message = sprintf( 
-										esc_html__( 'Welcome! It seems you don\'t have any calendar yet. Go to %1$sCalendar Editor%2$s to create your first calendar.', 'booking-activities' ),
-										'<a href="' . esc_url( $editor_url ) . '" >', 
-										'</a>' 
-									);
+									$error_message = sprintf( esc_html__( 'Welcome! It seems you don\'t have any calendar yet. Go to %s to create your first calendar', 'booking-activities' ), '<a href="' . esc_url( $editor_url ) . '" >' . esc_html__( 'Calendar Editor', 'booking-activities' ) . '</a>' );
 								}
 							}
 							
@@ -136,10 +132,7 @@ if( ! $form_edit ) { exit; }
 							
 							// FORM EDITOR
 							} else {
-								// Display a nonce for form field order
-								wp_nonce_field( 'bookacti_form_field_order', 'bookacti_nonce_form_field_order', false );
-								?>
-								
+							?>
 								<script>
 									// Compatibility with Optimization plugins
 									if( typeof bookacti === 'undefined' ) { var bookacti = { booking_system:[] }; }
@@ -156,8 +149,8 @@ if( ! $form_edit ) { exit; }
 										</div>
 										<div id='bookacti-form-editor-actions'>
 											<?php do_action( 'bookacti_form_editor_actions_before', $form_edit ); ?>
-											<div id='bookacti-update-form-meta' class='bookacti-form-editor-action dashicons dashicons-admin-generic' title='<?php _e( 'Change form settings', 'booking-activities' ); ?>'></div>
-											<div id='bookacti-insert-form-field' class='bookacti-form-editor-action button button-secondary' title='<?php esc_html_e( 'Add a new field to your form', 'booking-activities' ); ?>'><?php esc_html_e( 'Add a field', 'booking-activities' ); ?></div>
+											<div id='bookacti-update-form-meta' class='bookacti-form-editor-action bookacti-button-dashicons-text button button-secondary' title='<?php esc_html_e( 'Change form settings', 'booking-activities' ); ?>'><span class='dashicons dashicons-admin-generic'></span><span><?php esc_html_e( 'Form settings', 'booking-activities' ); ?></span></div>
+											<div id='bookacti-insert-form-field' class='bookacti-form-editor-action bookacti-button-dashicons-text button button-secondary' title='<?php esc_html_e( 'Add a new field to your form', 'booking-activities' ); ?>'><span class='dashicons dashicons-plus'></span><span><?php esc_html_e( 'Add a field', 'booking-activities' ); ?></span></div>
 											<?php do_action( 'bookacti_form_editor_actions_after', $form_edit ); ?>
 										</div>
 									</div>

@@ -6,10 +6,8 @@
 .bookacti-hide-fields	{ display: none; }
 .bookacti-show-fields	{ display: block; }
 
-.wp-admin select.bookacti-select[multiple]:hover,
-.wp-admin select.bookacti-items-select-box[multiple]:hover { color: initial; }
-.wp-admin select.bookacti-select[multiple] option:hover,
-.wp-admin select.bookacti-items-select-box[multiple] option:hover { color: #007cba; }
+.wp-admin select.bookacti-select[multiple]:hover        { color: initial; }
+.wp-admin select.bookacti-select[multiple] option:hover { color: #007cba; }
 
 ul[id$='-select-box-results'] li[aria-disabled='true'] { display: none; }
 
@@ -38,6 +36,60 @@ ul[id$='-select-box-results'] li[aria-disabled='true'] { display: none; }
 
 .bookacti-add-ons-compatibility-notice li { list-style-type: disc; margin-left: 30px;  }
 
+.column-date span[title] { text-underline-offset: 3px; }
+
+.bookacti-button-dashicons.button { padding: 0 6px; }
+.bookacti-button-dashicons.button,
+.bookacti-button-dashicons .dashicons,
+.bookacti-button-dashicons-text.button,
+.bookacti-button-dashicons-text .dashicons             { vertical-align: middle; }
+.bookacti-button-dashicons-text .dashicons + span      { vertical-align: middle; margin-left: 4px; }
+.rtl .bookacti-button-dashicons-text .dashicons + span { margin-left: 0; margin-right: 4px; }
+
+
+/***** LIST TABLE *****/
+.bookacti-list-table tr.hidden                     { display: none; }
+.bookacti-list-table .alternate, 
+.bookacti-list-table .striped>tbody>:nth-child(odd), 
+.bookacti-list-table ul.striped>:nth-child(odd)    { -webkit-transition: background-color 400ms linear; -ms-transition: background-color 400ms linear; transition: background-color 400ms linear; }
+
+.bookacti-list-table th.sortable a, 
+.bookacti-list-table th.sorted a                   { overflow: visible; white-space: nowrap; }
+.bookacti-list-table th.sortable a span, 
+.bookacti-list-table th.sorted a span              { float: none; display: inline-block; vertical-align: top; }
+.bookacti-list-table .sorting-indicator            { display: none !important; }
+.bookacti-list-table th.asc a:focus span.sorting-indicator, 
+.bookacti-list-table th.asc:hover span.sorting-indicator, 
+.bookacti-list-table th.desc a:focus span.sorting-indicator, 
+.bookacti-list-table th.desc:hover span.sorting-indicator, 
+.bookacti-list-table th.sorted .sorting-indicator  { display: inline-block !important; }
+
+.bookacti-list-table .wp-list-table.widefat        { border-collapse: collapse; }
+.bookacti-list-table tbody td                      { vertical-align: middle; }
+.bookacti-list-table .column-active .sorting-indicator,
+.bookacti-list-table .column-id .sorting-indicator { display: inline-block; vertical-align: top; float: none; }
+.bookacti-list-table .column-id                    { width: 40px; white-space: nowrap; text-align: center; }
+.bookacti-list-table .column-active                { width: 60px; white-space: nowrap; text-align: center; }
+
+.bookacti-list-table .bookacti-primary-data-container  { display: none; margin-left: 10px; }
+.bookacti-list-table .bookacti-primary-data            { display: inline-block; margin-right: 10px; }
+.bookacti-list-table .bookacti-primary-data:last-child { margin-right: 0; }
+
+@media screen and ( max-width: 1280px ) { 
+	.bookacti-list-table .check-column,
+	.bookacti-list-table .column-id { width: 30px; }
+}
+
+@media screen and ( max-width: 782px ) {
+	.bookacti-list-table .bookacti-primary-data-container { display: inline-block; }
+	.bookacti-list-table .column-id.hidden ~ .column-primary .bookacti-column-id,
+	.bookacti-list-table .is-expanded td.column-id,
+	.bookacti-list-table .column-id { display: none !important; }
+	.bookacti-list-table .button    { padding: 3px 6px; font-size: 1em; }
+	.bookacti-list-table .is-expanded td      { text-align: left; }
+	.rtl .bookacti-list-table .is-expanded td { text-align: right; }
+}
+
 
 /***** CALENDAR *****/
 /** EVENTS **/
@@ -57,15 +109,14 @@ ul[id$='-select-box-results'] li[aria-disabled='true'] { display: none; }
 
 
 /***** SETTINGS *****/
-#bookacti-settings input:not([type='submit']):not([type='checkbox']):not([type='radio']):not([type='button']):not(.button):not(.bookacti-duration-field),
-#bookacti-settings select	{ min-width: 300px; max-width: 300px; display: inline-block; }
-#bookacti-settings textarea	{ min-width: 300px;  }
+#bookacti-settings input:not([type='submit']):not([type='checkbox']):not([type='radio']):not([type='button']):not([type='search']):not(.button):not(.bookacti-duration-field),
+#bookacti-settings select   { min-width: 300px; width: 300px; max-width: 300px; display: inline-block; }
+#bookacti-settings textarea:not(.wp-editor-area) { min-width: 300px; width: 300px; }
 
 #bookacti-settings textarea { min-height: 100px; }
 #bookacti-settings .bookacti-message-setting textarea { min-height: 0; resize: both; }
 
-.bookacti-select[multiple], 
-.bookacti-items-select-box	{ resize: both; max-width: none; max-height: none; }
+.bookacti-select[multiple] { resize: both; max-width: none; max-height: none; }
 
 #bookacti_refund_actions { display: inline-block; }
 
@@ -77,6 +128,8 @@ ul[id$='-select-box-results'] li[aria-disabled='true'] { display: none; }
 
 .bookacti-settings-table .dashicons-yes:before	{ color: #3cb371; }
 .bookacti-settings-table .dashicons-no:before	{ color: #cd5c5c; }
+
+.bookacti-settings-section-price { display: none; }
 
 .bookacti-notification-id-container { display: inline-block; font-size: 13px; font-weight: normal; }
 #bookacti-notifications-list-column-title { width: 350px; }
@@ -110,69 +163,14 @@ ul[id$='-select-box-results'] li[aria-disabled='true'] { display: none; }
 .bookacti-licenses-settings-description + .submit	{ display: none; }
 
 
-/** DIALOGS **/
-.bookacti-input-warning		{ border-color: #d80 !important; }
-.bookacti-input-error		{ border-color: #f00 !important; }
-.bookacti-form-error		{ color: #f00; font-style: italic; }
-.bookacti-form-warning		{ color: orange; font-style: italic; }
-
-.bookacti-backend-dialog	{ display: none; }
-
-.bookacti-backend-dialog fieldset			{ border: 1px solid #bbb; -webkit-border-radius: 3px; border-radius: 3px; padding: 10px; margin-bottom: 10px; }
-.bookacti-backend-dialog fieldset legend	{ margin: auto; font-weight: 600; }
-fieldset.bookacti-fieldset-no-css			{ border: none; border-top: 1px solid #bbb; -webkit-border-radius: 0; border-radius: 0; padding: 0; }
-.bookacti-tags-fieldset code				{ line-height: 1.8em; }
-
-.bookacti-backend-dialog .bookacti-field-container,
-.bookacti-backend-dialog > div,
-.bookacti-backend-dialog form > div,
-.bookacti-backend-dialog form fieldset > div,
-.bookacti-tabs .bookacti-tab-content > div				{ margin-bottom: 10px; }
-.bookacti-backend-dialog .bookacti-field-container:last-child,
-.bookacti-backend-dialog > div:last-child,
-.bookacti-backend-dialog form > div:last-child,
-.bookacti-backend-dialog form fieldset > div:last-child,
-.bookacti-tabs .bookacti-tab-content > div:last-child	{ margin-bottom: 0; }
-
-.bookacti-backend-dialog input:not([type='submit']):not([type='checkbox']):not([type='file']):not([type='radio']):not([type='button']):not([type='number']):not([type='color']):not(.button),
-.bookacti-backend-dialog select												{ width: 150px; max-width: 150px; }
-.bookacti-backend-dialog .bookacti-fullwidth-label + input:not([type='submit']):not([type='checkbox']):not([type='file']):not([type='radio']):not([type='button']):not([type='number']):not([type='color']):not(.button),
-.bookacti-backend-dialog .bookacti-fullwidth-label + select					{ width: 100%; max-width: none; }
-.bookacti-backend-dialog select[multiple]									{ max-width: none; }
-.bookacti-backend-dialog textarea											{ width: 100%; height: 50px; text-align: left; }
-.bookacti-backend-dialog input[type='number']:not(.bookacti-duration-field)	{ width: 80px; max-width: 80px; }
-
-.bookacti-backend-dialog .bookacti-multiple-select-container		{ margin-left: 5px; }
-.bookacti-backend-dialog .bookacti-multiple-select-container label	{ display: inline-block; vertical-align: top; margin-top: 0.5em; color: #565d61; }
-
-.bookacti-hidden-field								{ display: none; }
-.bookacti-show-hide-advanced-options				{ margin: auto; text-align: center; color: #0073aa; cursor: pointer; }
-.bookacti-show-hide-advanced-options:hover			{ color: #00a0d2; text-decoration: none; }
-.bookacti-show-hide-advanced-options::after			{ font-family: 'dashicons'; }
-.bookacti-show-hide-advanced-options.bookacti-show-advanced-options::after	{ content: '\f140'; }
-.bookacti-show-hide-advanced-options.bookacti-hide-advanced-options::after	{ content: '\f142'; }
-fieldset legend .bookacti-show-hide-advanced-options{ cursor: pointer; color: #0073aa; font-weight: normal; margin: 0 5px 0 10px; }
-
-.bookacti-lang-switcher { margin-bottom: 10px; }
-
-.bookacti-backend-dialog .bookacti_export_url				{ display: table; width: 100%; }
-.bookacti-backend-dialog .bookacti_export_url_field			{ display: table-cell; width: 100%; }
-.bookacti-backend-dialog .bookacti_export_button			{ display: table-cell; vertical-align: middle; padding-left: 10px; }
-.bookacti-backend-dialog .bookacti_export_url_field input,
-.bookacti-backend-dialog #bookacti-login-form-shortcode		{ padding: 5px 10px; max-width: none !important; width: 100% !important; }
-
-.bookacti-backend-dialog div > label:not(.bookacti-onoffswitch-label):not(.bookacti-refund-option-label):not(.bookacti-fullwidth-label):not(.bookacti-duration-field-label)	{ display: inline-block; width: 150px; font-weight: bold; }
-.bookacti-backend-dialog div > label.bookacti-fullwidth-label																												{ display: block; width: 100%; font-weight: bold; cursor: auto; }
-.bookacti-backend-dialog div > input:not([type="hidden"]) + label:not(.bookacti-onoffswitch-label):not(.bookacti-refund-option-label):not(.bookacti-duration-field-label)	{ display: inline; width: auto; font-weight: normal; }
-
 /* Tabs */
 .bookacti-tabs .bookacti-tab-content .bookacti-display-inline-block { display: inline-block; }
 
 /* Specific fields */
-.bookacti-duration-field-container	{ display: inline-block; vertical-align: middle; margin-right: 4px; }
-.bookacti-duration-field			{ width: 60px; }
-.bookacti-duration-field-label		{ display: block; }
-.bookacti-duration-hint				{ font-size: smaller; font-style: italic; }
+.bookacti-duration-field-container { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.bookacti-duration-field { width: 60px; }
+.bookacti-duration-field-label { display: block; }
+.bookacti-duration-hint { font-size: smaller; font-style: italic; }
 .bookacti-field-container .bookacti-duration-hint { text-align: right; }
 
 .bookacti-delete-date-interval           { cursor: pointer; color: #565d61; }

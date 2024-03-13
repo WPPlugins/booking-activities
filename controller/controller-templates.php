@@ -40,11 +40,11 @@ add_action( 'wp_ajax_bookactiSwitchTemplate', 'bookacti_controller_switch_templa
 
 /**
  * AJAX Controller - Create a new template
- * @version	1.13.0
+ * @version	1.15.5
  */
 function bookacti_controller_insert_template() {
 	// Check nonce
-	$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_template', 'nonce_insert_or_update_template', false );
+	$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_template', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'insert_template' ); }
 	
 	// Check capabilities
@@ -84,11 +84,11 @@ add_action( 'wp_ajax_bookactiInsertTemplate', 'bookacti_controller_insert_templa
 
 /**
  * AJAX Controller - Update template
- * @version	1.12.3
+ * @version	1.15.5
  */
 function bookacti_controller_update_template() {
 	// Check nonce and capabilities
-	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_template', 'nonce_insert_or_update_template', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_template', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_template' ); }
 
 	// Sanitize template data
@@ -122,11 +122,11 @@ function bookacti_controller_update_template() {
 		bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated', 'template_data' => $template_data ), 'update_template' );
 	}
 	
-	$templates_data = bookacti_get_templates_data( $template_id, true );
+	$template_data = bookacti_get_template_data( $template_id );
+	
+	do_action( 'bookacti_template_updated', $template_id, $template_data );
 
-	do_action( 'bookacti_template_updated', $template_id, $templates_data[ $template_id ] );
-
-	bookacti_send_json( array( 'status' => 'success', 'template_data' => $templates_data[ $template_id ] ), 'update_template' );
+	bookacti_send_json( array( 'status' => 'success', 'template_data' => $template_data ), 'update_template' );
 }
 add_action( 'wp_ajax_bookactiUpdateTemplate', 'bookacti_controller_update_template' );
 
@@ -162,11 +162,11 @@ add_action( 'wp_ajax_bookactiDeactivateTemplate', 'bookacti_controller_deactivat
 
 /**
  * AJAX Controller - Get calendar editor data by interval (events and bookings) 
- * @version 1.12.0
+ * @version 1.15.5
  */
 function bookacti_controller_get_calendar_editor_data_by_interval() {
 	// Check nonce
-	$is_nonce_valid	= check_ajax_referer( 'bookacti_get_calendar_editor_data', 'nonce', false );
+	$is_nonce_valid	= check_ajax_referer( 'bookacti_edit_template', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'get_calendar_editor_data_by_interval' ); }
 	
 	$template_id = intval( $_POST[ 'template_id' ] );
@@ -179,7 +179,7 @@ function bookacti_controller_get_calendar_editor_data_by_interval() {
 	$interval = bookacti_sanitize_events_interval( $interval );
 	
 	$events_args = array( 'templates' => array( $template_id ), 'interval' => $interval, 'past_events' => 1 );
-	$events	= bookacti_fetch_events_for_calendar_editor( $events_args );
+	$events = bookacti_fetch_events_for_calendar_editor( $events_args );
 	
 	$group_ids = isset( $_POST[ 'group_ids' ] ) ? ( is_array( $_POST[ 'group_ids' ] ) ? $_POST[ 'group_ids' ] : ( is_string( $_POST[ 'group_ids' ] ) ? bookacti_maybe_decode_json( stripslashes( $_POST[ 'group_ids' ] ), true ) : array() ) ) : array();
 	$group_ids = bookacti_ids_to_array( $group_ids );
@@ -190,11 +190,11 @@ function bookacti_controller_get_calendar_editor_data_by_interval() {
 	$bookings_nb = $events[ 'data' ] ? bookacti_get_number_of_bookings_per_event( $bookings_nb_args ) : array();
 	
 	bookacti_send_json( array( 
-		'status' => 'success', 
-		'events' => $events[ 'events' ] ? $events[ 'events' ] : array(),
-		'events_data' => $events[ 'data' ] ? $events[ 'data' ] : array(),
+		'status'        => 'success', 
+		'events'        => $events[ 'events' ] ? $events[ 'events' ] : array(),
+		'events_data'   => $events[ 'data' ] ? $events[ 'data' ] : array(),
 		'groups_events' => ! empty( $groups[ 'groups' ] ) ? $groups[ 'groups' ] : array(),
-		'bookings' => $bookings_nb
+		'bookings'      => $bookings_nb
 	), 'get_calendar_editor_data_by_interval' );
 }
 add_action( 'wp_ajax_bookactiGetCalendarEditorDataByInterval', 'bookacti_controller_get_calendar_editor_data_by_interval' );
@@ -202,7 +202,7 @@ add_action( 'wp_ajax_bookactiGetCalendarEditorDataByInterval', 'bookacti_control
 
 /**
  * AJAX Controller - Add new event on calendar
- * @version 1.11.0
+ * @version 1.15.0
  */
 function bookacti_controller_insert_event() {
 	// Check nonce and capabilities
@@ -228,7 +228,7 @@ function bookacti_controller_insert_event() {
 	bookacti_send_json( array( 
 		'status' => 'success', 
 		'event_id' => $event_id,
-		'event_data' => $events[ 'data' ][ $event_id ] ? $events[ 'data' ][ $event_id ] : array(),
+		'event_data' => ! empty( $events[ 'data' ][ $event_id ] ) ? $events[ 'data' ][ $event_id ] : array()
 	), 'insert_event' );
 }
 add_action( 'wp_ajax_bookactiInsertEvent', 'bookacti_controller_insert_event' );
@@ -237,7 +237,7 @@ add_action( 'wp_ajax_bookactiInsertEvent', 'bookacti_controller_insert_event' );
 /**
  * AJAX Controller - Update event dates (move or resize an event in the editor)
  * @since 1.10.0 (was bookacti_controller_move_or_resize_event)
- * @version 1.14.2
+ * @version 1.15.8
  */
 function bookacti_controller_update_event_dates() {
 	// Check nonce
@@ -245,7 +245,7 @@ function bookacti_controller_update_event_dates() {
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_event_dates' ); }
 
 	// Get event data
-	$event_id = intval( $_POST[ 'event_id' ] );
+	$event_id  = ! empty( $_POST[ 'event_id' ] ) ? intval( $_POST[ 'event_id' ] ) : 0;
 	$old_event = bookacti_get_event_by_id( $event_id );
 	
 	if( ! $old_event ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'event_not_found' ), 'update_event_dates' ); }
@@ -255,28 +255,32 @@ function bookacti_controller_update_event_dates() {
 	if( ! $is_allowed ) { bookacti_send_json_not_allowed( 'update_event_dates' ); }
 	
 	// Sanitize update data
-	$forced_update		= ! empty( $_POST[ 'forced_update' ] ) ? true : false;
-	$send_notifications	= ! empty( $_POST[ 'send_notifications' ] ) ? true : false;
+	$forced_update      = ! empty( $_POST[ 'forced_update' ] ) ? true : false;
+	$send_notifications = ! empty( $_POST[ 'send_notifications' ] ) ? true : false;
 	
 	$timezone = bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' );
-	$now_dt = new DateTime( 'now', new DateTimeZone( $timezone ) );
+	$now_dt   = new DateTime( 'now', new DateTimeZone( $timezone ) );
 	
 	// Sanitize new event data
-	$old_event_start = bookacti_sanitize_datetime( $_POST[ 'old_event_start' ] );
-	$old_event_end   = bookacti_sanitize_datetime( $_POST[ 'old_event_end' ] );
-	$new_event_start = bookacti_sanitize_datetime( $_POST[ 'event_start' ] );
-	$new_event_end   = bookacti_sanitize_datetime( $_POST[ 'event_end' ] );
+	$old_event_start = ! empty( $_POST[ 'old_event_start' ] ) ? bookacti_sanitize_datetime( $_POST[ 'old_event_start' ] ) : '';
+	$old_event_end   = ! empty( $_POST[ 'old_event_end' ] ) ? bookacti_sanitize_datetime( $_POST[ 'old_event_end' ] ) : '';
+	$new_event_start = ! empty( $_POST[ 'event_start' ] ) ? bookacti_sanitize_datetime( $_POST[ 'event_start' ] ) : '';
+	$new_event_end   = ! empty( $_POST[ 'event_end' ] ) ? bookacti_sanitize_datetime( $_POST[ 'event_end' ] ) : '';
 	
 	// Compute delta
-	$old_event_start_dt  = DateTime::createFromFormat( 'Y-m-d H:i:s', $old_event_start, new DateTimeZone( $timezone ) );
-	$old_event_end_dt    = DateTime::createFromFormat( 'Y-m-d H:i:s', $old_event_end, new DateTimeZone( $timezone ) );
-	$new_event_start_dt  = DateTime::createFromFormat( 'Y-m-d H:i:s', $new_event_start, new DateTimeZone( $timezone ) );
-	$new_event_end_dt    = DateTime::createFromFormat( 'Y-m-d H:i:s', $new_event_end, new DateTimeZone( $timezone ) );
+	$old_event_start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $old_event_start, new DateTimeZone( $timezone ) );
+	$old_event_end_dt   = DateTime::createFromFormat( 'Y-m-d H:i:s', $old_event_end, new DateTimeZone( $timezone ) );
+	$new_event_start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $new_event_start, new DateTimeZone( $timezone ) );
+	$new_event_end_dt   = DateTime::createFromFormat( 'Y-m-d H:i:s', $new_event_end, new DateTimeZone( $timezone ) );
 	
-	$delta_seconds_start = $new_event_start_dt->format( 'U' ) - $old_event_start_dt->format( 'U' );
-	$delta_seconds_end   = $new_event_end_dt->format( 'U' ) - $old_event_end_dt->format( 'U' );
+	$delta_start_interval = $old_event_start_dt->diff( $new_event_start_dt );
+	$delta_end_interval   = $old_event_end_dt->diff( $new_event_end_dt );
+	$delta_seconds_start  = ( $delta_start_interval->format( '%a' ) * 24 * 60 * 60 ) + ( $delta_start_interval->h * 60 * 60 ) + ( $delta_start_interval->i * 60 ) + $delta_start_interval->s;
+	$delta_seconds_end    = ( $delta_end_interval->format( '%a' ) * 24 * 60 * 60 ) + ( $delta_end_interval->h * 60 * 60 ) + ( $delta_end_interval->i * 60 ) + $delta_end_interval->s;
+	if( $delta_start_interval->invert ) { $delta_seconds_start *= -1; }
+	if( $delta_end_interval->invert )   { $delta_seconds_end *= -1; }
 	
-	$delta_start_di      = date_diff( new DateTime( $old_event_end_dt->format( 'Y-m-d' ) ), new DateTime( $new_event_start_dt->format( 'Y-m-d' ) ) );
+	$delta_start_di      = date_diff( new DateTime( $old_event_start_dt->format( 'Y-m-d' ) ), new DateTime( $new_event_start_dt->format( 'Y-m-d' ) ) );
 	$delta_days_start    = intval( $delta_start_di->format( '%r%a' ) );
 	$delta_days_start_di = new DateInterval( 'P' . abs( $delta_days_start ). 'D' );
 	$delta_days_start_di->invert = $delta_days_start < 0 ? 1 : 0;
@@ -328,24 +332,24 @@ function bookacti_controller_update_event_dates() {
 	}
 
 	// Delay by the same amount of time the repetion period
-	$repeat_from_dt	= $old_event->repeat_from && $old_event->repeat_freq && $old_event->repeat_freq !== 'none' ? DateTime::createFromFormat( 'Y-m-d', $old_event->repeat_from ) : false;
-	$repeat_to_dt	= $old_event->repeat_to && $old_event->repeat_freq && $old_event->repeat_freq !== 'none' ? DateTime::createFromFormat( 'Y-m-d', $old_event->repeat_to ) : false;
+	$repeat_from_dt = $old_event->repeat_from && $old_event->repeat_freq && $old_event->repeat_freq !== 'none' ? DateTime::createFromFormat( 'Y-m-d', $old_event->repeat_from ) : false;
+	$repeat_to_dt   = $old_event->repeat_to && $old_event->repeat_freq && $old_event->repeat_freq !== 'none' ? DateTime::createFromFormat( 'Y-m-d', $old_event->repeat_to ) : false;
 	
 	if( $repeat_from_dt && $repeat_to_dt && $delta_days_start !== 0 ) { 
 		$repeat_from_dt->add( $delta_days_start_di );
 		$repeat_to_dt->add( $delta_days_start_di );
 	}
 	
-	$new_event_repeat_from	= $repeat_from_dt ? $repeat_from_dt->format( 'Y-m-d' ) : 'null';
-	$new_event_repeat_to	= $repeat_to_dt ? $repeat_to_dt->format( 'Y-m-d' ) : 'null';
+	$new_event_repeat_from = $repeat_from_dt ? $repeat_from_dt->format( 'Y-m-d' ) : 'null';
+	$new_event_repeat_to   = $repeat_to_dt ? $repeat_to_dt->format( 'Y-m-d' ) : 'null';
 	
 	// Update the event
 	$event_data = array_merge( (array) $old_event, array( 'start' => $new_event_start, 'end' => $new_event_end, 'repeat_from' => $new_event_repeat_from, 'repeat_to' => $new_event_repeat_to ) );
 	$event_data = bookacti_sanitize_event_data( $event_data );
-	$updated = bookacti_update_event( $event_data );
+	$updated    = bookacti_update_event( $event_data );
 
-	if( $updated === false ){ bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated' ), 'update_event_dates' ); }
-	if( $updated === 0 )	{ bookacti_send_json( array( 'status' => 'no_changes' ), 'update_event_dates' ); }
+	if( $updated === false ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated' ), 'update_event_dates' ); }
+	if( $updated === 0 )     { bookacti_send_json( array( 'status' => 'no_changes' ), 'update_event_dates' ); }
 	
 	$new_event = (object) $event_data;
 	
@@ -364,14 +368,14 @@ function bookacti_controller_update_event_dates() {
 
 	// Fetch new events
 	$interval = ! empty( $_POST[ 'interval' ] ) ? bookacti_sanitize_events_interval( $_POST[ 'interval' ] ) : array();
-	$events = bookacti_fetch_events_for_calendar_editor( array( 'events' => array( $event_id ), 'interval' => $interval ) );
+	$events   = bookacti_fetch_events_for_calendar_editor( array( 'events' => array( $event_id ), 'interval' => $interval ) );
 	
 	do_action( 'bookacti_event_dates_updated', $old_event, $new_event, $events );
 
 	bookacti_send_json( array( 
-		'status' => 'success', 
-		'events' => $events[ 'events' ] ? $events[ 'events' ] : array(),
-		'event_data' => $events[ 'data' ][ $event_id ] ? $events[ 'data' ][ $event_id ] : array()
+		'status'     => 'success', 
+		'events'     => $events[ 'events' ] ? $events[ 'events' ] : array(),
+		'event_data' => ! empty( $events[ 'data' ][ $event_id ] ) ? $events[ 'data' ][ $event_id ] : array()
 	), 'update_event_dates' );
 }
 add_action( 'wp_ajax_bookactiUpdateEventDates', 'bookacti_controller_update_event_dates' );
@@ -380,7 +384,7 @@ add_action( 'wp_ajax_bookactiUpdateEventDates', 'bookacti_controller_update_even
 /**
  * AJAX Controller - Duplicate an event
  * @since 1.10.0
- * @version 1.13.0
+ * @version 1.15.1
  */
 function bookacti_controller_duplicate_event() {
 	// Check nonce
@@ -397,9 +401,15 @@ function bookacti_controller_duplicate_event() {
 	if( ! $is_allowed ) { bookacti_send_json_not_allowed( 'duplicate_event' ); }
 	
 	// Compute new event repetition period
-	$repeat_from_dt	= $event->repeat_from ? DateTime::createFromFormat( 'Y-m-d', $event->repeat_from ) : false;
-	$repeat_to_dt	= $event->repeat_to ? DateTime::createFromFormat( 'Y-m-d', $event->repeat_to ) : false;
-	$delta_days		= ! empty( $_POST[ 'delta_days' ] ) ? intval( $_POST[ 'delta_days' ] ) : 0;
+	$timezone           = bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' );
+	$old_event_start    = bookacti_sanitize_datetime( $_POST[ 'old_event_start' ] );
+	$new_event_start    = bookacti_sanitize_datetime( $_POST[ 'event_start' ] );
+	$old_event_start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $old_event_start, new DateTimeZone( $timezone ) );
+	$new_event_start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $new_event_start, new DateTimeZone( $timezone ) );
+	$delta_start_di     = date_diff( new DateTime( $old_event_start_dt->format( 'Y-m-d' ) ), new DateTime( $new_event_start_dt->format( 'Y-m-d' ) ) );
+	$delta_days         = intval( $delta_start_di->format( '%r%a' ) );
+	$repeat_from_dt	    = $event->repeat_from ? DateTime::createFromFormat( 'Y-m-d', $event->repeat_from ) : false;
+	$repeat_to_dt       = $event->repeat_to ? DateTime::createFromFormat( 'Y-m-d', $event->repeat_to ) : false;
 	
 	// Delay by the same amount of time the repetion period
 	if( $event->repeat_freq !== 'none' && $repeat_from_dt && $repeat_to_dt && $delta_days !== 0 ) { 
@@ -412,8 +422,8 @@ function bookacti_controller_duplicate_event() {
 	// Get new event dates
 	$new_event_start = bookacti_sanitize_datetime( $_POST[ 'event_start' ] );
 	$new_event_end = bookacti_sanitize_datetime( $_POST[ 'event_end' ] );
-	$new_event_repeat_from	= $repeat_from_dt ? $repeat_from_dt->format( 'Y-m-d' ) : 'null';
-	$new_event_repeat_to	= $repeat_to_dt ? $repeat_to_dt->format( 'Y-m-d' ) : 'null';
+	$new_event_repeat_from = $repeat_from_dt ? $repeat_from_dt->format( 'Y-m-d' ) : 'null';
+	$new_event_repeat_to   = $repeat_to_dt ? $repeat_to_dt->format( 'Y-m-d' ) : 'null';
 	
 	// Get new event data
 	$event_data = array_merge( (array) $event, array( 'start' => $new_event_start, 'end' => $new_event_end, 'repeat_from' => $new_event_repeat_from, 'repeat_to' => $new_event_repeat_to ) );
@@ -427,16 +437,16 @@ function bookacti_controller_duplicate_event() {
 	bookacti_duplicate_metadata( 'event', $event_id, $new_event_id );
 	
 	// Fetch new events
-	$interval	= ! empty( $_POST[ 'interval' ] ) ? bookacti_sanitize_events_interval( $_POST[ 'interval' ] ) : array();
-	$events		= bookacti_fetch_events_for_calendar_editor( array( 'events' => array( $new_event_id ), 'interval' => $interval ) );
+	$interval = ! empty( $_POST[ 'interval' ] ) ? bookacti_sanitize_events_interval( $_POST[ 'interval' ] ) : array();
+	$events   = bookacti_fetch_events_for_calendar_editor( array( 'events' => array( $new_event_id ), 'interval' => $interval ) );
 	
 	do_action( 'bookacti_event_duplicated', $event_id, $new_event_id, $events );
 
 	bookacti_send_json( array( 
-		'status'		=> 'success', 
-		'event_id'		=> $new_event_id, 
-		'events'		=> $events[ 'events' ] ? $events[ 'events' ] : array(),
-		'event_data'	=> $events[ 'data' ][ $new_event_id ] ? $events[ 'data' ][ $new_event_id ] : array()
+		'status'     => 'success', 
+		'event_id'   => $new_event_id, 
+		'events'     => ! empty( $events[ 'events' ] ) ? $events[ 'events' ] : array(),
+		'event_data' => ! empty( $events[ 'data' ][ $new_event_id ] ) ? $events[ 'data' ][ $new_event_id ] : array()
 	), 'duplicate_event' );
 }
 add_action( 'wp_ajax_bookactiDuplicateEvent', 'bookacti_controller_duplicate_event' );
@@ -445,11 +455,11 @@ add_action( 'wp_ajax_bookactiDuplicateEvent', 'bookacti_controller_duplicate_eve
 /**
  * AJAX Controller - Update event
  * @since 1.2.2 (was bookacti_controller_update_event_data)
- * @version 1.13.0
+ * @version 1.15.5
  */
 function bookacti_controller_update_event() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_update_event_data', 'nonce_update_event_data', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_update_event_data', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_event' ); }
 
 	$event_id = intval( $_POST[ 'id' ] );
@@ -507,8 +517,8 @@ function bookacti_controller_update_event() {
 	}
 
 	// Retrieve new events
-	$interval	= ! empty( $_POST[ 'interval' ] ) ? bookacti_sanitize_events_interval( $_POST[ 'interval' ] ) : array();
-	$events		= bookacti_fetch_events_for_calendar_editor( array( 'events' => array( $event_id ), 'interval' => $interval ) );
+	$interval = ! empty( $_POST[ 'interval' ] ) ? bookacti_sanitize_events_interval( $_POST[ 'interval' ] ) : array();
+	$events   = bookacti_fetch_events_for_calendar_editor( array( 'events' => array( $event_id ), 'interval' => $interval ) );
 
 	// Retrieve groups of events
 	$groups = bookacti_get_groups_of_events( array( 'templates' => array( $old_event->template_id ), 'nb_events' => array(), 'past_events' => 1, 'data_only' => 1 ) );
@@ -516,11 +526,11 @@ function bookacti_controller_update_event() {
 	do_action( 'bookacti_event_updated', $event_id, $events );
 	
 	bookacti_send_json( array( 
-		'status'			=> 'success', 
-		'events'			=> $events[ 'events' ] ? $events[ 'events' ] : array(),
-		'events_data'		=> $events[ 'data' ] ? $events[ 'data' ] : array(),
-		'groups_data'		=> $groups[ 'data' ],
-		'updated'			=> $updated
+		'status'      => 'success', 
+		'events'      => $events[ 'events' ] ? $events[ 'events' ] : array(),
+		'events_data' => $events[ 'data' ] ? $events[ 'data' ] : array(),
+		'groups_data' => $groups[ 'data' ],
+		'updated'     => $updated
 	), 'update_event' );
 }
 add_action( 'wp_ajax_bookactiUpdateEvent', 'bookacti_controller_update_event' );
@@ -565,11 +575,11 @@ add_action( 'wp_ajax_bookactiBeforeDeleteEvent', 'bookacti_controller_before_del
 
 /**
  * AJAX Controller - Delete an event if it doesn't have bookings
- * @version 1.14.0
+ * @version 1.15.5
  */
 function bookacti_controller_delete_event() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_delete_event', 'nonce_delete_event', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_delete_event', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'deactivate_event' ); }
 	
 	// Check if event exists
@@ -615,11 +625,11 @@ add_action( 'wp_ajax_bookactiDeleteEvent', 'bookacti_controller_delete_event' );
 
 /**
  * AJAX Controller - Unbind occurrences of an event
- * @version 1.14.2
+ * @version 1.15.5
  */
 function bookacti_controller_unbind_event_occurrences() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_unbind_event_occurrences', 'nonce_unbind_event_occurrences', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_unbind_event_occurrences', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'unbind_event_occurrences' ); }
 	
 	// Check if event exists
@@ -689,11 +699,11 @@ add_action( 'wp_ajax_bookactiUnbindEventOccurrences', 'bookacti_controller_unbin
 /**
  * Create a group of events with AJAX
  * @since 1.1.0
- * @version 1.13.0
+ * @version 1.15.5
  */
 function bookacti_controller_insert_group_of_events() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_group_of_events', 'nonce_insert_or_update_group_of_events', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_group_of_events', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'insert_group_of_events' ); }
 	
 	$template_id = intval( $_POST[ 'template_id' ] );
@@ -751,13 +761,14 @@ function bookacti_controller_insert_group_of_events() {
 	$meta = array_intersect_key( $group_of_events_data, bookacti_get_group_of_events_default_meta() );
 	if( $meta ) { bookacti_insert_metadata( 'group_of_events', $group_id, $meta ); }
 	
-	$category_data	= bookacti_get_group_category( $category_id );
-	$interval		= isset( $_POST[ 'interval' ] ) ? ( is_array( $_POST[ 'interval' ] ) ? $_POST[ 'interval' ] : ( is_string( $_POST[ 'interval' ] ) ? bookacti_maybe_decode_json( stripslashes( $_POST[ 'interval' ] ), true ) : array() ) ) : array();
-	$interval		= bookacti_sanitize_events_interval( $interval );
-	$groups			= bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'past_events' => 1, 'interval' => $interval, 'interval_started' => 1 ) );
-	$group_data		= isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
-	$group_events	= isset( $groups[ 'groups' ][ $group_id ] ) ? $groups[ 'groups' ][ $group_id ] : array();
-	$group_title_raw= strip_tags( $group_data[ 'title' ] );
+	$categories_data = bookacti_get_group_categories( array( 'group_categories' => array( $category_id ) ) );
+	$category_data   = ! empty( $categories_data[ $category_id ] ) ? $categories_data[ $category_id ] : array();
+	$interval        = isset( $_POST[ 'interval' ] ) ? ( is_array( $_POST[ 'interval' ] ) ? $_POST[ 'interval' ] : ( is_string( $_POST[ 'interval' ] ) ? bookacti_maybe_decode_json( stripslashes( $_POST[ 'interval' ] ), true ) : array() ) ) : array();
+	$interval        = bookacti_sanitize_events_interval( $interval );
+	$groups          = bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'past_events' => 1, 'interval' => $interval, 'interval_started' => 1 ) );
+	$group_data      = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
+	$group_events    = isset( $groups[ 'groups' ][ $group_id ] ) ? $groups[ 'groups' ][ $group_id ] : array();
+	$group_title_raw = strip_tags( $group_data[ 'title' ] );
 	
 	do_action( 'bookacti_group_of_events_inserted', $group_id, $group_data, $group_events, $category_data );
 
@@ -776,11 +787,11 @@ add_action( 'wp_ajax_bookactiInsertGroupOfEvents', 'bookacti_controller_insert_g
 /**
  * Update group of events data with AJAX
  * @since 1.1.0
- * @version 1.13.0
+ * @version 1.15.5
  */
 function bookacti_controller_update_group_of_events() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_group_of_events', 'nonce_insert_or_update_group_of_events', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_group_of_events', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_group_of_events' ); }
 
 	$group_id = intval( $_POST[ 'group_id' ] );
@@ -846,13 +857,14 @@ function bookacti_controller_update_group_of_events() {
 		bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated', 'group_data' => $group_of_events_data ), 'update_group_of_events' );
 	}
 
-	$category_data	= bookacti_get_group_category( $category_id );
-	$interval		= isset( $_POST[ 'interval' ] ) ? ( is_array( $_POST[ 'interval' ] ) ? $_POST[ 'interval' ] : ( is_string( $_POST[ 'interval' ] ) ? bookacti_maybe_decode_json( stripslashes( $_POST[ 'interval' ] ), true ) : array() ) ) : array();
-	$interval		= bookacti_sanitize_events_interval( $interval );
-	$groups			= bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'past_events' => 1, 'interval' => $interval, 'interval_started' => 1 ) );
-	$group_data		= isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
-	$group_events	= isset( $groups[ 'groups' ][ $group_id ] ) ? $groups[ 'groups' ][ $group_id ] : array();
-	$group_title_raw= strip_tags( $group_data[ 'title' ] );
+	$categories_data = bookacti_get_group_categories( array( 'group_categories' => array( $category_id ) ) );
+	$category_data   = ! empty( $categories_data[ $category_id ] ) ? $categories_data[ $category_id ] : array();
+	$interval        = isset( $_POST[ 'interval' ] ) ? ( is_array( $_POST[ 'interval' ] ) ? $_POST[ 'interval' ] : ( is_string( $_POST[ 'interval' ] ) ? bookacti_maybe_decode_json( stripslashes( $_POST[ 'interval' ] ), true ) : array() ) ) : array();
+	$interval        = bookacti_sanitize_events_interval( $interval );
+	$groups          = bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'past_events' => 1, 'interval' => $interval, 'interval_started' => 1 ) );
+	$group_data      = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
+	$group_events    = isset( $groups[ 'groups' ][ $group_id ] ) ? $groups[ 'groups' ][ $group_id ] : array();
+	$group_title_raw = strip_tags( $group_data[ 'title' ] );
 	
 	do_action( 'bookacti_group_of_events_updated', $group_id, $group_data, $group_events, $category_data );
 
@@ -870,7 +882,7 @@ add_action( 'wp_ajax_bookactiUpdateGroupOfEvents', 'bookacti_controller_update_g
 /**
  * AJAX Controller - Get group of events data and occurrences
  * @since 1.12.0
- * @version 1.13.0
+ * @version 1.15.5
  */
 function bookacti_controller_get_group_of_events() {
 	// Check nonce
@@ -878,10 +890,8 @@ function bookacti_controller_get_group_of_events() {
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'get_group_of_events' ); }
 	
 	// Check if group exists
-	$group_id = intval( $_POST[ 'group_id' ] );
-	$interval = isset( $_POST[ 'interval' ] ) ? ( is_array( $_POST[ 'interval' ] ) ? $_POST[ 'interval' ] : ( is_string( $_POST[ 'interval' ] ) ? bookacti_maybe_decode_json( stripslashes( $_POST[ 'interval' ] ), true ) : array() ) ) : array();
-	$interval = bookacti_sanitize_events_interval( $interval );
-	$groups = bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'past_events' => 1, 'interval' => $interval, 'interval_started' => 1 ) );
+	$group_id   = intval( $_POST[ 'group_id' ] );
+	$groups     = $group_id ? bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'past_events' => 1 ) ) : array();
 	$group_data = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
 	if( ! $group_data ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'group_of_events_not_found', 'message' => esc_html__( 'Invalid group of events ID.', 'booking-activities' ) ), 'get_group_of_events' ); }
 	
@@ -898,7 +908,7 @@ add_action( 'wp_ajax_bookactiGetGroupOfEvents', 'bookacti_controller_get_group_o
 /**
  * AJAX Controller - Check if the group of events is booked before deleting it
  * @since 1.10.0
- * @version 1.13.0
+ * @version 1.15.5
  */
 function bookacti_controller_before_delete_group_of_events() {
 	// Check nonce
@@ -907,8 +917,8 @@ function bookacti_controller_before_delete_group_of_events() {
 	
 	// Check if group exists
 	$group_id = intval( $_POST[ 'group_id' ] );
-	$groups = bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'nb_events' => array(), 'past_events' => 1, 'data_only' => 1 ) );
-	$group = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
+	$groups   = $group_id ? bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'nb_events' => array(), 'past_events' => 1, 'data_only' => 1 ) ) : array();
+	$group    = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
 	if( ! $group ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'group_of_events_not_found', 'message' => esc_html__( 'Invalid group of events ID.', 'booking-activities' ) ), 'before_deactivate_group_of_events' ); }
 	
 	// Check capabilities
@@ -948,17 +958,17 @@ add_action( 'wp_ajax_bookactiBeforeDeleteGroupOfEvents', 'bookacti_controller_be
 /**
  * Delete a group of events with AJAX
  * @since 1.1.0
- * @version 1.14.1
+ * @version 1.15.5
  */
 function bookacti_controller_delete_group_of_events() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_delete_group_of_events', 'nonce_delete_group_of_events', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_delete_group_of_events', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'deactivate_group_of_events' ); }
 	
 	// Check if group exists
 	$group_id = intval( $_POST[ 'group_id' ] );
-	$groups = bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'nb_events' => array(), 'past_events' => 1, 'data_only' => 1 ) );
-	$group = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : false;
+	$groups   = $group_id ? bookacti_get_groups_of_events( array( 'event_groups' => array( $group_id ), 'nb_events' => array(), 'past_events' => 1, 'data_only' => 1 ) ) : array();
+	$group    = isset( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : false;
 	if( ! $group ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'group_of_events_not_found', 'message' => esc_html__( 'Invalid group of events ID.', 'booking-activities' ) ), 'deactivate_group_of_events' ); }
 	
 	// Check capabilities
@@ -1007,11 +1017,11 @@ add_action( 'wp_ajax_bookactiDeleteGroupOfEvents', 'bookacti_controller_delete_g
 /**
  * AJAX Controller - Unbind occurrences of a group of events
  * @since 1.12.0
- * @version 1.14.2
+ * @version 1.15.5
  */
 function bookacti_controller_unbind_group_of_events_occurrences() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_unbind_group_of_events_occurrences', 'nonce_unbind_group_of_events_occurrences', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_unbind_group_of_events_occurrences', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'unbind_group_of_events_occurrences' ); }
 	
 	// Check if the group exists and if the desired occurrence exists
@@ -1084,11 +1094,11 @@ add_action( 'wp_ajax_bookactiUnbindGroupOfEventsOccurrences', 'bookacti_controll
 /**
  * Update group category data with AJAX
  * @since 1.1.0
- * @version 1.12.3
+ * @version 1.15.5
  */
 function bookacti_controller_update_group_category() {
 	// Check nonce
-	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_group_category', 'nonce_insert_or_update_group_category', false );
+	$is_nonce_valid = check_ajax_referer( 'bookacti_insert_or_update_group_category', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_group_category' ); }
 	
 	$category_data = bookacti_sanitize_group_category_data( $_POST );
@@ -1122,7 +1132,8 @@ function bookacti_controller_update_group_category() {
 		bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated', 'category_data' => $category_data ), 'update_group_category' );
 	}
 	
-	$category = bookacti_get_group_category( $category_id );
+	$categories = bookacti_get_group_categories( array( 'group_categories' => array( $category_id ) ) );
+	$category   = ! empty( $categories[ $category_id ] ) ? $categories[ $category_id ] : array();
 
 	do_action( 'bookacti_group_category_updated', $category_id, $category );
 
@@ -1189,11 +1200,11 @@ add_action( 'wp_ajax_bookactiDeleteGroupCategory', 'bookacti_controller_delete_g
 
 /**
  * AJAX Controller - Create a new activity
- * @version 1.12.0
+ * @version 1.15.5
  */
 function bookacti_controller_insert_activity() {
 	// Check nonce
-	$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_activity', 'nonce_insert_or_update_activity', false );
+	$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_activity', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'insert_activity' ); }
 	
 	$template_id = intval( $_POST[ 'template_id' ] );
@@ -1238,11 +1249,11 @@ add_action( 'wp_ajax_bookactiInsertActivity', 'bookacti_controller_insert_activi
 
 /**
  * AJAX Controller - Update an activity
- * @version 1.12.3
+ * @version 1.15.5
  */
 function bookacti_controller_update_activity() {
 	// Check nonce
-	$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_activity', 'nonce_insert_or_update_activity', false );
+	$is_nonce_valid	= check_ajax_referer( 'bookacti_insert_or_update_activity', 'nonce', false );
 	if( ! $is_nonce_valid ) { bookacti_send_json_invalid_nonce( 'update_activity' ); }
 	
 	$activity_data = bookacti_sanitize_activity_data( $_POST );

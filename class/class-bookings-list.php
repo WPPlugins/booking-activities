@@ -10,7 +10,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 	
 	/**
 	 * Bookings WP_List_Table
-	 * @version 1.14.0
+	 * @version 1.15.16
 	 */
 	class Bookings_List_Table extends WP_List_Table {
 		
@@ -33,8 +33,8 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			
 			parent::__construct( array(
 				/*translator:  */
-				'singular'	=> 'booking',	// Singular name of the listed records
-				'plural'	=> 'bookings',	// Plural name of the listed records
+				'singular'	=> 'booking',  // Singular name of the listed records
+				'plural'	=> 'bookings', // Plural name of the listed records
 				'ajax'		=> false,
 				'screen'	=> 'booking-activities_page_bookacti_bookings'
 			));
@@ -49,7 +49,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		
 		/**
 		 * Get booking list table columns
-		 * @version 1.8.0
+		 * @version 1.15.5
 		 * @access public
 		 * @return array
 		 */
@@ -63,7 +63,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			 * @param array $columns
 			 */
 			$columns = apply_filters( 'bookacti_booking_list_columns', array(
-				'cb'			=> '<input type="checkbox" />',
+//				'cb'			=> '<input type="checkbox" />',
 				'id'			=> esc_html_x( 'id', 'An id is a unique identification number', 'booking-activities' ),
 				'customer'		=> esc_html__( 'Customer', 'booking-activities' ),
 				'email'			=> esc_html__( 'Email', 'booking-activities' ),
@@ -90,7 +90,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			 * @param array $columns
 			 */
 			$columns_order = apply_filters( 'bookacti_booking_list_columns_order', array(
-				10 => 'cb',
+//				10 => 'cb',
 				20 => 'id',
 				30 => 'state',
 				40 => 'payment_status',
@@ -223,7 +223,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		
 		/**
 		 * Get booking list items. Parameters can be passed in the URL.
-		 * @version 1.14.0
+		 * @version 1.15.15
 		 * @access public
 		 * @return array
 		 */
@@ -271,11 +271,16 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			}
 			
 			// Retrieve information about users and stock them into an array sorted by user id
-			$users = bookacti_get_users_data( array( 'include' => $this->user_ids ) );
+			$users = $this->user_ids ? bookacti_get_users_data( array( 'include' => $this->user_ids ) ) : array();
 			$roles_names = bookacti_get_roles();
 			$can_edit_users = current_user_can( 'edit_users' );
 			
 			// Get datetime format
+			$date_format = get_option( 'date_format' );
+			$utc_timezone_obj = new DateTimeZone( 'UTC' );
+			$timezone = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : get_option( 'timezone_string' );
+			try { $timezone_obj = new DateTimeZone( $timezone ); }
+			catch ( Exception $ex ) { $timezone_obj = clone $utc_timezone_obj; }
 			$datetime_format    = bookacti_get_message( 'date_format_long' );
 			$quantity_separator = bookacti_get_message( 'quantity_separator' );
 			
@@ -344,9 +349,10 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 				
 				// Format creation date
 				$creation_date_raw = ! empty( $booking->creation_date ) ? bookacti_sanitize_datetime( $booking->creation_date ) : '';
-				/* translators: Datetime format. Must be adapted to each country. Use wp date_i18n documentation to find the appropriated combinaison https://wordpress.org/support/article/formatting-date-and-time/ */
-				$creation_date = $creation_date_raw ? bookacti_format_datetime( $creation_date_raw, __( 'F d, Y', BOOKACTI_PLUGIN_NAME ) ) : '';
-				$creation_date = $creation_date ? '<span title="' . $booking->creation_date . '">' . $creation_date . '</span>' : '';
+				$creation_date_dt = new DateTime( $creation_date_raw, $utc_timezone_obj );
+				$creation_date_dt->setTimezone( $timezone_obj );
+				$creation_date = $creation_date_raw ? bookacti_format_datetime( $creation_date_dt->format( 'Y-m-d H:i:s' ), $datetime_format ) : '';
+				$creation_date = $creation_date ? '<span title="' . esc_attr( $booking->creation_date ) . '">' . $creation_date . '</span>' : '';
 				
 				// Format customer column
 				// If the customer has an account
@@ -390,9 +396,9 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 				);
 				$primary_data_html = '';
 				if( $primary_data ) {
-					$primary_data_html = '<div class="bookacti-booking-primary-data-container">';
+					$primary_data_html = '<div class="bookacti-primary-data-container">';
 					foreach( $primary_data as $single_primary_data ) {
-						$primary_data_html .= '<span class="bookacti-booking-primary-data">' . $single_primary_data . '</span>';
+						$primary_data_html .= '<span class="bookacti-primary-data">' . $single_primary_data . '</span>';
 					}
 					$primary_data_html .= '</div>';
 				}
@@ -435,7 +441,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			 * Third parties can add or change rows and columns, do your best to optimize your process
 			 * @since 1.6.0
 			 */
-			$booking_list_items = apply_filters( 'bookacti_booking_list_items', $booking_list_items, $bookings, $booking_groups, $displayed_groups, $users, $this );
+			$booking_list_items = apply_filters( 'bookacti_booking_list_items', $booking_list_items, $bookings, $booking_groups, $displayed_groups, $bookings_per_group, $users, $this );
 			
 			foreach( $booking_list_items as $booking_id => $booking_list_item ) {
 				$booking = $booking_list_item[ 'booking_type' ] === 'group' ? $booking_groups[ $booking_list_item[ 'raw_id' ] ] : $bookings[ $booking_list_item[ 'raw_id' ] ];
@@ -458,7 +464,7 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 		
 		/**
 		 * Format filters passed as argument or retrieved via POST or GET
-		 * @version 1.9.0
+		 * @version 1.15.16
 		 * @access public
 		 * @param array $filters_raw
 		 * @param boolean $merge_url_param Merge $filters_raw with URL parameters if not set
@@ -478,7 +484,11 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 				// Specific cases
 				$picked_events = ! empty( $_REQUEST[ 'selected_events' ] ) ? bookacti_format_picked_events( $_REQUEST[ 'selected_events' ] ) : array();
 				
-				if( ! empty( $picked_events[ 0 ][ 'group_id' ] ) )	{ $filters[ 'event_group_id' ] = $picked_events[ 0 ][ 'group_id' ]; }
+				if( ! empty( $picked_events[ 0 ][ 'group_id' ] ) )	{ 
+					$filters[ 'in__event_group_id' ]     = array( $picked_events[ 0 ][ 'group_id' ] );
+					$filters[ 'in__booking_group_date' ] = ! empty( $picked_events[ 0 ][ 'group_date' ] ) ? array( $picked_events[ 0 ][ 'group_date' ] ) : array();
+					
+				}
 				else {
 					if( ! empty( $picked_events[ 0 ][ 'id' ] ) )	{ $filters[ 'event_id' ] = $picked_events[ 0 ][ 'id' ]; }
 					if( ! empty( $picked_events[ 0 ][ 'start' ] ) )	{ $filters[ 'event_start' ] = $picked_events[ 0 ][ 'start' ]; }
@@ -767,6 +777,18 @@ if( ! class_exists( 'Bookings_List_Table' ) ) {
 			if( empty( $this->url ) ) { return $url; }
 			
 			return $this->url;
+		}
+		
+		
+		/**
+		 * Gets a list of CSS classes for the WP_List_Table table tag.
+		 * @since 1.15.5
+		 * @return string[] Array of CSS classes for the table tag.
+		 */
+		protected function get_table_classes() {
+			$classes = parent::get_table_classes();
+			$classes[] = 'bookacti-list-table';
+			return $classes;
 		}
 	}
 }

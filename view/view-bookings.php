@@ -1,7 +1,7 @@
 <?php
 /**
  * Booking list page
- * @version 1.14.0
+ * @version 1.15.19
  */
 
 // Exit if accessed directly
@@ -13,17 +13,15 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	<hr class='wp-header-end'>
 
 	<?php
-	$templates = bookacti_fetch_templates();
+	// Check if the user has available calendars
+	$templates = bookacti_get_templates_data();
 	if( ! $templates ) {
 		$editor_path = 'admin.php?page=bookacti_calendars';
 		$editor_url = admin_url( $editor_path );
 		?>
-			<div id='bookacti-first-template-container' >
+			<div id='bookacti-first-template-container'>
 				<h2>
-					<?php
-					/* translators: %1$s and %2$s delimit the link to Calendar Editor page. */
-					echo sprintf( esc_html__( 'Welcome! It seems you don\'t have any calendar yet. Go to %1$sCalendar Editor%2$s to create your first calendar.', 'booking-activities' ), '<a href="' . esc_url( $editor_url ) . '" >', '</a>' );
-					?>
+					<?php echo sprintf( esc_html__( 'Welcome! It seems you don\'t have any calendar yet. Go to %s to create your first calendar', 'booking-activities' ), '<a href="' . esc_url( $editor_url ) . '" >' . esc_html__( 'Calendar Editor', 'booking-activities' ) . '</a>' ); ?>
 				</h2>
 			</div>
 		</div><!-- end of wp wrap -->
@@ -43,12 +41,22 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	foreach( $templates as $template_id => $template ) {
 		$templates_select_options[ $template_id ] = esc_html( $template[ 'title' ] );
 	}
+	
+	// Format activities from URL
+	$selected_activities = isset( $_REQUEST[ 'activities' ] ) ? bookacti_ids_to_array( $_REQUEST[ 'activities' ] ) : array();
+	
+	$activities = bookacti_fetch_activities_with_templates_association( $available_template_ids );
+	$activities_select_options = array();
+	foreach( $activities as $activity_id => $activity ) {
+		$activities_select_options[ $activity_id ] = ! empty( $activity[ 'title' ] ) ? esc_html( apply_filters( 'bookacti_translate_text', $activity[ 'title' ] ) ) : '';
+	}
 	?>
 	
 	<div id='bookacti-bookings-container' >
 		<div id='bookacti-bookings-filters-container' >
 			<form id='bookacti-booking-list-filters-form' action=''>
 				<input type='hidden' name='page' value='bookacti_bookings'/>
+				<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_get_booking_list' ); ?>'/>
 				<?php
 					// Display sorting data
 					if( ! empty( $_GET[ 'orderby' ] ) || ! empty( $_GET[ 'order_by' ] ) ) {
@@ -72,9 +80,6 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						echo '<input type="hidden" name="group_by" value="' . esc_attr( $_GET[ 'group_by' ] ) . '" />';
 					}
 
-					// Display nonce field
-					wp_nonce_field( 'bookacti_get_booking_list', 'nonce_get_booking_list', false );
-
 					do_action( 'bookacti_before_booking_filters' );
 				?>
 				<div id='bookacti-templates-filter-container' class='bookacti-filter-container' style='<?php if( count( $templates_select_options ) < 2 ) { echo 'display:none;'; } ?>'>
@@ -84,37 +89,36 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<div id='bookacti-templates-filter-content'  class='bookacti-filter-content'>
 					<?php
 						$args = array(
-							'type'		=> 'select',
-							'name'		=> 'templates',
-							'id'		=> 'bookacti-booking-filter-templates',
-							'options'	=> $templates_select_options,
-							'value'		=> count( $selected_templates ) === count( $templates ) ? array() : $selected_templates,
-							'multiple'	=> true
+							'type'        => 'select',
+							'name'        => 'templates',
+							'id'          => 'bookacti-booking-filter-templates',
+							'class'       => 'bookacti-select2-no-ajax', 
+							'attr'        => array( '<select>' => ' data-allow-clear="0"' ),
+							'placeholder' => esc_html__( 'All', 'booking-activities' ),
+							'options'     => $templates_select_options,
+							'value'       => count( $selected_templates ) === count( $templates ) ? array() : $selected_templates,
+							'multiple'    => true
 						);
 						bookacti_display_field( $args );
 					?>
 					</div>
 				</div>
-				<div id='bookacti-activities-filter-container' class='bookacti-filter-container'>
+				<div id='bookacti-activities-filter-container' class='bookacti-filter-container' style='<?php if( count( $activities_select_options ) < 2 ) { echo 'display:none;'; } ?>'>
 					<div class='bookacti-filter-title' >
 						<?php esc_html_e( 'Activities', 'booking-activities' ); ?>
 					</div>
 					<div class='bookacti-filter-content'>
 					<?php
-						// Format activities from URL
-						$activities = bookacti_fetch_activities_with_templates_association( $available_template_ids );
-						$activities_select_options = array();
-						foreach ( $activities as $activity_id => $activity ) {
-							$activities_select_options[ $activity_id ] = ! empty( $activity[ 'title' ] ) ? esc_html( apply_filters( 'bookacti_translate_text', $activity[ 'title' ] ) ) : '';
-						}
-						$selected_activities = isset( $_REQUEST[ 'activities' ] ) ? $_REQUEST[ 'activities' ] : array();
 						$args = array(
-							'type'		=> 'select',
-							'name'		=> 'activities',
-							'id'		=> 'bookacti-booking-filter-activities',
-							'options'	=> $activities_select_options,
-							'value'		=> array_map( 'intval', $selected_activities ),
-							'multiple'	=> true
+							'type'        => 'select',
+							'name'        => 'activities',
+							'id'          => 'bookacti-booking-filter-activities',
+							'class'       => 'bookacti-select2-no-ajax', 
+							'attr'        => array( '<select>' => ' data-allow-clear="0"' ),
+							'placeholder' => esc_html__( 'All', 'booking-activities' ),
+							'options'     => $activities_select_options,
+							'value'       => $selected_activities,
+							'multiple'    => true
 						);
 						bookacti_display_field( $args );
 					?>
@@ -128,21 +132,24 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					<?php
 						// Format status from URL
 						$default_status = get_user_meta( get_current_user_id(), 'bookacti_status_filter', true );
-						$default_status = is_array( $default_status ) ? $default_status : array( 'delivered', 'booked', 'pending', 'cancelled', 'refunded', 'refund_requested' );
+						$default_status = is_array( $default_status ) ? bookacti_str_ids_to_array( $default_status ) : array( 'delivered', 'booked', 'pending', 'cancelled', 'refunded', 'refund_requested' );
 						$statuses = bookacti_get_booking_state_labels();
 						$status_select_options = array();
 						foreach ( $statuses as $status_id => $status ) {
 							$status_select_options[ $status_id ] = esc_html( $status[ 'label' ] );
 						}
-						$selected_status = isset( $_REQUEST[ 'status' ] ) ? $_REQUEST[ 'status' ] : $default_status;
-						$selected_status = is_array( $selected_status ) ? $selected_status : array( $selected_status );
+						$selected_status = isset( $_REQUEST[ 'status' ] ) ? bookacti_str_ids_to_array( $_REQUEST[ 'status' ] ) : array();
+						if( ! $selected_status ) { $selected_status = $default_status; }
 						$args = array(
-							'type'		=> 'select',
-							'name'		=> 'status',
-							'id'		=> 'bookacti-booking-filter-status',
-							'options'	=> $status_select_options,
-							'value'		=> $selected_status,
-							'multiple'	=> true
+							'type'        => 'select',
+							'name'        => 'status',
+							'id'          => 'bookacti-booking-filter-status',
+							'class'       => 'bookacti-select2-no-ajax', 
+							'attr'        => array( '<select>' => ' data-allow-clear="0"' ),
+							'placeholder' => esc_html__( 'All', 'booking-activities' ),
+							'options'     => $status_select_options,
+							'value'       => $selected_status,
+							'multiple'    => true
 						);
 						bookacti_display_field( $args );
 						
@@ -174,7 +181,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					</div>
 					<div class='bookacti-filter-content' >
 					<?php
-						$selected_user = isset( $_REQUEST[ 'user_id' ] ) ? esc_attr( $_REQUEST[ 'user_id' ] ) : '';
+						$selected_user = isset( $_REQUEST[ 'user_id' ] ) ? sanitize_text_field( $_REQUEST[ 'user_id' ] ) : '';
 						$args = apply_filters( 'bookacti_booking_list_user_selectbox_args', array(
 							'name'				=> 'user_id',
 							'id'				=> 'bookacti-booking-filter-customer',
@@ -242,31 +249,32 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 						// Display the booking system
 						$atts = apply_filters( 'bookacti_bookings_booking_system_attributes', array( 
-							'bookings_only'			=> 1,
-							'calendars'				=> $selected_templates,
-							'status'				=> $selected_status,
-							'user_id'				=> $selected_user,
-							'group_categories'		=> array(),
-							'groups_only'			=> 0,
-							'groups_single_events'	=> 1,
-							'method'				=> 'calendar',
-							'id'					=> 'bookacti-booking-system-bookings-page',
-							'start'					=> ! empty( $_REQUEST[ 'from' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'from' ] ) : '',
-							'end'					=> ! empty( $_REQUEST[ 'to' ] ) ? bookacti_sanitize_date( $_REQUEST[ 'to' ] ) : '',
-							'trim'					=> 0, // Doesn't play nicely when dynamically changing bookings
-							'past_events'			=> 1,
-							'past_events_bookable'	=> 1,
-							'check_roles'			=> 0,
-							'auto_load'				=> 0, // Prevent to load on page load to save some performance
-							'picked_events'			=> $picked_events,
-							'tooltip_booking_list'			=> $user_calendar_settings[ 'tooltip_booking_list' ],
-							'tooltip_booking_list_columns'	=> $user_calendar_settings[ 'tooltip_booking_list_columns' ],
-							'display_data'			=> $display_data
+							'bookings_only'                => 1,
+							'calendars'                    => $selected_templates,
+							'status'                       => $selected_status,
+							'user_id'                      => $selected_user,
+							'group_categories'             => array(),
+							'groups_only'                  => 0,
+							'groups_single_events'         => 1,
+							'groups_first_event_only'      => 0,
+							'method'                       => 'calendar',
+							'id'                           => 'bookacti-booking-system-bookings-page',
+							'start'                        => $from,
+							'end'                          => $to,
+							'trim'                         => 0, // Doesn't play nicely when dynamically changing bookings
+							'past_events'                  => 1,
+							'past_events_bookable'         => 1,
+							'check_roles'                  => 0,
+							'auto_load'                    => 0, // Prevent to load on page load to save some performance
+							'picked_events'                => $picked_events,
+							'tooltip_booking_list'         => $user_calendar_settings[ 'tooltip_booking_list' ],
+							'tooltip_booking_list_columns' => $user_calendar_settings[ 'tooltip_booking_list_columns' ],
+							'display_data'                 => $display_data
 						), $user_calendar_settings );
 
 						// Format booking system attributes
 						$atts = bookacti_format_booking_system_attributes( $atts );
-
+						
 						echo bookacti_get_booking_system( $atts );
 					?>
 					<script>

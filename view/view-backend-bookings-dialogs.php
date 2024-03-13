@@ -1,7 +1,7 @@
 <?php 
 /**
  * Backend booking dialogs
- * @version 1.14.0
+ * @version 1.15.5
  */
 
 // Exit if accessed directly
@@ -11,9 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 <div id='bookacti-bookings-calendar-settings-dialog' class='bookacti-backend-dialog bookacti-bookings-dialog' style='display:none;' title='<?php esc_html_e( 'Bookings page calendar settings', 'booking-activities' ); ?>'>
 	<form id='bookacti-bookings-calendar-settings-form'>
 		<input type='hidden' name='action' value='bookactiUpdateBookingsCalendarSettings'/>
-		<?php
-			wp_nonce_field( 'bookacti_update_bookings_calendar_settings', 'nonce_update_bookings_calendar_settings', false );
-		?>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_update_bookings_calendar_settings' ); ?>'/>
 		<div class='bookacti-backend-settings-only-notice bookacti-warning'>
 			<span class='dashicons dashicons-warning'></span>
 			<span>
@@ -50,6 +48,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			/**
 			 * Display the content of the "Display" tab of the "Bookings Calendar" dialog
 			 * @since 1.8.0
+			 * @since 1.15.4
 			 * @param array $params
 			 */
 			function bookacti_fill_bookings_calendar_dialog_display_tab( $params ) {
@@ -83,6 +82,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						$undesired_columns = array( 'events', 'event_id', 'event_title', 'start_date', 'end_date', 'actions' );
 						$event_booking_list_columns = array_diff_key( bookacti_get_user_booking_list_columns_labels(), array_flip( $undesired_columns ) );
 
+						// Push the selected columns at the end of the options in the selected order
+						$event_booking_list_columns_ordered = $event_booking_list_columns;
+						foreach( $params[ 'calendar_data' ][ 'tooltip_booking_list_columns' ] as $col_name ) {
+							if( isset( $event_booking_list_columns_ordered[ $col_name ] ) ) {
+								$col_title = $event_booking_list_columns_ordered[ $col_name ];
+								unset( $event_booking_list_columns_ordered[ $col_name ] );
+								$event_booking_list_columns_ordered[ $col_name ] = $col_title;
+							}
+						}
+						
 						$tooltip_fields = apply_filters( 'bookacti_bookings_calendar_tooltip_fields', array( 
 							'tooltip_booking_list' => array( 
 								'name'  => 'tooltip_booking_list',
@@ -92,13 +101,16 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 								'tip'   => esc_html__( 'Display the event booking list when you mouse over an event.', 'booking-activities' )
 							),
 							'tooltip_booking_list_columns' => array( 
-								'name'    => 'tooltip_booking_list_columns',
-								'type'    => 'select_items',
-								'title'   => esc_html__( 'Preview booking list columns', 'booking-activities' ),
-								'id'      => 'bookacti-event-booking-list-columns',
-								'options' => $event_booking_list_columns,
-								'value'   => $params[ 'calendar_data' ][ 'tooltip_booking_list_columns' ],
-								'tip'     => esc_html__( 'Add the columns in the order they will be displayed.', 'booking-activities' )
+								'name'        => 'tooltip_booking_list_columns',
+								'type'        => 'select',
+								'id'          => 'bookacti-event-booking-list-columns',
+								'class'       => 'bookacti-select2-no-ajax', 
+								'multiple'    => 1,
+								'attr'        => array( '<select>' => ' data-sortable="1"' ),
+								'title'       => esc_html__( 'Preview booking list columns', 'booking-activities' ),
+								'options'     => $event_booking_list_columns_ordered,
+								'value'       => $params[ 'calendar_data' ][ 'tooltip_booking_list_columns' ],
+								'tip'         => esc_html__( 'Add the columns in the order they will be displayed.', 'booking-activities' )
 							)
 						), $params[ 'calendar_data' ] );
 						bookacti_display_fields( $tooltip_fields );
@@ -112,7 +124,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			/**
 			 * Display the content of the "Calendar" tab of the "Bookings Calendar" dialog
 			 * @since 1.8.0
-			 * @version 1.14.0
+			 * @version 1.15.0
 			 * @param array $params
 			 */
 			function bookacti_fill_bookings_calendar_dialog_calendar_tab( $params ) {
@@ -121,10 +133,10 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<fieldset>
 					<legend><?php esc_html_e( 'Working time', 'booking-activities' ); ?></legend>
 					<?php 
-						$agenda_fields = bookacti_get_fullcalendar_fields_default_data( array( 'minTime', 'maxTime' ) );
-						$agenda_fields[ 'minTime' ][ 'value' ] = str_pad( intval( substr( $params[ 'calendar_data' ][ 'minTime' ], 0, 2 ) ) % 24, 2, '0', STR_PAD_LEFT ) . substr( $params[ 'calendar_data' ][ 'minTime' ], 2 );
-						$agenda_fields[ 'maxTime' ][ 'value' ] = str_pad( intval( substr( $params[ 'calendar_data' ][ 'maxTime' ], 0, 2 ) ) % 24, 2, '0', STR_PAD_LEFT ) . substr( $params[ 'calendar_data' ][ 'maxTime' ], 2 );
-						bookacti_display_fields( $agenda_fields );
+						$timeGrid_fields = bookacti_get_fullcalendar_fields_default_data( array( 'slotMinTime', 'slotMaxTime' ) );
+						$timeGrid_fields[ 'slotMinTime' ][ 'value' ] = str_pad( intval( substr( $params[ 'calendar_data' ][ 'slotMinTime' ], 0, 2 ) ) % 24, 2, '0', STR_PAD_LEFT ) . substr( $params[ 'calendar_data' ][ 'slotMinTime' ], 2 );
+						$timeGrid_fields[ 'slotMaxTime' ][ 'value' ] = str_pad( intval( substr( $params[ 'calendar_data' ][ 'slotMaxTime' ], 0, 2 ) ) % 24, 2, '0', STR_PAD_LEFT ) . substr( $params[ 'calendar_data' ][ 'slotMaxTime' ], 2 );
+						bookacti_display_fields( $timeGrid_fields );
 					?>
 				</fieldset>
 			<?php
@@ -145,9 +157,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 <div id='bookacti-change-booking-state-dialog' class='bookacti-backend-dialog bookacti-bookings-dialog' style='display:none;' title='<?php esc_html_e( 'Change booking state', 'booking-activities' ); ?>'>
 	<form id='bookacti-change-booking-state-form'>
-		<?php
-			wp_nonce_field( 'bookacti_change_booking_state', 'nonce_change_booking_state', false );
-		?>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_change_booking_state' ); ?>'/>
 		<fieldset>
 			<legend><?php esc_html_e( 'Booking state', 'booking-activities' ); ?></legend>
 			<div>
@@ -198,9 +208,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 <div id='bookacti-change-booking-quantity-dialog' class='bookacti-backend-dialog bookacti-bookings-dialog' style='display:none;' title='<?php esc_html_e( 'Change booking quantity', 'booking-activities' ); ?>'>
 	<form id='bookacti-change-booking-quantity-form'>
-		<?php
-			wp_nonce_field( 'bookacti_change_booking_quantity', 'nonce_change_booking_quantity', false );
-		?>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_change_booking_quantity' ); ?>'/>
 		<p class='bookacti-dialog-intro' ><?php esc_html_e( 'Input the desired booking quantity:', 'booking-activities' ); ?></p>
 		<?php
 			$booking_qty_fields = apply_filters( 'bookacti_change_booking_quantity_dialog_fields', array(
@@ -226,9 +234,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 <div id='bookacti-delete-booking-dialog' class='bookacti-backend-dialog bookacti-bookings-dialog' style='display:none;' title='<?php esc_html_e( 'Delete a booking', 'booking-activities' ); ?>'>
 	<form id='bookacti-delete-booking-dialog-content'>
 		<input type='hidden' name='action' value='bookactiDeleteBooking'/>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_delete_booking' ); ?>'/>
 		<input type='hidden' name='booking_id' value='0'/>
 		<input type='hidden' name='booking_type' value=''/>
-		<?php wp_nonce_field( 'bookacti_delete_booking', 'nonce_delete_booking' ); ?>
 		<p class='bookacti-dialog-intro bookacti-delete-single-booking-description' >
 			<?php esc_html_e( 'Are you sure to delete this booking permanently?', 'booking-activities' ); ?>
 		</p>
@@ -246,7 +254,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 <div id='bookacti-export-bookings-dialog' class='bookacti-backend-dialog bookacti-bookings-dialog' style='display:none;' title='<?php esc_html_e( 'Export bookings', 'booking-activities' ); ?>'>
 	<form id='bookacti-export-bookings-form'>
-		<?php wp_nonce_field( 'bookacti_export_bookings_url', 'nonce_export_bookings_url', false ); ?>
+		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_export_bookings_url' ); ?>'/>
 		<input type='hidden' name='export_type' value='csv' id='bookacti-export-type-field'/>
 		<div class='bookacti-info'>
 			<span class='dashicons dashicons-info'></span>
@@ -279,7 +287,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		 * Display the content of the "csv" tab of the "Export bookings" dialog
 		 * @param array $args
 		 * @since 1.8.0
-		 * @version 1.8.9
+		 * @version 1.15.4
 		 */
 		function bookacti_fill_export_bookings_csv_tab( $args ) {
 			do_action( 'bookacti_fill_export_bookings_csv_tab_before', $args );
@@ -296,15 +304,29 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			</div>
 			
 			<?php
+			// Push the selected columns at the end of the options in the selected order
+			$export_columns_ordered = $args[ 'export_columns' ];
+			foreach( $args[ 'user_settings' ][ 'csv_columns' ] as $col_name ) {
+				if( isset( $export_columns_ordered[ $col_name ] ) ) {
+					$col_title = $export_columns_ordered[ $col_name ];
+					unset( $export_columns_ordered[ $col_name ] );
+					$export_columns_ordered[ $col_name ] = $col_title;
+				}
+			}
+			
 			$csv_fields = apply_filters( 'bookacti_export_bookings_csv_fields', array(
 				'csv_columns' => array(
-					'type'    => 'select_items',
-					'name'    => 'csv_columns',
-					'title'   => esc_html__( 'Columns to export (ordered)', 'booking-activities' ),
-					'id'      => 'bookacti-csv-columns-to-export',
-					'options' => $args[ 'export_columns' ],
-					'value'   => $args[ 'user_settings' ][ 'csv_columns' ],
-					'tip'     => esc_html__( 'Add the columns you want to export in the order they will be displayed.', 'booking-activities' )
+					'type'        => 'select',
+					'name'        => 'csv_columns',
+					'id'          => 'bookacti-csv-columns-to-export',
+					'class'       => 'bookacti-select2-no-ajax', 
+					'multiple'    => 1,
+					'attr'        => array( '<select>' => ' data-sortable="1"' ),
+					'title'       => esc_html__( 'Columns to export (ordered)', 'booking-activities' ),
+					'placeholder' => esc_html__( 'Search...', 'booking-activities' ),
+					'options'     => $export_columns_ordered,
+					'value'       => $args[ 'user_settings' ][ 'csv_columns' ],
+					'tip'         => esc_html__( 'Add the columns you want to export in the order they will be displayed.', 'booking-activities' )
 				),
 				'csv_raw' => array(
 					'type'  => 'checkbox',
@@ -336,7 +358,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Display the content of the "iCal" tab of the "Export bookings" dialog
 		 * @since 1.8.0
-		 * @version 1.8.9
+		 * @version 1.15.4
 		 * @param array $args
 		 */
 		function bookacti_fill_export_bookings_ical_tab( $args ) {
@@ -402,16 +424,30 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						<span class='dashicons dashicons-info'></span>
 						<span><?php esc_html_e( 'These settings are used for the {booking_list} and {booking_list_raw} tags only.', 'booking-activities' ); ?></span>
 					</div>
-				<?php 
+				<?php
+					// Push the selected columns at the end of the options in the selected order
+					$export_columns_ordered = $args[ 'export_columns' ];
+					foreach( $args[ 'user_settings' ][ 'ical_columns' ] as $col_name ) {
+						if( isset( $export_columns_ordered[ $col_name ] ) ) {
+							$col_title = $export_columns_ordered[ $col_name ];
+							unset( $export_columns_ordered[ $col_name ] );
+							$export_columns_ordered[ $col_name ] = $col_title;
+						}
+					}
+				
 					$ical_booking_list_fields = apply_filters( 'bookacti_export_bookings_ical_booking_list_fields', array(
 						'ical_columns' => array(
-							'type'    => 'select_items',
-							'name'    => 'ical_columns',
-							'title'   => esc_html__( 'Columns (ordered)', 'booking-activities' ),
-							'id'      => 'bookacti-ical-booking-list-columns',
-							'options' => $args[ 'export_columns' ],
-							'value'   => $args[ 'user_settings' ][ 'ical_columns' ],
-							'tip'     => esc_html__( 'Add the columns in the order you want them to appear when using the {booking_list} or {booking_list_raw} tags.', 'booking-activities' )
+							'type'        => 'select',
+							'name'        => 'ical_columns',
+							'id'          => 'bookacti-ical-booking-list-columns',
+							'class'       => 'bookacti-select2-no-ajax', 
+							'multiple'    => 1,
+							'attr'        => array( '<select>' => ' data-sortable="1"' ),
+							'placeholder' => esc_html__( 'Search...', 'booking-activities' ),
+							'title'       => esc_html__( 'Columns (ordered)', 'booking-activities' ),
+							'options'     => $export_columns_ordered,
+							'value'       => $args[ 'user_settings' ][ 'ical_columns' ],
+							'tip'         => esc_html__( 'Add the columns in the order you want them to appear when using the {booking_list} or {booking_list_raw} tags.', 'booking-activities' )
 						),
 						'ical_raw' => array(
 							'type'  => 'checkbox',

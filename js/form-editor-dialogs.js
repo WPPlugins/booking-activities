@@ -52,7 +52,7 @@ function bookacti_init_form_editor_actions() {
 /**
  * Update Form Meta
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.15.13
  */
 function bookacti_dialog_update_form_meta() {
 	var form_id	= $j( '#bookacti-form-id' ).val();
@@ -60,7 +60,7 @@ function bookacti_dialog_update_form_meta() {
 	// Set the dialog title
 	var dialog_title_raw = $j.trim( $j( '#bookacti-form-meta-dialog' ).dialog( 'option', 'title' ).replace( /\(.*?\)/, '' ) );
 	$j( '#bookacti-form-meta-dialog' ).dialog({ 
-		title: dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + form_id + ')'
+		"title": dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + form_id + ')'
 	});
 	
 	// Fill field id
@@ -91,7 +91,7 @@ function bookacti_dialog_update_form_meta() {
 					if( tinyMCE ) { tinyMCE.triggerSave(); }
 				}
 				
-				var data = $j( 'form#bookacti-update-form-meta-form' ).serializeObject();
+				var data = bookacti_serialize_object( $j( 'form#bookacti-update-form-meta-form' ) );
 				
 				// Display a loader
 				bookacti_form_editor_enter_loading_state();
@@ -136,7 +136,7 @@ function bookacti_dialog_update_form_meta() {
 /**
  * Insert form field
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.5
  */
 function bookacti_dialog_insert_form_field() {
 	// Select the first available field
@@ -149,21 +149,17 @@ function bookacti_dialog_insert_form_field() {
 		[{
 			text: bookacti_localized.dialog_button_ok,			
 			click: function() { 
-				var form_id		= $j( '#bookacti-form-id' ).val();
-				var field_name	= $j( '#bookacti-field-to-insert' ).val();
-				var nonce		= $j( '#nonce_insert_form_field' ).val();
+				var form_id    = $j( '#bookacti-form-id' ).val();
+				var field_name = $j( '#bookacti-field-to-insert' ).val();
+				var nonce      = $j( '#bookacti-insert-form-field-form input[name="nonce"]' ).val();
 				if( ! field_name || ! form_id || ! nonce ) { return; }
 				
 				// Clear errors
-				$j( '#bookacti-insert-form-field-dialog' ).find( '.bookacti-loading-alt,.bookacti-notices' ).remove();
+				$j( '#bookacti-insert-form-field-dialog' ).find( '.bookacti-notices' ).remove();
 				
 				// Display a loader
 				bookacti_form_editor_enter_loading_state();
-				var loading_div = '<div class="bookacti-loading-alt">' 
-									+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
-									+ '<span class="bookacti-loading-alt-text" >' + bookacti_localized.loading + '</span>'
-								+ '</div>';
-				$j( '#bookacti-insert-form-field-dialog' ).append( loading_div );
+				bookacti_add_loading_html( $j( '#bookacti-insert-form-field-dialog' ) );
 				
 				$j.ajax({
 					url: ajaxurl,
@@ -189,7 +185,7 @@ function bookacti_dialog_insert_form_field() {
 							
 							// Prevent this field from being inserted again (if unique)
 							$j( '#bookacti-field-to-insert option[value="' + field_name + '"][data-unique="1"]' ).attr( 'disabled', true );
-							$j( '#bookacti-field-to-insert' ).val( $j( '#bookacti-field-to-insert option:not([disabled]):first' ).val() );
+							$j( '#bookacti-field-to-insert' ).val( $j( '#bookacti-field-to-insert option:not([disabled]):first' ).val() ).trigger( 'change' );
 							
 							$j( '#bookacti-form-editor' ).trigger( 'bookacti_field_inserted', [ response.field_id, field_name ] );
 							
@@ -211,7 +207,7 @@ function bookacti_dialog_insert_form_field() {
 					},
 					complete: function() {
 						$j( '#bookacti-insert-form-field-dialog .bookacti-notices' ).show();
-						$j( '#bookacti-insert-form-field-dialog .bookacti-loading-alt' ).remove();
+						bookacti_remove_loading_html( $j( '#bookacti-insert-form-field-dialog' ) );
 						bookacti_form_editor_exit_loading_state();
 					}
 				});
@@ -227,7 +223,7 @@ function bookacti_dialog_insert_form_field() {
 /**
  * Remove form field
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.15.5
  * @param {int} field_id
  * @param {string} field_name
  */
@@ -235,7 +231,7 @@ function bookacti_dialog_remove_form_field( field_id, field_name ) {
 	// Set the dialog title
 	var dialog_title_raw = $j.trim( $j( '#bookacti-remove-form-field-dialog' ).dialog( 'option', 'title' ).replace( /\(.*?\)/, '' ) );
 	$j( '#bookacti-remove-form-field-dialog' ).dialog({ 
-		title: dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + field_id + ')'
+		"title": dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + field_id + ')'
 	});
 	
 	// Add the buttons
@@ -245,7 +241,7 @@ function bookacti_dialog_remove_form_field( field_id, field_name ) {
 			text: bookacti_localized.dialog_button_ok,			
 			click: function() { 
 				
-				var nonce = $j( '#nonce_remove_form_field' ).val();
+				var nonce = $j( '#bookacti-remove-form-field-form input[name="nonce"]' ).val();
 				if( ! field_id || ! nonce ) { return; }
 				
 				// Display a loader
@@ -303,7 +299,7 @@ function bookacti_dialog_remove_form_field( field_id, field_name ) {
 /**
  * Update Form Field
  * @since 1.5.0
- * @version 1.8.0
+ * @version 1.15.13
  * @param {int} field_id
  * @param {string} field_name
  */
@@ -314,7 +310,7 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 		var dialog_title_raw = $j.type( dialog_title_current ) === 'string' ? $j.trim( dialog_title_current.replace( /\(.*?\)/, '' ) ) : '';
 		if( dialog_title_raw ) {
 			$j( '#bookacti-form-field-dialog-' + field_name ).dialog({ 
-				title: dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + field_id + ')'
+				"title": dialog_title_raw + ' (' + bookacti_localized.edit_id + ': ' + field_id + ')'
 			});
 		}
 	}
@@ -342,26 +338,19 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 			text: bookacti_localized.dialog_button_ok,			
 			click: function() { 
 				// Clear errors
-				$j( '#bookacti-form-field-dialog-' + field_name ).find( '.bookacti-loading-alt,.bookacti-notices' ).remove();
+				$j( '#bookacti-form-field-dialog-' + field_name ).find( '.bookacti-notices' ).remove();
 				
 				// Save tineMCE editors content 
 				if( typeof tinyMCE !== 'undefined' ) { 
 					if( tinyMCE ) { tinyMCE.triggerSave(); }
 				}
 				
-				// Prepare the fields
-				$j( 'form#bookacti-form-field-form-' + field_name + ' select[multiple].bookacti-items-select-box option' ).prop( 'selected', true );
-				
-				var data = $j( 'form#bookacti-form-field-form-' + field_name ).serializeObject();
+				var data = bookacti_serialize_object( $j( 'form#bookacti-form-field-form-' + field_name ) );
 				var is_visible = $j( '#bookacti-form-editor-field-' + field_id + ' .bookacti-form-editor-field-body' ).is( ':visible' );
 				
 				// Display a loader
 				bookacti_form_editor_enter_loading_state();
-				var loading_div = '<div class="bookacti-loading-alt">' 
-									+ '<img class="bookacti-loader" src="' + bookacti_localized.plugin_path + '/img/ajax-loader.gif" title="' + bookacti_localized.loading + '" />'
-									+ '<span class="bookacti-loading-alt-text" >' + bookacti_localized.loading + '</span>'
-								+ '</div>';
-				$j( '#bookacti-form-field-dialog-' + field_name ).append( loading_div );
+				bookacti_add_loading_html( $j( '#bookacti-form-field-dialog-' + field_name ) );
 				
 				$j.ajax({
 					url: ajaxurl,
@@ -404,7 +393,7 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 					},
 					complete: function() {
 						$j( '#bookacti-form-field-dialog-' + field_name + ' .bookacti-notices' ).show();
-						$j( '#bookacti-form-field-dialog-' + field_name + ' .bookacti-loading-alt' ).remove();
+						bookacti_remove_loading_html( $j( '#bookacti-form-field-dialog-' + field_name ) );
 						bookacti_form_editor_exit_loading_state();
 					}
 				});
@@ -421,7 +410,7 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 				}
 				
 				$j( 'form#bookacti-form-field-form-' + field_name + ' input[name="action"]' ).val( 'bookactiResetFormField' );
-				var data = $j( 'form#bookacti-form-field-form-' + field_name ).serializeObject();
+				var data = bookacti_serialize_object( $j( 'form#bookacti-form-field-form-' + field_name ) );
 				var is_visible = $j( '#bookacti-form-editor-field-' + field_id + ' .bookacti-form-editor-field-body' ).is( ':visible' );
 				
 				// Display a loader
@@ -480,13 +469,10 @@ function bookacti_dialog_update_form_field( field_id, field_name ) {
 /**
  * Export events
  * @since 1.6.0
- * @version 1.8.0
+ * @version 1.15.5
  * @param {int} form_id
  */
 function bookacti_dialog_export_events( form_id ) {
-	// Reset error notices
-	$j( '#bookacti-export-events-dialog .bookacti-notices' ).remove();
-	
 	// Fill the field
 	$j( '#bookacti_export_events_url_secret' ).val( $j( '#bookacti_export_events_url_secret' ).data( 'value' ) );
 	
@@ -495,8 +481,7 @@ function bookacti_dialog_export_events( form_id ) {
 		// OK button   
 		[{
 			text: bookacti_localized.dialog_button_ok,			
-			click: function() { 
-				
+			click: function() {
 				// Reset error notices
 				$j( '#bookacti-export-events-dialog .bookacti-notices' ).remove();
 				
@@ -510,7 +495,7 @@ function bookacti_dialog_export_events( form_id ) {
 			text: bookacti_localized.dialog_button_reset,
 			'class': 'bookacti-dialog-delete-button bookacti-dialog-left-button',
 			click: function() { 
-				var nonce = $j( '#nonce_reset_export_events_url' ).val();
+				var nonce = $j( '#bookacti-export-events-form input[name="nonce"]' ).val();
 				if( ! form_id || ! nonce ) { return; }
 				
 				// Reset error notices

@@ -77,6 +77,7 @@ add_filter( 'bookacti_translate_text_external', 'bookacti_translate_external_tex
 /**
  * Get active locales with plugin
  * @since 1.14.0
+ * @version 1.15.12
  * @global array $q_config
  * @param array $locales
  * @param boolean $with_locale
@@ -88,6 +89,7 @@ function bookacti_active_locales_with_plugin( $locales, $with_locale ) {
 	if( $plugin === 'wpml' ) {
 		$languages = apply_filters( 'wpml_active_languages', array() );
 		if( $languages ) {
+			$locales = array();
 			foreach( $languages as $lang_code => $locale_data ) {
 				if( $locale_data[ 'active' ] ) { $locales[] = $with_locale ? $locale_data[ 'default_locale' ] : $lang_code; }
 			}
@@ -95,10 +97,13 @@ function bookacti_active_locales_with_plugin( $locales, $with_locale ) {
 	} 
 	else if( $plugin === 'qtranslate' ) {
 		$languages = function_exists( 'qtranxf_getSortedLanguages' ) ? qtranxf_getSortedLanguages() : array();
-		if( $languages && $with_locale ) {
-			global $q_config;
-			foreach( $languages as $i => $lang_code ) {
-				if( ! empty( $q_config[ 'locale' ][ $lang_code ] ) ) { $languages[ $i ] = $q_config[ 'locale' ][ $lang_code ]; }
+		if( $languages ) {
+			$locales = $languages;
+			if( $with_locale ) {
+				global $q_config;
+				foreach( $locales as $i => $lang_code ) {
+					if( ! empty( $q_config[ 'locale' ][ $lang_code ] ) ) { $locales[ $i ] = $q_config[ 'locale' ][ $lang_code ]; }
+				}
 			}
 		}
 	}
@@ -179,6 +184,7 @@ add_filter( 'bookacti_site_default_locale', 'bookacti_site_default_locale_with_p
 /**
  * Add WPML settings section
  * @since 1.14.0
+ * @version 1.15.15
  */
 function bookacti_add_wpml_settings_section() {
 	if( bookacti_get_translation_plugin() !== 'wpml' ) { return; }
@@ -187,7 +193,12 @@ function bookacti_add_wpml_settings_section() {
 		'bookacti_settings_section_wpml_general',
 		'WPML',
 		'bookacti_settings_section_wpml_general_callback',
-		'bookacti_general_settings'
+		'bookacti_general_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-wpml-general'
+		)
 	);
 	
 	add_settings_field( 
@@ -204,6 +215,7 @@ add_action( 'bookacti_add_settings', 'bookacti_add_wpml_settings_section' );
 /**
  * Register all translatable texts - on WPML String Translation page
  * @since 1.14.0
+ * @version 1.15.9
  */
 function bookacti_wpml_controller_register_all_translatable_texts() {
 	// Make sure we are on WPML String Translation page, "Booking Activities" domain, and register_all parameter is set to "1"
@@ -214,12 +226,13 @@ function bookacti_wpml_controller_register_all_translatable_texts() {
 	$texts = bookacti_get_translatable_texts();
 	
 	if( $texts ) {
+		$default_lang_code = bookacti_get_site_default_locale( false );
 		foreach( $texts as $text ) {
 			$string_value  = ! empty( $text[ 'value' ] ) ? $text[ 'value' ] : '';
 			$string_domain = ! empty( $text[ 'domain' ] ) ? $text[ 'domain' ] : 'Booking Activities';
 			$string_name   = ! empty( $text[ 'string_name' ] ) ? $text[ 'string_name' ] : $string_value;
 			if( $string_value && is_string( $string_value ) ) {
-				do_action( 'wpml_register_single_string', $string_domain, $string_name, $string_value );
+				do_action( 'wpml_register_single_string', $string_domain, $string_name, $string_value, false, $default_lang_code );
 			}
 		}
 	}

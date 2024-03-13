@@ -5,31 +5,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
  * Send a new status notification for a booking attached to an order item
  * @since 1.9.0
- * @version 1.14.1
+ * @version 1.15.8
  * @param array $order_item_booking
  * @param string $new_status
  * @param WC_Order $order
  * @param boolean $forced True to ignore the checks and send the notifications in any cases
+ * @param boolean $is_new_order 
  */
-function bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_status, $order, $forced = false ) {
-	$action = isset( $_REQUEST[ 'action' ] ) ? sanitize_title_with_dashes( $_REQUEST[ 'action' ] ) : '';
-	
-	// Check if the administrator must be notified
-	// If the booking status is pending or booked, notify administrator, unless if the administrator made this change
-	$notify_admin = 0;
-	if(	 in_array( $new_status, array( 'booked', 'pending' ) )
-	&& ! in_array( $action, array( 'woocommerce_mark_order_status', 'editpost' ) ) ) {
-		$admin_notification = bookacti_get_notification_settings( 'admin_new_booking' );
-		$notify_admin = ! empty( $admin_notification[ 'active_with_wc' ] ) ? 1 : 0;
-	}
-	
-	// Check if the customer must be notified
-	$customer_notification = bookacti_get_notification_settings( 'customer_' . $new_status . '_booking' );
-	$notify_customer = ! empty( $customer_notification[ 'active_with_wc' ] ) ? 1 : 0;
-	
-	// If nobody needs to be notified, do nothing
-	if( ! $notify_admin && ! $notify_customer ) { return; }
-	
+function bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_status, $order, $forced = false, $is_new_order = false ) {
 	// Get order current status
 	if( is_numeric( $order ) ) { $order = wc_get_order( $order ); }
 	$order_status = $order ? $order->get_status() : '';
@@ -49,6 +32,20 @@ function bookacti_wc_send_order_item_booking_status_notification( $order_item_bo
 	$old_status = $order_item_booking[ 'type' ] === 'group' ? $order_item_booking[ 'bookings' ][ 0 ]->group_state : $order_item_booking[ 'bookings' ][ 0 ]->state;
 	if( $old_status === $new_status && ! $forced ) { return; }
 	
+	// Check if the administrator must be notified
+	// If the booking status is pending or booked, notify administrator, unless if the administrator made this change
+	$action = isset( $_REQUEST[ 'action' ] ) ? sanitize_title_with_dashes( $_REQUEST[ 'action' ] ) : '';
+	$notify_admin = 0;
+	if(  in_array( $new_status, bookacti_get_active_booking_states(), true )
+	&& ! in_array( $action, array( 'woocommerce_mark_order_status', 'editpost' ) ) ) {
+		$admin_notification = bookacti_get_notification_settings( 'admin_new_booking' );
+		$notify_admin = ! empty( $admin_notification[ 'active_with_wc' ] ) ? 1 : 0;
+	}
+	
+	// Check if the customer must be notified
+	$customer_notification = bookacti_get_notification_settings( 'customer_' . $new_status . '_booking' );
+	$notify_customer = ! empty( $customer_notification[ 'active_with_wc' ] ) ? 1 : 0;
+	
 	$notification_args = apply_filters( 'bookacti_wc_order_item_booking_status_notification_args', array(), $order_item_booking, $new_status, $order, $forced );
 	
 	// Send a booking confirmation to the customer
@@ -57,17 +54,18 @@ function bookacti_wc_send_order_item_booking_status_notification( $order_item_bo
 	}
 
 	// Notify administrators that a new booking has been made
-	if( $notify_admin ) {
+	if( $notify_admin && $is_new_order ) {
 		bookacti_send_notification( 'admin_new_booking', $order_item_booking[ 'id' ], $order_item_booking[ 'type' ], $notification_args );
 	}
 	
-	do_action( 'bookacti_wc_send_order_item_booking_status_notification', $order_item_booking, $new_status, $order, $forced );
+	do_action( 'bookacti_wc_send_order_item_booking_status_notification', $order_item_booking, $new_status, $order, $forced, $is_new_order, $notification_args );
 }
 
 
 /**
  * Send one notification per booking to admin and customer when an order contining bookings is made or when its status changes
  * @since 1.9.0 (was bookacti_send_notification_when_order_status_changes)
+ * @version 1.15.10
  * @param array $order_item_booking
  * @param array $sanitized_data
  * @param WC_Order $order
@@ -75,9 +73,33 @@ function bookacti_wc_send_order_item_booking_status_notification( $order_item_bo
  * @param array $where
  */
 function bookacti_wc_send_notification_when_order_item_booking_status_changes( $order_item_booking, $sanitized_data, $order, $new_data, $where ) {
-	if( empty( $sanitized_data[ 'status' ] ) ) { return; }
-	$new_status = $sanitized_data[ 'status' ];
-	bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_status, $order );
+	if( empty( $sanitized_data[ 'status' ] ) || ( isset( $new_data[ 'send_notifications' ] ) && ! $new_data[ 'send_notifications' ] ) ) { return; }
+	$new_booking_status = $sanitized_data[ 'status' ];
+	
+	if( empty( $new_data[ 'is_order_completed' ] ) ) {
+		$is_new_order = ! empty( $new_data[ 'is_new_order' ] );
+		bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_booking_status, $order, false, $is_new_order );
+	} 
+	
+	// If the order is completed, differ the notifications to a hook that let us know what was the old order status (woocommerce_order_status_changed)
+	else {
+		$order_id_check = intval( $order->get_id() );
+		
+		/**
+		 * Send booking notifications when an order is completed
+		 * @since 1.15.10
+		 * @param int $order_id
+		 * @param string $old_status
+		 * @param string $new_status
+		 * @param WC_Order $order
+		 */
+		add_action( 'woocommerce_order_status_changed', function( $order_id, $old_order_status, $new_order_status, $order = null ) use ( $order_item_booking, $new_booking_status, $order_id_check ) {
+			if( $new_order_status !== 'completed' || $order_id_check !== intval( $order_id ) ) { return; }
+			if( ! $order ) { $order = wc_get_order( $order_id ); }
+			$is_new_order = ! $old_order_status || in_array( $old_order_status, array( 'pending', 'failed', 'checkout-draft' ), true );
+			bookacti_wc_send_order_item_booking_status_notification( $order_item_booking, $new_booking_status, $order, false, $is_new_order );
+		}, 5, 4 );
+	}
 }
 add_action( 'bookacti_wc_order_item_booking_updated', 'bookacti_wc_send_notification_when_order_item_booking_status_changes', 10, 5 );
 
@@ -194,7 +216,7 @@ add_filter( 'woocommerce_email_order_items_args', 'bookacti_wc_email_order_item_
 /**
  * Add WC notifications tags descriptions
  * @since 1.6.0
- * @version 1.12.7
+ * @version 1.15.19
  * @param array $tags
  * @param int $notification_id
  * @return array
@@ -203,9 +225,12 @@ function bookacti_wc_notifications_tags( $tags, $notification_id ) {
 	if( strpos( $notification_id, 'refund' ) !== false ) {
 		$tags[ '{refund_coupon_code}' ] = esc_html__( 'The WooCommerce coupon code generated when the booking was refunded.', 'booking-activities' );
 	}
-	$tags[ '{product_id}' ] = esc_html__( 'The order item product ID.', 'booking-activities' );
-	$tags[ '{product_title}' ] = esc_html__( 'The order item title.', 'booking-activities' );
-	$tags[ '{price}' ] = esc_html__( 'Booking price, with currency.', 'booking-activities' );
+	
+	$tags[ '{product_id}' ]           = esc_html__( 'The order item product ID.', 'booking-activities' );
+	$tags[ '{product_title}' ]        = esc_html__( 'The order item title.', 'booking-activities' );
+	$tags[ '{order_status}' ]         = esc_html__( 'The order status.', 'booking-activities' );
+	$tags[ '{order_payment_status}' ] = esc_html__( 'The order payment status (Paid or Owed).', 'booking-activities' );
+	
 	return $tags;
 }
 add_filter( 'bookacti_notifications_tags', 'bookacti_wc_notifications_tags', 15, 2 );
@@ -214,7 +239,7 @@ add_filter( 'bookacti_notifications_tags', 'bookacti_wc_notifications_tags', 15,
 /**
  * Set WC notifications tags values
  * @since 1.6.0
- * @version 1.14.0
+ * @version 1.15.19
  * @param array $tags
  * @param object $booking
  * @param string $booking_type
@@ -240,13 +265,18 @@ function bookacti_wc_notifications_tags_values( $tags, $booking, $booking_type, 
 	$item_id         = $item->get_id();
 	$product_id      = $item->get_variation_id() ? $item->get_variation_id() : $item->get_product_id();
 	$order_id        = $item->get_order_id();
+	$order           = $item->get_order();
 	$order_item_name = $item->get_name();
-	$tags[ '{product_id}' ]    = $product_id ? $product_id : '';
-	$tags[ '{product_title}' ] = $order_item_name !== '' ? apply_filters( 'bookacti_translate_text_external', $order_item_name, '', true, array( 'domain' => 'woocommerce', 'object_type' => 'order_item', 'object_id' => $item_id, 'field' => 'title', 'order_id' => $order_id ) ) : $order_item_name;
+	$item_price      = (float) $item->get_total() + (float) $item->get_total_tax();
+	$currency        = $order->get_currency();
+	$currency_symbol = $currency ? get_woocommerce_currency_symbol( $currency ) : '';
 	
-	$item_price = (float) $item->get_total() + (float) $item->get_total_tax();
-	$currency = get_post_meta( $booking->order_id, '_order_currency', true );
-	$tags[ '{price}' ]	= $currency ? wc_price( $item_price, array( 'currency' => $currency ) ) : $item_price;
+	$tags[ '{product_id}' ]           = $product_id ? $product_id : '';
+	$tags[ '{product_title}' ]        = $order_item_name !== '' ? apply_filters( 'bookacti_translate_text_external', $order_item_name, '', true, array( 'domain' => 'woocommerce', 'object_type' => 'order_item', 'object_id' => $item_id, 'field' => 'title', 'order_id' => $order_id ) ) : $order_item_name;
+	$tags[ '{order_status}' ]         = wc_get_order_status_name( $order->get_status() );
+	$tags[ '{order_payment_status}' ] = $order->get_date_paid() ? esc_html__( 'Paid', 'booking-activities' ) : esc_html__( 'Owed', 'booking-activities' );
+	$tags[ '{price}' ]                = bookacti_format_price( $item_price, array( 'currency_symbol' => $currency_symbol ) );
+	$tags[ '{price_raw}' ]            = $item_price;
 	
 	if( strpos( $notification[ 'id' ], 'refund' ) !== false ) {
 		$coupon_code = '';
@@ -331,7 +361,7 @@ add_filter( 'bookacti_send_group_of_events_cancelled_notification_count', 'booka
 
 /**
  * Add WC message to the refund requested notification sent to administrators
- * @version 1.8.6
+ * @since 1.15.17 (was bookacti_woocommerce_add_refund_request_email_message)
  * @param array $notification
  * @param array $tags
  * @param string $locale
@@ -340,12 +370,12 @@ add_filter( 'bookacti_send_group_of_events_cancelled_notification_count', 'booka
  * @param array $args
  * @return array
  */
-function bookacti_woocommerce_add_refund_request_email_message( $notification, $tags, $locale, $booking, $booking_type, $args ) {
+function bookacti_wc_add_refund_request_email_message( $notification, $tags, $locale, $booking, $booking_type, $args ) {
 	if( strpos( $notification[ 'id' ], 'admin_refund_requested' ) === false || empty( $booking->order_id ) ) { return $notification; }
 	
 	$go_to_order =	'<div style="background-color: #f5faff; padding: 10px; border: 1px solid #abc; margin-bottom: 30px;" >' 
 						. esc_html__( 'Click here to go to the order page and process the refund:', 'booking-activities' ) 
-						. ' <a href="' . admin_url( 'post.php?post=' . absint( $booking->order_id ) . '&action=edit' ) . '" target="_blank" >' 
+						. ' <a href="' . \Automattic\WooCommerce\Utilities\OrderUtil::get_order_admin_edit_url( absint( $booking->order_id ) ) . '" target="_blank" >' 
 							. esc_html__( 'Go to refund page', 'booking-activities' ) 
 						. '</a>'
 					. '</div>';
@@ -353,7 +383,7 @@ function bookacti_woocommerce_add_refund_request_email_message( $notification, $
 	$notification[ 'email' ][ 'message' ] = $go_to_order . $notification[ 'email' ][ 'message' ];
 	return $notification;
 }
-add_filter( 'bookacti_notification_data', 'bookacti_woocommerce_add_refund_request_email_message', 10, 6 );
+add_filter( 'bookacti_notification_data', 'bookacti_wc_add_refund_request_email_message', 10, 6 );
 
 
 /**

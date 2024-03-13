@@ -308,7 +308,7 @@ function bookacti_display_form( $form_id, $instance_id = '', $context = 'display
 /**
  * Get form fields array
  * @since 1.5.4
- * @version 1.14.0
+ * @version 1.15.0
  * @param int $form_id
  * @param boolean $active_only   Whether to fetch only active fields. Default "true".
  * @param boolean $index_by_name Whether to index by name. Else, indexed by field id.
@@ -325,8 +325,7 @@ function bookacti_get_form_fields_data( $form_id, $active_only = true, $index_by
 			// Get fields meta
 			$fields_meta = bookacti_get_metadata( 'form_field', array_keys( $fields ) );
 
-			// Add form field metadata and 
-			// Format form fields
+			// Add form field metadata
 			$fields_data_by_id = array();
 			foreach( $fields as $field_id => $field ) {
 				// Add field-specific data
@@ -576,7 +575,7 @@ function bookacti_get_default_form_fields_data( $field_name = '', $context = 'vi
  * Get fields metadata
  * @see bookacti_format_form_field_data to properly format your array
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.19
  * @param string $field_name
  * @param string $context 'view' or 'edit'
  * @return array
@@ -617,6 +616,7 @@ function bookacti_get_default_form_fields_meta( $field_name = '', $context = 'vi
 			'group_categories'               => array( 'none' ),
 			'groups_only'                    => 0,
 			'groups_single_events'           => 0,
+			'groups_first_event_only'        => 0,
 			'multiple_bookings'              => 0,
 			'bookings_only'                  => 0,
 			'status'                         => array(),
@@ -633,8 +633,8 @@ function bookacti_get_default_form_fields_meta( $field_name = '', $context = 'vi
 			'when_perform_form_action'       => 'on_submit',
 			'redirect_url_by_activity'       => array(),
 			'redirect_url_by_group_category' => array(),
-			'minTime'                        => '00:00',
-			'maxTime'                        => '00:00'
+			'slotMinTime'                    => '00:00',
+			'slotMaxTime'                    => '00:00'
 		),
 		'login' => array(
 			'automatic_login'        => 1,
@@ -696,7 +696,7 @@ function bookacti_get_available_form_action_triggers() {
 /**
  * Format field data according to its type
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.19
  * @param array|string $raw_field_data
  * @param $context "view" or "edit"
  * @return array
@@ -714,7 +714,7 @@ function bookacti_format_form_field_data( $raw_field_data, $context = 'view' ) {
 	
 	// Format field-specific data and metadata
 	if( $raw_field_data[ 'name' ] === 'calendar' ) {
-		$booleans_to_check = array( 'groups_only', 'groups_single_events', 'multiple_bookings', 'bookings_only', 'trim', 'past_events', 'past_events_bookable' );
+		$booleans_to_check = array( 'groups_only', 'groups_single_events', 'groups_first_event_only', 'multiple_bookings', 'bookings_only', 'trim', 'past_events', 'past_events_bookable' );
 		foreach( $booleans_to_check as $key ) {
 			if( ! isset( $raw_field_data[ $key ] ) ) { continue; }
 			$field_meta[ $key ] = in_array( $raw_field_data[ $key ], array( 1, '1', true, 'true', 'yes', 'ok' ), true ) ? 1 : 0;
@@ -842,7 +842,7 @@ function bookacti_format_form_field_data( $raw_field_data, $context = 'view' ) {
 	} else if( $raw_field_data[ 'name' ] === 'quantity' ) {
 	} else if( $raw_field_data[ 'name' ] === 'terms' ) {
 		// Format common values (specific cases)
-		$field_data[ 'label' ] = $raw_field_data[ 'label' ];
+		$field_data[ 'label' ] = isset( $raw_field_data[ 'label' ] ) && is_string( $raw_field_data[ 'label' ] ) ? sanitize_text_field( stripslashes( $raw_field_data[ 'label' ] ) ) : $default_data[ 'label' ];
 		
 	} else if( $raw_field_data[ 'name' ] === 'submit' ) {
 		// Format Submit button label
@@ -902,7 +902,7 @@ function bookacti_format_form_field_data( $raw_field_data, $context = 'view' ) {
 /**
  * Sanitize field data according to its type
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.19
  * @param array|string $raw_field_data
  * @return array
  */
@@ -920,7 +920,7 @@ function bookacti_sanitize_form_field_data( $raw_field_data ) {
 	
 	// Sanitize field-specific data and metadata
 	if( $raw_field_data[ 'name' ] === 'calendar' ) {
-		$booleans_to_check = array( 'groups_only', 'groups_single_events', 'multiple_bookings', 'bookings_only', 'trim', 'past_events', 'past_events_bookable' );
+		$booleans_to_check = array( 'groups_only', 'groups_single_events', 'groups_first_event_only', 'multiple_bookings', 'bookings_only', 'trim', 'past_events', 'past_events_bookable' );
 		foreach( $booleans_to_check as $key ) {
 			if( ! isset( $raw_field_data[ $key ] ) ) { $field_meta[ $key ] = $default_meta[ $key ]; continue; }
 			$field_meta[ $key ] = in_array( $raw_field_data[ $key ], array( 1, '1', true, 'true', 'yes', 'ok' ), true ) ? 1 : 0;
@@ -1104,10 +1104,10 @@ function bookacti_sanitize_form_field_values( $values, $field_type = '' ) {
 	
 	// Login fields
 	if( $field_type === 'login' ) {
-		$sanitized_values[ 'email' ]	= ! empty( $values[ 'email' ] ) ? sanitize_email( stripslashes( $values[ 'email' ] ) ) : '';
-		$sanitized_values[ 'password' ]	= ! empty( $values[ 'password' ] ) ? trim( stripslashes( $values[ 'password' ] ) ) : '';
+		$sanitized_values[ 'email' ]             = ! empty( $values[ 'email' ] ) ? sanitize_email( stripslashes( $values[ 'email' ] ) ) : '';
+		$sanitized_values[ 'password' ]          = ! empty( $values[ 'password' ] ) ? trim( stripslashes( $values[ 'password' ] ) ) : '';
 		$sanitized_values[ 'password_strength' ] = ! empty( $values[ 'password_strength' ] ) ? intval( $values[ 'password_strength' ] ) : 1;
-		$sanitized_values[ 'remember' ] = ! empty( $values[ 'remember' ] ) ? 1 : 0;
+		$sanitized_values[ 'remember' ]          = ! empty( $values[ 'remember' ] ) ? 1 : 0;
 		
 		$login_types = bookacti_get_login_type_field_default_options( array(), 'edit' );
 		$sanitized_values[ 'login_type' ] = ! empty( $values[ 'login_type' ] ) && in_array( $values[ 'login_type' ], array_keys( $login_types ), true ) ? $values[ 'login_type' ] : '';
@@ -1144,10 +1144,10 @@ function bookacti_display_form_field( $field, $instance_id = '', $context = 'dis
 	$field_id	= ! empty( $field[ 'id' ] ) ? esc_attr( $field[ 'id' ] ) : esc_attr( 'bookacti-form-field-' . $field[ 'type' ] . '-' . $field[ 'field_id' ] . '-' . $instance_id );
 	$field_class= 'bookacti-form-field-container';
 	$field_css_data = '';
-	if( ! empty( $field[ 'name' ] ) )		{ $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
-	if( ! empty( $field[ 'type' ] ) )		{ $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
-	if( ! empty( $field[ 'field_id' ] ) )	{ $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
-	if( ! empty( $field[ 'class' ] ) )		{ $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
+	if( ! empty( $field[ 'name' ] ) )     { $field_class .= ' bookacti-form-field-name-' . sanitize_title_with_dashes( esc_attr( $field[ 'name' ] ) ); $field_css_data .= ' data-field-name="' . esc_attr( $field[ 'name' ] ) . '"'; } 
+	if( ! empty( $field[ 'type' ] ) )     { $field_class .= ' bookacti-form-field-type-' . sanitize_title_with_dashes( esc_attr( $field[ 'type' ] ) ); $field_css_data .= ' data-field-type="' . esc_attr( $field[ 'type' ] ) . '"'; } 
+	if( ! empty( $field[ 'field_id' ] ) ) { $field_class .= ' bookacti-form-field-id-' . esc_attr( $field[ 'field_id' ] ); $field_css_data .= ' data-field-id="' . esc_attr( $field[ 'field_id' ] ) . '"'; }
+	if( ! empty( $field[ 'class' ] ) )    { $field_class .= ' ' . esc_attr( $field[ 'class' ] ); }
 	ob_start();
 ?>
 	<div class='<?php echo $field_class; ?>' id='<?php echo $field_id; ?>' <?php echo trim( $field_css_data ); ?>>
@@ -1180,7 +1180,7 @@ function bookacti_display_form_field( $field, $instance_id = '', $context = 'dis
 /**
  * Display a form field for the form editor
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.0
  * @param array $field
  * @param boolean $echo
  * @return string|void
@@ -1199,12 +1199,10 @@ function bookacti_display_form_field_for_editor( $field, $echo = true ) {
 	<div id='bookacti-form-editor-field-<?php echo esc_attr( $field[ 'field_id' ] ); ?>' class='<?php echo $field_class; ?>' data-field-id='<?php echo esc_attr( $field[ 'field_id' ] ); ?>' data-field-name='<?php echo esc_attr( $field[ 'name' ] ); ?>' >
 		<div class='bookacti-form-editor-field-header' >
 			<div class='bookacti-form-editor-field-title' >
-				<h3><?php echo wp_kses_post( $field[ 'title' ] ); ?></h3>
+				<h3><?php echo apply_filters( 'bookacti_form_editor_field_title', wp_kses_post( $field[ 'title' ] ), $field ); ?></h3>
 			</div>
 			<div class='bookacti-form-editor-field-actions' >
-			<?php
-				do_action( 'bookacti_form_editor_field_actions_before', $field );
-			?>
+			<?php do_action( 'bookacti_form_editor_field_actions_before', $field ); ?>
 				<div id='bookacti-edit-form-field-<?php echo esc_attr( $field[ 'field_id' ] ); ?>' class='bookacti-form-editor-field-action bookacti-edit-form-field <?php echo $field_name === 'calendar' ? 'button button-secondary' : 'dashicons dashicons-admin-generic'; ?>' title='<?php esc_attr_e( 'Change field settings', 'booking-activities' ); ?>'><?php if( $field_name === 'calendar' ) { esc_attr_e( 'Calendar settings', 'booking-activities' ); } ?></div>
 			<?php if( ! $field[ 'compulsory' ] ) { ?>
 				<div id='bookacti-remove-form-field-<?php echo esc_attr( $field[ 'field_id' ] ); ?>' class='bookacti-form-editor-field-action bookacti-remove-form-field dashicons dashicons-trash' title='<?php esc_attr_e( 'Remove this field', 'booking-activities' ); ?>'></div>
@@ -1312,8 +1310,8 @@ function bookacti_register_a_new_user( $login_values, $login_data ) {
 	// Create the user
 	$user_id = wp_insert_user( $new_user_data );
 	if( is_wp_error( $user_id ) ) { 
-		$return_array[ 'error' ]	= $user_id->get_error_code();
-		$return_array[ 'message' ]	= $user_id->get_error_message();
+		$return_array[ 'error' ]   = $user_id->get_error_code();
+		$return_array[ 'message' ] = $user_id->get_error_message();
 		return $return_array;
 	}
 	$user = get_user_by( 'id', $user_id );
@@ -1337,29 +1335,33 @@ function bookacti_register_a_new_user( $login_values, $login_data ) {
 /**
  * Validate login fields
  * @since 1.5.0
- * @version 1.5.1
+ * @version 1.15.0
  * @param array $login_values
  * @param boolean $require_authentication Whether to authenticate the user
  * @return WP_User|array
  */
 function bookacti_validate_login( $login_values, $require_authentication = true ) {
-		
-	$return_array = array( 'status' => 'failed' );
-
 	// Check if email is correct
 	$user = get_user_by( 'email', $login_values[ 'email' ] );
 	if( ! $user ) { 
-		$return_array[ 'error' ]	= 'user_not_found';
-		$return_array[ 'message' ]	= esc_html__( 'This email address doesn\'t match any account.', 'booking-activities' );
-		return $return_array;
+		return array( 
+			'status'  => 'failed',
+			'error'   => 'user_not_found',
+			'message' => esc_html__( 'This email address doesn\'t match any account.', 'booking-activities' )
+		);
 	}
 
 	// Check if password is correct
 	if( $require_authentication ) {
 		$user = wp_authenticate( $user->user_email, $login_values[ 'password' ] );
-		if( ! is_a( $user, 'WP_User' ) ) { 
-			$return_array[ 'error' ]	= 'wrong_password';
-			$return_array[ 'message' ]	= esc_html__( 'The password is incorrect. Try again.', 'booking-activities' );
+		if( ! is_a( $user, 'WP_User' ) ) {
+			$return_array = array( 'status' => 'failed' );
+			if( is_wp_error( $user ) ) {
+				$return_array[ 'error' ]   = $user->get_error_code();
+				$return_array[ 'message' ] = $user->get_error_message();
+			}
+			if( empty( $return_array[ 'error' ] ) )   { $return_array[ 'error' ]   = 'authentication_failed'; }
+			if( empty( $return_array[ 'message' ] ) ) { $return_array[ 'message' ] = __( '<strong>Error</strong>: Invalid username, email address or incorrect password.' ); }
 			return $return_array;
 		}
 	}
@@ -1409,6 +1411,23 @@ function bookacti_validate_form_fields( $form_id, $fields_data = array() ) {
 	
 	return apply_filters( 'bookacti_validate_form_fields', $validated, $form_id, $fields_data );
 }
+
+
+/**
+ * Validate reschedule form fields according to values received with $_POST
+ * @since 1.15.6
+ * @param int $form_id
+ * @param array $fields_data
+ * @return array
+ */
+function bookacti_validate_reschedule_form_fields( $booking = array() ) {
+	$validated = array( 
+		'status'   => 'success',
+		'messages' => array()
+	);
+	return apply_filters( 'bookacti_validate_reschedule_form_fields', $validated, $booking );
+}
+
 
 
 
@@ -1748,65 +1767,43 @@ function bookacti_format_form_filters( $filters = array() ) {
 /**
  * Display 'managers' metabox content for forms
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.6
  * @param array $form_raw
  */
 function bookacti_display_form_managers_meta_box( $form_raw ) {
-	// Get current form managers option list
-	$managers_already_added = array();
-	$manager_ids = bookacti_get_form_managers( $form_raw[ 'form_id' ] );
+	$manager_ids  = bookacti_get_form_managers( $form_raw[ 'form_id' ] );
+	$capabilities = array( 'bookacti_edit_forms' );
+	$role_in      = apply_filters( 'bookacti_managers_roles', array_merge( bookacti_get_roles_by_capabilities( $capabilities ), $capabilities ), 'form' );
+	$role_not_in  = apply_filters( 'bookacti_managers_roles_exceptions', array( 'administrator' ), 'form' );
 	
-	// Get available form managers option list
-	$form_managers_cap = array( 'bookacti_edit_forms' );
-	$form_managers_args = array(
-		'option_label' => array( 'display_name', ' (', 'user_login', ')' ), 
-		'id' => 'bapap-add-new-form-managers-select-box', 
-		'name' => '', 
-		'class' => 'bookacti-add-new-items-select-box bookacti-managers-selectbox',
-		'role__in' => apply_filters( 'bookacti_managers_roles', array_merge( bookacti_get_roles_by_capabilities( $form_managers_cap ), $form_managers_cap ), 'form' ),
-		'role__not_in' => apply_filters( 'bookacti_managers_roles_exceptions', array( 'administrator' ), 'form' ),
-		'meta' => false,
-		'ajax' => 0
-	);
-	
-	?>
-	<div id='bookacti-form-managers-container' class='bookacti-items-container' data-type='users' >
-		<label id='bookacti-form-managers-title' class='bookacti-fullwidth-label' for='bookacti-add-new-form-managers-select-box' >
-		<?php 
-			esc_html_e( 'Who can manage this form?', 'booking-activities' );
-			$tip  = esc_html__( 'Choose who is allowed to access this form.', 'booking-activities' );
-			/* translators: %s = comma separated list of user roles */
-			$tip .= '<br/>' . sprintf( esc_html__( 'These roles already have this privilege: %s.', 'booking-activities' ), '<code>' . implode( '</code>, <code>', array_intersect_key( bookacti_get_roles(), array_flip( $form_managers_args[ 'role__not_in' ] ) ) ) . '</code>' );
-			/* translators: %s = capabilities name */
-			$tip .= '<br/>' . sprintf( esc_html__( 'If the selectbox is empty, it means that no other users have these capabilities: %s.', 'booking-activities' ), '<code>' . implode( '</code>, <code>', $form_managers_cap ) . '</code>' );
-			/* translators: %1$s = User Role Editor plugin link. */
-			$tip .= '<br/>' . sprintf( esc_html__( 'If you want to grant a user these capabilities, use a plugin such as %1$s.', 'booking-activities' ), '<a href="https://wordpress.org/plugins/user-role-editor/" target="_blank">User Role Editor</a>' );
-			bookacti_help_tip( $tip );
-		?>
-		</label>
-		<div id='bookacti-add-form-managers-container' class='bookacti-add-items-container' >
-			<?php bookacti_display_user_selectbox( $form_managers_args ); ?>
-			<button type='button' id='bookacti-add-form-managers' class='bookacti-add-items' ><?php esc_html_e( 'Add manager', 'booking-activities' ); ?></button>
-		</div>
-		<div id='bookacti-form-managers-list-container' class='bookacti-items-list-container' >
-			<select name='form-managers[]' id='bookacti-form-managers-select-box' class='bookacti-items-select-box' multiple >
-			<?php 
-				foreach( $manager_ids as $manager_id ) {
-					?><option value='<?php echo $manager_id; ?>'><?php echo $manager_id; ?></option><?php
-				}
-			?>
-			</select>
-			<button type='button' id='bookacti-remove-form-managers' class='bookacti-remove-items' ><?php esc_html_e( 'Remove selected', 'booking-activities' ); ?></button>
-		</div>
-	</div>
-	<?php
+	$fields = array( 'form-managers' => array( 
+		'type'      => 'user_id', 
+		'name'      => 'form-managers',
+		'id'        => 'bookacti-form-managers', 
+		'fullwidth' => 1, 
+		'options'   => array(
+			'option_label' => array( 'display_name', ' (', 'user_login', ')' ),
+			'selected'     => $manager_ids,
+			'role__in'     => $role_in ? $role_in : array( 'none' ),
+			'role__not_in' => $role_not_in,
+			'meta'         => false,
+			'multiple'     => 1,
+			'ajax'         => 0
+		),
+		'title'     => esc_html__( 'Who can manage this form?', 'booking-activities' ),
+		'tip'       => esc_html__( 'Choose who is allowed to access this form.', 'booking-activities' )
+					. '<br/>' . sprintf( esc_html__( 'These roles already have this privilege: %s.', 'booking-activities' ), '<code>' . implode( '</code>, <code>', array_intersect_key( bookacti_get_roles(), array_flip( $role_not_in ) ) ) . '</code>' )
+					. '<br/>' . sprintf( esc_html__( 'If the selectbox is empty, it means that no other users have these capabilities: %s.', 'booking-activities' ), '<code>' . implode( '</code>, <code>', $capabilities ) . '</code>' )
+					. ' ' . sprintf( esc_html__( 'If you want to grant a user these capabilities, use a plugin such as %1$s.', 'booking-activities' ), '<a href="https://wordpress.org/plugins/user-role-editor/" target="_blank" >User Role Editor</a>' )
+	) );
+	bookacti_display_fields( $fields );
 }
 
 
 /**
  * Display 'publish' metabox content for forms
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.4
  * @param array $form_raw
  */
 function bookacti_display_form_publish_meta_box( $form_raw ) {
@@ -1818,11 +1815,11 @@ function bookacti_display_form_publish_meta_box( $form_raw ) {
 				if ( current_user_can( 'bookacti_delete_forms' ) ) {
 					if( ! $form_raw[ 'active' ] ) {
 						echo '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=delete&form_id=' . $form_raw[ 'form_id' ] ), 'delete-form_' . $form_raw[ 'form_id' ] ) ) . '" class="submitdelete deletion" >'
-								. esc_html_x( 'Delete Permanently', 'forms', 'booking-activities' )
+								. esc_html__( 'Delete Permanently' )
 							. '</a>';
 					} else {
 						echo '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&status=trash&action=trash&form_id=' . $form_raw[ 'form_id' ] ), 'trash-form_' . $form_raw[ 'form_id' ] ) ) . '" class="submitdelete deletion" >'
-								. esc_html_x( 'Move to trash', 'forms', 'booking-activities' )
+								. esc_html_x( 'Trash', 'verb' )
 							. '</a>';
 					}
 				}
@@ -1836,7 +1833,7 @@ function bookacti_display_form_publish_meta_box( $form_raw ) {
 					   type='submit' 
 					   class='button button-primary button-large' 
 					   id='publish' 
-					   value='<?php echo $form_raw[ 'active' ] ? esc_attr_x( 'Update', 'forms', 'booking-activities' ) : ( $form_raw[ 'status' ] === 'auto-draft' ? esc_attr_x( 'Publish', 'forms', 'booking-activities' ) : esc_attr_x( 'Restore', 'forms', 'booking-activities' ) ); ?>' 
+					   value='<?php echo $form_raw[ 'active' ] ? esc_attr__( 'Update' ) : ( $form_raw[ 'status' ] === 'auto-draft' ? esc_attr__( 'Publish' ) : esc_attr__( 'Restore' ) ); ?>' 
 				/>
 			</div>
 			<div class='clear'></div>

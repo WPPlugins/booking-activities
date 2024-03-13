@@ -164,21 +164,86 @@ add_filter( 'bookacti_is_total_price_field_used', '__return_true' );
 
 
 /**
+ * Fill total price field data according to the form values and WC product prices
+ * @since 1.8.1
+ * @version 1.15.15
+ * @param array $event_items
+ * @param array $form
+ * @param array $fields
+ * @param array $booking_system_data
+ * @return array 
+ */
+function bookacti_wc_total_price_field_picked_events_items( $event_items, $form, $fields, $booking_system_data ) {
+	if( ! $event_items ) { return $event_items; }
+	
+	$quantity = ! empty( $_POST[ 'quantity' ] ) ? intval( $_POST[ 'quantity' ] ) : 1;
+	
+	foreach( $event_items as $event_uid => $event_item ) {
+		$product_id   = 0;
+		$picked_event = $event_item[ 'picked_event' ];
+
+		// Check if the booking is added to cart via the product page
+		if( ! empty( $_POST[ 'product_id' ] ) || ! empty( $_POST[ 'variation_id' ] ) ) {
+			$product_id = ! empty( $_POST[ 'variation_id' ] ) ? intval( $_POST[ 'variation_id' ] ) : ( ! empty( $_POST[ 'product_id' ] ) ? intval( $_POST[ 'product_id' ] ) : 0 );
+		} 
+		// Check if the form is configured to add a product to cart
+		else {
+			$calendar_field = array();
+			foreach( $fields as $field ) {
+				if( $field[ 'name' ] === 'calendar' ) {
+					$calendar_field = $field;
+					break;
+				}
+			}
+			if( in_array( $calendar_field[ 'form_action' ], array( 'add_product_to_cart', 'redirect_to_product_page' ), true ) ) {
+				$group_id = ! empty( $picked_event[ 'group_id' ] ) ? intval( $picked_event[ 'group_id' ] ) : 0;
+				$event_id = ! empty( $picked_event[ 'events' ][ 0 ][ 'id' ] ) ? intval( $picked_event[ 'events' ][ 0 ][ 'id' ] ) : 0;
+				if( $group_id ) {
+					if( ! empty( $calendar_field[ 'product_by_group_category' ] ) ) {
+						$group_category_id = ! empty( $booking_system_data[ 'groups_data' ][ $group_id ][ 'category_id' ] ) ? intval( $booking_system_data[ 'groups_data' ][ $group_id ][ 'category_id' ] ) : 0;
+						$product_id        = $group_category_id && ! empty( $calendar_field[ 'product_by_group_category' ][ $group_category_id ] ) ? intval( $calendar_field[ 'product_by_group_category' ][ $group_category_id ] ) : 0;
+					}
+				} else {
+					if( ! empty( $calendar_field[ 'product_by_activity' ] ) ) {
+						$activity_id = ! empty( $booking_system_data[ 'events_data' ][ $event_id ][ 'activity_id' ] ) ? intval( $booking_system_data[ 'events_data' ][ $event_id ][ 'activity_id' ] ) : 0;
+						$product_id  = $activity_id && ! empty( $calendar_field[ 'product_by_activity' ][ $activity_id ] ) ? intval( $calendar_field[ 'product_by_activity' ][ $activity_id ] ) : 0;
+					}
+				}
+			}
+		}
+		if( ! $product_id ) { continue; }
+
+		global $woocommerce;
+		$product = wc_get_product( $product_id );
+		if( $product->is_taxable() ) {
+			$event_items[ $event_uid ][ 'product_price' ] = $woocommerce->cart->display_prices_including_tax() ? wc_get_price_including_tax( $product ) : wc_get_price_excluding_tax( $product );
+		} else {
+			$event_items[ $event_uid ][ 'product_price' ] = $product->get_price();
+		}
+		$event_items[ $event_uid ][ 'price' ]            = $event_items[ $event_uid ][ 'product_price' ] * $quantity;
+		$event_items[ $event_uid ][ 'price_to_display' ] = bookacti_format_price( $event_items[ $event_uid ][ 'price' ], array( 'plain_text' => true ) );
+	}
+	
+	return $event_items;
+}
+add_filter( 'bookacti_total_price_field_picked_events_items', 'bookacti_wc_total_price_field_picked_events_items', 10, 4 );
+
+
+/**
  * Add an icon before WC unsupported form field in form editor
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.15.0
+ * @param string $field_title
  * @param array $field_data
- * @param array $raw_field_data
- * @param string $context
  * @return array
  */
-function bookacti_form_editor_wc_field_title( $field_data, $raw_field_data, $context ) {
-	if( $context === 'edit' && in_array( $field_data[ 'name' ], bookacti_get_wc_unsupported_form_fields(), true ) ) {
-		$field_data[ 'title' ] = '<span class="bookacti-wc-icon-not-supported"></span>' . $field_data[ 'title' ];
+function bookacti_form_editor_wc_field_title( $field_title, $field_data ) {
+	if( ! bookacti_wc_is_form_field_supported( $field_data ) ) {
+		$field_title = '<span class="bookacti-wc-icon-not-supported"></span>' . $field_title;
 	}
-	return $field_data;
+	return $field_title;
 }
-add_filter( 'bookacti_formatted_field_data', 'bookacti_form_editor_wc_field_title', 10, 3 );
+add_filter( 'bookacti_form_editor_field_title', 'bookacti_form_editor_wc_field_title', 10, 2 );
 
 
 /**
@@ -281,36 +346,6 @@ add_filter( 'bookacti_form_action_options', 'bookacti_add_wc_form_action_options
 
 
 /**
- * Add product price per activity / category to booking sytem data if the form action is related to products
- * @since 1.12.4
- * @param array $booking_system_data
- * @param array $atts
- * @return array
- */
-function bookacti_wc_add_product_price_per_activity_to_booking_system_data( $booking_system_data, $atts ) {
-	if( ! in_array( $atts[ 'form_action' ], array( 'add_product_to_cart', 'redirect_to_product_page' ), true ) ) { return $booking_system_data; }
-	
-	$booking_system_data[ 'product_price_by_activity' ] = array();
-	$booking_system_data[ 'product_price_by_group_category' ] = array();
-
-	// Display price according to Tax options
-	$tax_display_shop = get_option( 'woocommerce_tax_display_shop' );
-
-	foreach( $booking_system_data[ 'product_by_activity' ] as $activity_id => $product_id ) {
-		$product = wc_get_product( $product_id );
-		if( $product ) { $booking_system_data[ 'product_price_by_activity' ][ $activity_id ] = $tax_display_shop === 'incl' ? wc_get_price_including_tax( $product ) : wc_get_price_excluding_tax( $product ); }
-	}
-	foreach( $booking_system_data[ 'product_by_group_category' ] as $category_id => $product_id ) {
-		$product = wc_get_product( $product_id );
-		if( $product ) { $booking_system_data[ 'product_price_by_group_category' ][ $category_id ] = $tax_display_shop === 'incl' ? wc_get_price_including_tax( $product ) : wc_get_price_excluding_tax( $product ); }
-	}
-	
-	return $booking_system_data;
-}
-add_filter( 'bookacti_booking_system_data', 'bookacti_wc_add_product_price_per_activity_to_booking_system_data', 20, 2 );
-
-
-/**
  * Add columns to the activity redirect URL table
  * @since 1.7.0
  * @version 1.7.19
@@ -323,31 +358,31 @@ function bookacti_add_wc_columns_to_activity_redirect_url_table( $url_array, $pa
 	
 	// Get the product selectbox
 	$args = array(
-		'field_name'		=> 'product_by_activity[0]',
-		'allow_tags'		=> 0,
-		'allow_clear'		=> 1,
-		'echo'				=> 0
+		'field_name'  => 'product_by_activity[0]',
+		'allow_tags'  => 0,
+		'allow_clear' => 1,
+		'echo'        => 0
 	);
-	$default_product_selectbox	= bookacti_display_product_selectbox( $args );
+	$default_product_selectbox = bookacti_display_product_selectbox( $args );
 	
-	$redirect_url_activity_ids	= ! empty( $params[ 'calendar_data' ][ 'redirect_url_by_activity' ] ) && is_array( $params[ 'calendar_data' ][ 'redirect_url_by_activity' ] ) ? array_keys( $params[ 'calendar_data' ][ 'redirect_url_by_activity' ] ) : array();
-	$product_activity_ids		= ! empty( $params[ 'calendar_data' ][ 'product_by_activity' ] ) && is_array( $params[ 'calendar_data' ][ 'product_by_activity' ] ) ? array_keys( $params[ 'calendar_data' ][ 'product_by_activity' ] ) : array();
-	$missing_activities			= array_diff( $product_activity_ids, $redirect_url_activity_ids );
-	$product_by_activity		= ! empty( $params[ 'calendar_data' ][ 'product_by_activity' ] ) && is_array( $params[ 'calendar_data' ][ 'product_by_activity' ] ) ? $params[ 'calendar_data' ][ 'product_by_activity' ] : array();
+	$redirect_url_activity_ids = ! empty( $params[ 'calendar_data' ][ 'redirect_url_by_activity' ] ) && is_array( $params[ 'calendar_data' ][ 'redirect_url_by_activity' ] ) ? array_keys( $params[ 'calendar_data' ][ 'redirect_url_by_activity' ] ) : array();
+	$product_activity_ids      = ! empty( $params[ 'calendar_data' ][ 'product_by_activity' ] ) && is_array( $params[ 'calendar_data' ][ 'product_by_activity' ] ) ? array_keys( $params[ 'calendar_data' ][ 'product_by_activity' ] ) : array();
+	$missing_activities        = array_diff( $product_activity_ids, $redirect_url_activity_ids );
+	$product_by_activity       = ! empty( $params[ 'calendar_data' ][ 'product_by_activity' ] ) && is_array( $params[ 'calendar_data' ][ 'product_by_activity' ] ) ? $params[ 'calendar_data' ][ 'product_by_activity' ] : array();
 	
 	// Add missing rows, those having a product bound but no redirect URL
 	foreach( $product_by_activity as $activity_id => $product_id ) {
 		if( ! in_array( $activity_id, $missing_activities, true ) ) { continue; }
 		$url_array[ 'body' ][] = array( 
-			'activity' => intval( $activity_id ),
+			'activity'     => intval( $activity_id ),
 			'redirect_url' => '<input type="text" name="redirect_url_by_activity[ ' . intval( $activity_id ) . ' ]" value="" />'
 		);
 	}
 	
 	// Add the product column content
 	foreach( $url_array[ 'body' ] as $i => $row ) {
-		$activity_id	= ! empty( $row[ 'activity' ] ) ? intval( $row[ 'activity' ] ) : 0;
-		$selected		= ! empty( $product_by_activity[ $activity_id ] ) ? intval( $product_by_activity[ $activity_id ] ) : 0;
+		$activity_id = ! empty( $row[ 'activity' ] ) ? intval( $row[ 'activity' ] ) : 0;
+		$selected    = ! empty( $product_by_activity[ $activity_id ] ) ? intval( $product_by_activity[ $activity_id ] ) : 0;
 		$url_array[ 'body' ][ $i ][ 'product' ] = $activity_id ? bookacti_display_product_selectbox( array_merge( $args, array( 'field_name' => 'product_by_activity[' . $activity_id . ']', 'selected' => $selected ) ) ) : $default_product_selectbox;
 	}
 	
@@ -455,53 +490,69 @@ add_action( 'wp_ajax_bookactiSelect2Query_products', 'bookacti_controller_search
 /**
  * Add products bound to the selected events to cart
  * @since 1.7.0
- * @version 1.14.0
+ * @version 1.15.8
  */
 function bookacti_controller_add_bound_product_to_cart() {
 	$form_id       = intval( $_POST[ 'form_id' ] );
 	$quantity      = empty( $_REQUEST[ 'quantity' ] ) ? 1 : wc_stock_amount( wp_unslash( $_REQUEST[ 'quantity' ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$picked_events = ! empty( $_POST[ 'selected_events' ] ) ? bookacti_format_picked_events( $_POST[ 'selected_events' ] ) : array();
-	$return_array  = array( 'status' => 'failed', 'error' => '', 'messages' => array(), 'products' => array() );
+	$picked_events = ! empty( $_POST[ 'selected_events' ] ) ? bookacti_format_picked_events( $_POST[ 'selected_events' ], true ) : array();
+	$return_array  = array( 'status' => 'failed', 'error' => '', 'messages' => array(), 'message' => '', 'products' => array() );
 	
-	// Get the form; field data
+	// Get the form field data
 	$field = bookacti_get_form_field_data_by_name( $form_id, 'calendar' );
 	if( ! $field ) {
-		$return_array[ 'error' ] = 'unknown_field'; 
-		$return_array[ 'messages' ] = esc_html__( 'The calendar field data couldn\'t be retrieved.', 'booking-activities' );
+		$return_array[ 'error' ]      = 'unknown_field'; 
+		$return_array[ 'messages' ][] = esc_html__( 'The calendar field data couldn\'t be retrieved.', 'booking-activities' );
+		$return_array[ 'message' ]    = implode( '</li><li>', $return_array[ 'messages' ] );
 		bookacti_send_json( $return_array, 'add_bound_product_to_cart' );
 	}
 	
 	// Check if the form action is "add_product_to_cart"
 	if( $field[ 'form_action' ] !== 'add_product_to_cart' ) {
-		$return_array[ 'error' ] = 'incorrect_form_action'; 
-		$return_array[ 'messages' ] = esc_html__( 'You cannot add a product to cart with this form.', 'booking-activities' );
+		$return_array[ 'error' ]      = 'incorrect_form_action'; 
+		$return_array[ 'messages' ][] = esc_html__( 'You cannot add a product to cart with this form.', 'booking-activities' );
+		$return_array[ 'message' ]    = implode( '</li><li>', $return_array[ 'messages' ] );
 		bookacti_send_json( $return_array, 'add_bound_product_to_cart' );
 	}
 	
-	// Check if the booking form is valid
-	$response = bookacti_validate_booking_form( $picked_events, $quantity, $form_id );
-	if( $response[ 'status' ] !== 'success' ) {
-		$messages = ! empty( $response[ 'message' ] ) ? array( $response[ 'message' ] ) : array();
-		$return_array[ 'error' ] = $response[ 'error' ];
-		foreach( $response[ 'messages' ] as $error => $error_messages ) {
-			if( ! is_array( $error_messages ) ) { $error_messages = array( $error_messages ); }
-			$messages = array_merge( $messages, $error_messages );
-		}
-		$return_array[ 'messages' ]	= implode( '</li><li>', array_merge( $return_array[ 'messages' ], $messages ) );
-		bookacti_send_json( $return_array, 'add_bound_product_to_cart' );
+	// Validate the booking form fields
+	$form_fields_validated = bookacti_validate_form_fields( $form_id );
+	if( $form_fields_validated[ 'status' ] !== 'success' ) {
+		$return_array[ 'error' ]    = 'invalid_form_fields';
+		$return_array[ 'messages' ] = $form_fields_validated[ 'messages' ];
+		$return_array[ 'message' ]  = implode( '</li><li>', $return_array[ 'messages' ] );
+		bookacti_send_json( $return_array, 'submit_booking_form' );
 	}
+	
+	// Get events and groups of events data
+	$event_ids = $group_ids = $events_interval_dt = $groups_interval_dt = array();
+	foreach( $picked_events as $i => $picked_event ) {
+		$start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $picked_event[ 'events' ][ 0 ][ 'start' ] );
+		if( $picked_event[ 'group_id' ] ) { 
+			$group_ids[] = $picked_event[ 'group_id' ];
+			if( ! isset( $groups_interval_dt[ 'start' ] ) || ( isset( $groups_interval_dt[ 'start' ] ) && $groups_interval_dt[ 'start' ] > $start_dt ) ) { $groups_interval_dt[ 'start' ] = clone $start_dt; }
+			if( ! isset( $groups_interval_dt[ 'end' ] ) || ( isset( $groups_interval_dt[ 'end' ] ) && $groups_interval_dt[ 'end' ] < $start_dt ) ) { $groups_interval_dt[ 'end' ] = clone $start_dt; }
+		} else { 
+			$event_ids[] = $picked_event[ 'events' ][ 0 ][ 'id' ];
+			if( ! isset( $events_interval_dt[ 'start' ] ) || ( isset( $events_interval_dt[ 'start' ] ) && $events_interval_dt[ 'start' ] > $start_dt ) ) { $events_interval_dt[ 'start' ] = clone $start_dt; }
+			if( ! isset( $events_interval_dt[ 'end' ] ) || ( isset( $events_interval_dt[ 'end' ] ) && $events_interval_dt[ 'end' ] < $start_dt ) ) { $events_interval_dt[ 'end' ] = clone $start_dt; }
+		}
+	}
+	$event_ids = bookacti_ids_to_array( $event_ids );
+	$group_ids = bookacti_ids_to_array( $group_ids );
+	$events_interval = $events_interval_dt ? array( 'start' => $events_interval_dt[ 'start' ]->format( 'Y-m-d H:i:s' ), 'end' => $events_interval_dt[ 'end' ]->format( 'Y-m-d H:i:s' ) ) : array();
+	$groups_interval = $groups_interval_dt ? array( 'start' => $groups_interval_dt[ 'start' ]->format( 'Y-m-d H:i:s' ), 'end' => $groups_interval_dt[ 'end' ]->format( 'Y-m-d H:i:s' ) ) : array();
+	$events = $event_ids ? bookacti_fetch_events( array( 'events' => $event_ids, 'interval' => $events_interval, 'past_events' => 1 ) ) : array();
+	$groups = $group_ids ? bookacti_get_groups_of_events( array( 'event_groups' => $group_ids, 'interval' => $groups_interval, 'past_events' => 1 ) ) : array();
 	
 	$wc_notices_all = array();
 	$init_post = $_POST;
 	$init_request = $_REQUEST;
 	unset( $_POST[ 'selected_events' ] );
 	
-	// Keep one entry per group
-	$picked_events = $response[ 'picked_events' ];
-	
 	// Check if the products can be added to cart
 	foreach( $picked_events as $i => $picked_event ) {
-		$last_picked_event = end( $picked_event[ 'events' ] );
+		$last_picked_event  = end( $picked_event[ 'events' ] );
 		$first_picked_event = reset( $picked_event[ 'events' ] );
 
 		$group_id = $picked_event[ 'group_id' ];
@@ -509,18 +560,20 @@ function bookacti_controller_add_bound_product_to_cart() {
 		$event_start = isset( $first_picked_event[ 'start' ] ) ? $first_picked_event[ 'start' ] : '';
 		$event_end   = isset( $last_picked_event[ 'end' ] ) ? $last_picked_event[ 'end' ] : '';
 
-		$group = $group_id && ! empty( $picked_event[ 'args' ][ 'event' ] ) ? $picked_event[ 'args' ][ 'event' ] : array();
-		$event = ! $group_id && ! empty( $picked_event[ 'args' ][ 'event' ] ) ? $picked_event[ 'args' ][ 'event' ] : array();
+		$group = ! empty( $groups[ 'data' ][ $group_id ] ) ? $groups[ 'data' ][ $group_id ] : array();
+		$event = ! empty( $events[ 'data' ][ $event_id ] ) ? $events[ 'data' ][ $event_id ] : array();
 		
 		$title = $group ? $group[ 'title' ] : ( $event ? $event[ 'title' ] : '' );
 		$dates = bookacti_get_formatted_event_dates( $event_start, $event_end, false );
 		
 		if( $group_id ) {
 			// Find the product bound to the group category
-			$product_id = ! empty( $field[ 'product_by_group_category' ][ $group[ 'category_id' ] ] ) ? intval( $field[ 'product_by_group_category' ][ $group[ 'category_id' ] ] ) : 0;
+			$category_id = ! empty( $group[ 'category_id' ] ) ? intval( $group[ 'category_id' ] ) : 0;
+			$product_id = ! empty( $field[ 'product_by_group_category' ][ $category_id ] ) ? intval( $field[ 'product_by_group_category' ][ $category_id ] ) : 0;
 		} else {
 			// Find the product bound to the activity
-			$product_id = ! empty( $field[ 'product_by_activity' ][ $event[ 'activity_id' ] ] ) ? intval( $field[ 'product_by_activity' ][ $event[ 'activity_id' ] ] ) : 0;
+			$activity_id = ! empty( $event[ 'activity_id' ] ) ? intval( $event[ 'activity_id' ] ) : 0;
+			$product_id = ! empty( $field[ 'product_by_activity' ][ $activity_id ] ) ? intval( $field[ 'product_by_activity' ][ $activity_id ] ) : 0;
 		}
 		
 		// Check if the event is bound to a product
@@ -605,7 +658,7 @@ function bookacti_controller_add_bound_product_to_cart() {
 	wc_clear_notices();
 	wc_set_notices( $wc_notices_all );
 	
-	$return_array[ 'messages' ]	= implode( '</li><li>', $return_array[ 'messages' ] );
+	$return_array[ 'message' ] = implode( '</li><li>', $return_array[ 'messages' ] );
 	
 	// Feedback errors
 	if( $return_array[ 'error' ] ) {
@@ -684,3 +737,15 @@ function bookacti_clear_products_titles_cache( $product_id ) {
 	wp_cache_delete( 'products_titles', 'bookacti_wc' );
 }
 add_action( 'woocommerce_delete_product_transients', 'bookacti_clear_products_titles_cache', 10, 1 );
+
+
+/**
+ * Callback to send WC Reset Password notification
+ * @since 1.15.5
+ * @param string|array $callback
+ * @return string|array
+ */
+function bookacti_wc_reset_password_notification_callback( $callback ) {
+	return 'bookacti_wc_send_reset_password_notification';
+}
+add_filter( 'bookacti_reset_password_notification_callback', 'bookacti_wc_reset_password_notification_callback', 10, 1 );

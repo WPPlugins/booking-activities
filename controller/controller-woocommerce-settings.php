@@ -3,6 +3,54 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
+ * Declare support for WC HPOS for Booking Activities and its add-ons
+ * @since 1.15.17
+ * @version 1.15.21
+ */
+function bookacti_wc_support_hpos() {
+	if( ! class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) { return; }
+	$add_ons = bookacti_get_add_ons_data( '', array( 'bapos' ) );
+	$plugins = array( 'bookacti' => array( 'plugin_name' => 'booking-activities' ) ) + $add_ons;
+	foreach( $plugins as $prefix => $plugin ) {
+		if( empty( $plugin[ 'plugin_name' ] ) ) { continue; }
+		if( ! bookacti_is_plugin_active( $plugin[ 'plugin_name' ] . '/' . $plugin[ 'plugin_name' ] . '.php' ) ) { continue; }
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', $plugin[ 'plugin_name' ] . '/' . $plugin[ 'plugin_name' ] . '.php', true );
+		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', $plugin[ 'plugin_name' ] . '/' . $plugin[ 'plugin_name' ] . '.php', false );
+	}
+}
+add_action( 'before_woocommerce_init', 'bookacti_wc_support_hpos' );
+
+
+/**
+ * Hide Price settings section if WC is active
+ * @since 1.15.15
+ */
+function bookacti_wc_hide_price_settings_fields() {
+?>
+	<p class='bookacti-settings-section-price-description'>
+		<style>
+			.bookacti-settings-section-price { display: block !important; }
+			.bookacti-settings-section-price table { display: none; }
+		</style>
+		<span>
+		<?php
+			// Display a message to redirect the user to WC options
+			echo sprintf( 
+					/* translators: %s = link to "WooCommerce currency options" */
+					esc_html__( 'Please configure the price format in %s', 'booking-activities' ), 
+					'<a href="' . esc_url( admin_url( 'admin.php?page=wc-settings&tab=general#pricing_options-description' ) ) . '">' 
+						. esc_html__( 'WooCommerce currency options', 'booking-activities' ) 
+					. '</a>' 
+				);
+		?>
+		</span>
+	</p>	
+<?php
+}
+add_action( 'bookacti_settings_price_section', 'bookacti_wc_hide_price_settings_fields', 100 );
+
+
+/**
  * Add WooCommerce settings tab
  * @since 1.8.0 (was bookacti_add_cart_settings_tab)
  * @version 1.12.3
@@ -36,7 +84,7 @@ add_action( 'bookacti_settings_tab_content', 'bookacti_add_cart_tab_content' );
 /**
  * Add WC settings section
  * @since 1.7.16
- * @version 1.9.0
+ * @version 1.15.15
  */
 function bookacti_add_woocommerce_settings_section() {
 	/* WC products settings Section */
@@ -44,7 +92,12 @@ function bookacti_add_woocommerce_settings_section() {
 		'bookacti_settings_section_wc_products',
 		esc_html__( 'Products settings', 'booking-activities' ),
 		'bookacti_settings_section_wc_products_callback',
-		'bookacti_woocommerce_settings'
+		'bookacti_woocommerce_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-wc-products'
+		)
 	);
 	
 	add_settings_field( 
@@ -61,7 +114,12 @@ function bookacti_add_woocommerce_settings_section() {
 		'bookacti_settings_section_wc_account',
 		esc_html__( 'Account settings', 'booking-activities' ),
 		'bookacti_settings_section_wc_account_callback',
-		'bookacti_woocommerce_settings'
+		'bookacti_woocommerce_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-wc-account'
+		)
 	);
 	
 	add_settings_field( 
@@ -78,7 +136,12 @@ function bookacti_add_woocommerce_settings_section() {
 		'bookacti_settings_section_cart',
 		esc_html__( 'Cart settings', 'booking-activities' ),
 		'bookacti_settings_section_cart_callback',
-		'bookacti_woocommerce_settings'
+		'bookacti_woocommerce_settings',
+		array(
+			'before_section' => '<div class="%s">',
+			'after_section'  => '</div>',
+			'section_class'  => 'bookacti-settings-section-wc-cart'
+		)
 	);
 	
 	add_settings_field( 
@@ -156,37 +219,32 @@ add_action( 'bookacti_delete_settings', 'bookacti_delete_woocommerce_settings' )
 /**
  * Add notification global settings
  * @since 1.2.2
- * @version 1.8.6
+ * @version 1.15.11
  * @param array $notification_settings
  * @param string $notification_id
  */
 function bookacti_display_wc_notification_global_settings( $notification_settings, $notification_id ) {
-	$active_with_wc_settings = array( 
-		'admin_new'			=> array( 
-			'label'			=>  esc_html__( 'Send when an order is made', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a new WooCommerce order is made, for each booking (group) of the order.', 'booking-activities' ) ), 
-		'admin_cancelled'	=> array( 
-			'label'			=>  esc_html__( 'Send when an order is cancelled', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Cancelled", for each booking (group) affected in the order. It will not be sent for "Failed" orders (when a pending payment fails), because the booking is still considered as temporary.', 'booking-activities' ) ),
-		'customer_new'		=> array( 
-			'label'			=>  esc_html__( 'Send when an order is made', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a new WooCommerce order is made, for each booking (group) of the order.', 'booking-activities' ) ), 
-		'customer_pending'	=> array( 
-			'label'			=>  esc_html__( 'Send when an order is processing', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Processing", for each booking (group) affected in the order. It will not be sent for "Pending" orders (when an order is pending payment), because the booking is still considered as temporary. It may be sent along the WooCommerce confirmation email.', 'booking-activities' ) ), 
-		'customer_booked'	=> array( 
-			'label'			=>  esc_html__( 'Send when an order is completed', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Completed", for each booking (group) affected in the order. It may be sent along the WooCommerce confirmation email.', 'booking-activities' ) ), 
-		'customer_cancelled'=> array( 
-			'label'			=>  esc_html__( 'Send when an order is cancelled', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Cancelled", for each booking (group) affected in the order. It will not be sent for "Failed" orders (when a pending payment fails), because the booking is still considered as temporary.', 'booking-activities' ) ),
-		'customer_refunded'	=> array( 
-			'label'			=>  esc_html__( 'Send when an order is refunded', 'booking-activities' ), 
-			'description'	=>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Refunded", for each booking (group) affected in the order. It may be sent along the WooCommerce refund email.', 'booking-activities' ) )
-	);
+	$active_with_wc_settings = apply_filters( 'bookacti_notifications_active_with_wc', array( 
+		'new' => array( 
+			'label'       =>  esc_html__( 'Send when an order is made', 'booking-activities' ), 
+			'description' =>  esc_html__( 'Wether to send this automatic notification when a new WooCommerce order is made, for each booking (group) of the order.', 'booking-activities' ) ), 
+		'cancelled' => array( 
+			'label'       =>  esc_html__( 'Send when an order is cancelled', 'booking-activities' ), 
+			'description' =>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Cancelled", for each booking (group) affected in the order. It will not be sent for "Failed" orders (when a pending payment fails), because the booking is still considered as temporary.', 'booking-activities' ) ),
+		'pending' => array( 
+			'label'       =>  esc_html__( 'Send when an order is processing', 'booking-activities' ), 
+			'description' =>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Processing", for each booking (group) affected in the order. It will not be sent for "Pending" orders (when an order is pending payment), because the booking is still considered as temporary. It may be sent along the WooCommerce confirmation email.', 'booking-activities' ) ), 
+		'booked' => array( 
+			'label'       =>  esc_html__( 'Send when an order is completed', 'booking-activities' ), 
+			'description' =>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Completed", for each booking (group) affected in the order. It may be sent along the WooCommerce confirmation email.', 'booking-activities' ) ), 
+		'refunded'  => array( 
+			'label'       =>  esc_html__( 'Send when an order is refunded', 'booking-activities' ), 
+			'description' =>  esc_html__( 'Wether to send this automatic notification when a WooCommerce order is "Refunded", for each booking (group) affected in the order. It may be sent along the WooCommerce refund email.', 'booking-activities' ) )
+	), $notification_settings, $notification_id );
 	
 	foreach( $active_with_wc_settings as $notification_id_starts_with => $active_with_wc_setting ) {
-		if( strpos( $notification_id, $notification_id_starts_with ) === false ) { continue; }
+		if( strpos( $notification_id, 'admin_' . $notification_id_starts_with ) === false 
+	    &&  strpos( $notification_id, 'customer_' . $notification_id_starts_with ) === false ) { continue; }
 	?>
 		<tr>
 			<th scope='row' ><?php echo $active_with_wc_setting[ 'label' ]; ?></th>
@@ -195,8 +253,8 @@ function bookacti_display_wc_notification_global_settings( $notification_setting
 				$args = array(
 					'type'	=> 'checkbox',
 					'name'	=> 'bookacti_notification[active_with_wc]',
-					'id'	=> 'bookacti_notification_' . $notification_id . 'active_with_wc',
-					'value'	=> $notification_settings[ 'active_with_wc' ] ? $notification_settings[ 'active_with_wc' ] : 0,
+					'id'	=> 'bookacti_notification_' . $notification_id . '_active_with_wc',
+					'value'	=> ! empty( $notification_settings[ 'active_with_wc' ] ) ? 1 : 0,
 					'tip'	=> $active_with_wc_setting[ 'description' ]
 				);
 				bookacti_display_field( $args );
@@ -236,3 +294,82 @@ function bookacti_wc_default_messages( $messages ) {
 	return array_merge( $messages, $wc_messages );
 }
 add_filter( 'bookacti_default_messages', 'bookacti_wc_default_messages', 10, 1 );
+
+
+/**
+ * Add WC notice to Default booking status settings
+ * @since 1.15.16
+ * @param array $args
+ * @return array
+ */
+function bookacti_wc_settings_default_booking_status_field_args( $args ) {
+	ob_start();
+?>
+	<div class='bookacti-info bookacti-default-booking-status-wc-notice'>
+		<span class='dashicons dashicons-info'></span>
+		<span>
+		<?php 
+			echo esc_html__( 'This option has no effect on bookings made with WooCommerce.', 'booking-activities' ) . ' ' . esc_html__( 'Here is how booking statuses are handled with WooCommerce:', 'booking-activities' );
+		?>
+		</span>
+		<table>
+			<tr>
+				<td style='border:none;'></td>
+				<th><?php esc_html_e( 'If the order is paid', 'booking-activities' ); ?></th>
+				<th><?php esc_html_e( 'If the order is not paid', 'booking-activities' ); ?></th>
+			</tr>
+			<tr>
+				<th>
+				<?php 
+					/* translators: "%1$s" = "Virtual" WC option label. "%2$s" = "Activity" WC option label. */ 
+					echo sprintf( esc_html__( 'If the order contains "%1$s" "%2$s" products only', 'booking-activities' ), 
+						'<strong>' . esc_html__( 'Virtual', 'woocommerce' ) . '</strong>', 
+						'<strong>' . esc_html__( 'Activity', 'booking-activities' ) . '</strong>'
+					);
+				?>
+				</th>
+				<td><?php esc_html_e( 'Order', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Completed', 'woocommerce' ); ?></strong><br/><?php esc_html_e( 'Bookings', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Booked', 'booking-activities' ); ?></strong> and <strong><?php esc_html_e( 'Paid', 'booking-activities' ); ?></strong></td>
+				<td><?php esc_html_e( 'Order', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Processing', 'woocommerce' ); ?></strong><br/><?php esc_html_e( 'Bookings', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Pending', 'booking-activities' ); ?></strong> and <strong><?php esc_html_e( 'Due', 'booking-activities' ); ?></strong></td>
+			</tr>
+			<tr>
+				<th><?php esc_html_e( 'Else', 'booking-activities' ); ?></th>
+				<td><?php esc_html_e( 'Order', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Processing', 'woocommerce' ); ?></strong><br/><?php esc_html_e( 'Bookings', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Booked', 'booking-activities' ); ?></strong> and <strong><?php esc_html_e( 'Paid', 'booking-activities' ); ?></strong></td>
+				<td><?php esc_html_e( 'Order', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Processing', 'woocommerce' ); ?></strong><br/><?php esc_html_e( 'Bookings', 'booking-activities' ); ?>: <strong><?php esc_html_e( 'Pending', 'booking-activities' ); ?></strong> and <strong><?php esc_html_e( 'Due', 'booking-activities' ); ?></strong></td>
+			</tr>
+		</table>
+		<style>
+			.bookacti-default-booking-status-wc-notice table    { border-collapse: collapse; margin-top: 10px; }
+			.bookacti-default-booking-status-wc-notice table th,
+			.bookacti-default-booking-status-wc-notice table td { border: 1px solid #ccc; padding: 10px; }
+		</style>
+	</div>
+<?php
+	$args[ 'after' ] = ob_get_clean();
+	$args[ 'tip' ]  .= '<br/>' . esc_html__( 'This option has no effect on bookings made with WooCommerce.', 'booking-activities' );
+	return $args;
+}
+add_filter( 'bookacti_settings_default_booking_status_field_args', 'bookacti_wc_settings_default_booking_status_field_args' );
+
+
+/**
+ * Add WC notice to Default payment status settings
+ * @since 1.15.16
+ * @param array $args
+ * @return array
+ */
+function bookacti_wc_settings_default_payment_status_field_args( $args ) {
+	ob_start();
+?>
+	<div class='bookacti-info bookacti-default-booking-status-wc-notice'>
+		<span class='dashicons dashicons-info'></span>
+		<span>
+		<?php 
+			echo esc_html__( 'This option has no effect on bookings made with WooCommerce.', 'booking-activities' );
+		?>
+		</span>
+<?php
+	$args[ 'after' ] = ob_get_clean();
+	$args[ 'tip' ]  .= '<br/>' . esc_html__( 'This option has no effect on bookings made with WooCommerce.', 'booking-activities' );
+	return $args;
+}
+add_filter( 'bookacti_settings_default_payment_status_field_args', 'bookacti_wc_settings_default_payment_status_field_args' );

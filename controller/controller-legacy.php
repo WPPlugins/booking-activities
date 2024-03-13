@@ -3,6 +3,28 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
+ * Update changes to 1.15.0
+ * This function is temporary
+ * @since 1.15.0
+ * @global wpdb $wpdb
+ * @param string $old_version
+ */
+function bookacti_update_db_to_1_15_0( $old_version ) {
+	// Do it only once, when Booking Activities is updated for the first time to 1.15.0
+	if( version_compare( $old_version, '1.15.0', '>=' ) ) { return; }
+	
+	global $wpdb;
+	
+	// Rename minTime, maxTime in calendar fields settings and calendar editor settings
+	$query = 'UPDATE ' . BOOKACTI_TABLE_META . ' SET meta_key = "slotMinTime" WHERE meta_key = "minTime"';
+	$wpdb->query( $query );
+	$query = 'UPDATE ' . BOOKACTI_TABLE_META . ' SET meta_key = "slotMaxTime" WHERE meta_key = "maxTime"';
+	$wpdb->query( $query );
+}
+add_action( 'bookacti_db_updated', 'bookacti_update_db_to_1_15_0', 100 );
+
+
+/**
  * Update changes to 1.14.3
  * This function is temporary
  * @since 1.14.3
@@ -283,9 +305,9 @@ function bookacti_update_removed_global_settings_in_1_7_16( $old_version ) {
 	// Do it only once, when Booking Activities is updated for the first time after 1.7.16
 	if( version_compare( $old_version, '1.7.16', '<' ) ) {
 		// Get the global values
-		$global_booking_method				= bookacti_get_setting_value( 'bookacti_general_settings', 'booking_method' );
-		$global_availability_period_start	= bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_start' );
-		$global_availability_period_end		= bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_end' );
+		$global_booking_method            = bookacti_get_setting_value( 'bookacti_general_settings', 'booking_method' );
+		$global_availability_period_start = bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_start' );
+		$global_availability_period_end   = bookacti_get_setting_value( 'bookacti_general_settings', 'availability_period_end' );
 		
 		global $wpdb;
 		

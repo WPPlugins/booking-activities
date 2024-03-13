@@ -1,7 +1,7 @@
 <?php
 /**
  * Booking Activities settings page
- * @version 1.12.0
+ * @version 1.15.5
  */
 
 // Exit if accessed directly
@@ -23,11 +23,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	// Define the ordered tabs here: 'tab slug' => 'tab title'
 	$tabs = apply_filters( 'bookacti_settings_tabs', array ( 
 		/* translators: Used for a category of parameters */
-		'general'		=> esc_html__( 'General', 'booking-activities' ),
-		'cancellation'	=> esc_html__( 'Cancellation', 'booking-activities' ),
-		'notifications'	=> esc_html__( 'Notifications', 'booking-activities' ),
-		'messages'		=> esc_html__( 'Messages', 'booking-activities' ),
-		'licenses'		=> esc_html__( 'Licenses', 'booking-activities' )
+		'general'       => esc_html__( 'General', 'booking-activities' ),
+		'cancellation'  => esc_html__( 'Cancellation', 'booking-activities' ),
+		'notifications' => esc_html__( 'Notifications', 'booking-activities' ),
+		'messages'      => esc_html__( 'Messages', 'booking-activities' ),
+		'licenses'      => esc_html__( 'Licenses', 'booking-activities' )
 	) );
 	
 	// Display the tabs
@@ -44,8 +44,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 	</h2>
 	
 	<?php
-	$save_with_ajax	= isset( $_GET[ 'notification_id' ] ) ? 'bookacti_save_settings_with_ajax' : '';
-	$action			= $save_with_ajax ? '' : 'options.php';
+	$save_with_ajax = isset( $_GET[ 'notification_id' ] ) ? 'bookacti_save_settings_with_ajax' : '';
+	$action = $save_with_ajax ? '' : 'options.php';
 	?>
 	<form method='post' action='<?php echo $action; ?>' id='bookacti-settings' class='bookacti-settings-tab-<?php echo $active_tab . ' ' . $save_with_ajax; ?>' >
 		<?php
@@ -70,7 +70,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				echo '<input type="hidden" name="option_page" value="' . esc_attr( 'bookacti_notifications_settings_' . $notification_id ) . '" />';
 				echo '<input type="hidden" name="notification_id" value="' . $notification_id . '" />';
 				echo '<input type="hidden" name="action" value="bookactiUpdateNotification" />';
-				wp_nonce_field( 'bookacti_notifications_settings_' . $notification_id );
+				echo '<input type="hidden" name="nonce" value="' . wp_create_nonce( 'bookacti_notifications_settings_' . $notification_id ) . '" />';
 				
 				do_action( 'bookacti_notification_settings_page', $notification_id );
 				
