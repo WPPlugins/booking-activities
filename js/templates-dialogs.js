@@ -133,23 +133,20 @@ function bookacti_init_template_dialogs() {
 	
 	/**
 	 * Display or hide new group category title field
+	 * @version 1.16.45
 	 */
 	$j( '#bookacti-group-of-events-category-selectbox' ).on( 'change blur', function() {
-		if( $j( this ).val() === 'new' ){
-			$j( '#bookacti-group-of-events-new-category-title' ).show();
-		} else {
-			$j( '#bookacti-group-of-events-new-category-title' ).hide();
-		}
+		$j( '#bookacti-group-of-events-category-title-field-container' ).toggle( $j( this ).val() === 'new' );
 	});
 	
 	/**
 	 * Toggle week starts on notice according to repeat_every option in event dialog
 	 * @since 1.11.0
-	 * @version 1.12.0
+	 * @version 1.16.45
 	 */
 	$j( 'body' ).on( 'change', 'input[name="repeat_step"], select[name="repeat_freq"]', function() { 
-		var skip_weeks = parseInt( $j( this ).closest( '.bookacti-field-container' ).find( 'input[name="repeat_step"]' ).val() ) > 1 && $j( this ).closest( '.bookacti-field-container' ).find( 'select[name="repeat_freq"]' ).val() === 'weekly';
-		$j( this ).closest( '.bookacti-field-container' ).find( '.bookacti-repeat-freq-start-of-week-notice' ).toggle( skip_weeks );
+		var skip_weeks = parseInt( $j( this ).closest( '.bookacti-repeat-freq-container' ).find( 'input[name="repeat_step"]' ).val() ) > 1 && $j( this ).closest( '.bookacti-repeat-freq-container' ).find( 'select[name="repeat_freq"]' ).val() === 'weekly';
+		$j( this ).closest( '.bookacti-repeat-freq-container' ).find( '.bookacti-repeat-freq-start-of-week-notice' ).toggle( skip_weeks );
 	});
 	
 	/**
@@ -188,7 +185,7 @@ function bookacti_init_template_dialogs() {
 
 /**
  * Dialog Create Template
- * @version 1.15.13
+ * @version 1.16.0
  */
 function bookacti_dialog_add_new_template() {
 	// Set the dialog title
@@ -201,7 +198,7 @@ function bookacti_dialog_add_new_template() {
 	$j( '#bookacti-slotmintime' ).val( '00:00' );
 	$j( '#bookacti-slotmaxtime' ).val( '00:00' );
 	$j( '#bookacti-snapduration' ).val( '00:05' );
-
+	
 	$j( '#bookacti-template-data-dialog' ).trigger( 'bookacti_default_template_settings' );
 
 	// Show and activate the duplicate fields
@@ -268,14 +265,9 @@ function bookacti_dialog_add_new_template() {
 									loading = true;
 								}
 
-								// Add the template to the template select box
-								$j( '#bookacti-template-picker' ).append(
-									"<option value='" + response.template_id + "'>" + title + "</option>"
-								);
-
-								// Add the template to other template select boxes
-								$j( 'select.bookacti-template-select-box' ).append(
-									"<option value='" + response.template_id + "'>" + title + "</option>"
+								// Add the template to template selectboxes
+								$j( '#bookacti-template-picker, select.bookacti-template-selectbox' ).append(
+									'<option value="' + response.template_id + '">' + title + '</option>'
 								);
 
 								// If the created template is the second one, you need to refresh dialog bounds
@@ -448,7 +440,7 @@ function bookacti_dialog_update_template( template_id ) {
 
 /**
  * Dialog Deactivate Template
- * @version 1.15.5
+ * @version 1.16.0
  * @param {int} template_id
  */
 function bookacti_dialog_deactivate_template( template_id ) {
@@ -482,13 +474,11 @@ function bookacti_dialog_deactivate_template( template_id ) {
 					dataType: 'json',
 					success: function( response ) {
 						if( response.status === 'success' ) {
-							// Remove the template from the select box
+							// Remove the template from the selectboxes
 							$j( '#bookacti-template-picker option[value=' + template_id + ']' ).remove();
+							$j( 'select.bookacti-template-selectbox option[value=' + template_id + ']' ).remove();
 							var new_template_id = $j( '#bookacti-template-picker option:first' ).val();
-
-							// Remove the template from other template select boxes
-							$j( 'select.bookacti-template-select-box option[value=' + template_id + ']' ).remove();
-
+							
 							// If there is only 1 template left, you need to refresh dialog bounds
 							// because clicking on new activity has to stop offer to import activity
 							if( $j( '#bookacti-template-picker option' ).length === 1 ) {
@@ -764,7 +754,7 @@ function bookacti_dialog_update_event( fc_event ) {
 						// Open the dialog to confirm the event deletion
 						bookacti_dialog_delete_event( fc_event );
 						
-						// Display the number of bookings to be rescheduled and the number of users to be notified
+						// Display the number of bookings to be cancelled and the number of users to be notified
 						$j( '#bookacti-delete-booked-event-options' ).toggle( parseInt( response.has_bookings ) ? true : false );
 						$j( '#bookacti-delete-event-cancel_bookings' ).prop( 'checked', parseInt( response.has_bookings ) ? true : false ).trigger( 'change' );
 						$j( '#bookacti-delete-event-cancel_bookings-container' ).append( '<span class="bookacti-bookings-nb">' + response.bookings_nb + '</span>' );
@@ -792,9 +782,9 @@ function bookacti_dialog_update_event( fc_event ) {
 	buttons.push( delete_button );
 
 	// UNBIND button
-	var unbind_button =	{};
+	var unbind_button = {};
 	if( event_data.repeat_freq !== 'none' ) {
-		unbind_button =	{
+		unbind_button = {
 			text: bookacti_localized.dialog_button_unbind,
 			'class': 'bookacti-dialog-unbind-button bookacti-dialog-left-button',
 			click: function() {
@@ -914,7 +904,7 @@ function bookacti_dialog_update_event_dates( fc_event ) {
 
 /**
  * Dialog Delete Event
- * @version 1.15.13
+ * @version 1.16.48
  * @param {FullCalendar.EventApi} fc_event
  */
 function bookacti_dialog_delete_event( fc_event ) {
@@ -966,6 +956,17 @@ function bookacti_dialog_delete_event( fc_event ) {
 							
 							// Close the dialog
 							$j( '#bookacti-delete-event-dialog' ).dialog( 'close' );
+							
+							// Open refund dialog
+							if( response.refund_booking_ids.length ) {
+								var booking_selection = {
+									'booking_ids': response.refund_booking_ids,
+									'booking_group_ids': [],
+									'all': 0,
+									'filters': {}
+								};
+								bookacti_dialog_refund_bookings( booking_selection );
+							}
 							
 						} else {
 							var error_message = typeof response.message !== 'undefined' ? response.message : bookacti_localized.error;
@@ -1440,7 +1441,7 @@ function bookacti_dialog_import_activity() {
 
 /**
  * Dialog Create Activity
- * @version 1.15.13
+ * @version 1.16.0
  */
 function bookacti_dialog_create_activity() {
 	if( ! bookacti.selected_template ) { return; }
@@ -1456,7 +1457,8 @@ function bookacti_dialog_create_activity() {
 	$j( '#bookacti-activity-activity-id' ).val( '' );
 	$j( '#bookacti-activity-color' ).val( '#3a87ad' );
 	$j( '#bookacti-activity-action' ).val( 'bookactiInsertActivity' );
-	
+	$j( '#bookacti-activity-reschedule-scope' ).val( 'form_self' ).trigger( 'change' );
+
 	$j( '#bookacti-activity-data-dialog' ).trigger( 'bookacti_activity_insert_dialog' );
 	
 	// Add the 'OK' button
@@ -1497,7 +1499,12 @@ function bookacti_dialog_create_activity() {
 
 							// Refresh activity list
 							bookacti_refresh_activity_list();
-
+							
+							// Add activity in activities selectboxes
+							$j( 'select.bookacti-activity-selectbox' ).append( 
+								'<option value="' + response.activity_id + '">' + response.activity_data.title + '</option>'
+							);
+							
 							$j( '#bookacti-activity-data-dialog' ).trigger( 'bookacti_activity_inserted', [ response, data ] );
 							
 							// Close the modal dialogs
@@ -1532,7 +1539,7 @@ function bookacti_dialog_create_activity() {
 
 /**
  * Open a dialog to update an activity
- * @version 1.15.13
+ * @version 1.16.0
  * @param {Int} activity_id
  */
 function bookacti_dialog_update_activity( activity_id ) {
@@ -1550,6 +1557,7 @@ function bookacti_dialog_update_activity( activity_id ) {
 	$j( '#bookacti-activity-template-id' ).val( bookacti.selected_template );
 	$j( '#bookacti-activity-activity-id' ).val( activity_id );
 	$j( '#bookacti-activity-action' ).val( 'bookactiUpdateActivity' );
+	$j( '#bookacti-activity-reschedule-scope' ).val( 'form_self' ).trigger( 'change' );
 
 	// General tab
 	$j( '#bookacti-activity-title' ).val( activity_data.multilingual_title ); 
@@ -1663,7 +1671,7 @@ function bookacti_dialog_update_activity( activity_id ) {
 
 /**
  * Dialog Delete Activity
- * @version 1.15.5
+ * @version 1.16.0
  * @param {int} activity_id
  */
 function bookacti_dialog_delete_activity( activity_id ) {
@@ -1708,8 +1716,10 @@ function bookacti_dialog_delete_activity( activity_id ) {
 							// Update activities data array
 							delete bookacti.booking_system[ 'bookacti-template-calendar' ][ 'activities_data' ][ activity_id ];
 							
+							// Remove the activity from activities list and selectboxes
 							$j( '.bookacti-activity[data-activity-id="' + activity_id + '"]' ).remove();
-
+							$j( 'select.bookacti-activity-selectbox option[value=' + activity_id + ']' ).remove();
+							
 							// Update groups and refresh events if user chose to deleted events
 							if( data.delete_events ) { 
 								bookacti.booking_system[ 'bookacti-template-calendar' ][ 'groups_data' ] = response.groups_data;
@@ -1761,7 +1771,7 @@ function bookacti_dialog_delete_activity( activity_id ) {
 
 /**
  * Create a group of events
- * @version 1.15.13
+ * @version 1.16.45
  * @param {int} category_id
  */
 function bookacti_dialog_create_group_of_events( category_id ) {
@@ -1780,7 +1790,7 @@ function bookacti_dialog_create_group_of_events( category_id ) {
 		$j( '#bookacti-group-of-events-category-selectbox' ).val( category_id ).trigger( 'change' );
 		
 	} else {
-		$j( '#bookacti-group-of-events-new-category-title' ).show();
+		$j( '#bookacti-group-of-events-category-title-field-container' ).show();
 	}
 	
 	// General tab
@@ -2211,7 +2221,7 @@ function bookacti_get_group_of_events_occurrences( group_id ) {
 
 /**
  * Dialog Delete a group of events
- * @version 1.15.13
+ * @version 1.16.48
  * @param {int} group_id
  */
 function bookacti_dialog_delete_group_of_events( group_id ) {
@@ -2270,6 +2280,17 @@ function bookacti_dialog_delete_group_of_events( group_id ) {
 							
 							// Close the dialog
 							$j( '#bookacti-delete-group-of-events-dialog' ).dialog( 'close' );
+							
+							// Open refund dialog
+							if( response.refund_booking_group_ids.length ) {
+								var booking_selection = {
+									'booking_ids': [],
+									'booking_group_ids': response.refund_booking_group_ids,
+									'all': 0,
+									'filters': {}
+								};
+								bookacti_dialog_refund_bookings( booking_selection );
+							}
 							
 						} else {
 							var error_message = typeof response.message !== 'undefined' ? response.message : bookacti_localized.error;

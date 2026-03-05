@@ -118,7 +118,7 @@ $j( document ).ready( function() {
 
 /**
  * Initialize and display the template calendar
- * @version 1.15.12
+ * @version 1.16.43
  */
 function bookacti_load_template_calendar() {
 	var booking_system = $j( '#bookacti-template-calendar' );
@@ -149,8 +149,8 @@ function bookacti_load_template_calendar() {
 		height:                  'auto',
 		contentHeight:           'auto',
 		nowIndicator:            false,
-		weekNumbers:	         false,
-		navLinks:		         true,
+		weekNumbers:             false,
+		navLinks:                true,
 		slotEventOverlap:        false,
 		dayMaxEvents:            false,
 		moreLinkClick:           'popover',
@@ -160,7 +160,6 @@ function bookacti_load_template_calendar() {
 		fixedWeekCount:          false,
 		showNonCurrentDates:     true,
 		eventResizableFromStart: false,
-		rerenderDelay:           100,
 		editable:                true,
 		droppable:               true,
 		dropAccept:              '.fc-event, .bookacti-activity-draggable',
@@ -168,9 +167,9 @@ function bookacti_load_template_calendar() {
 		dragRevertDuration:      0,
 		
 		validRange: {
-            start: availability_period.start ? moment.utc( availability_period.start.substr( 0, 10 ) ).format( 'YYYY-MM-DD' ) : null,
-            end:   availability_period.end ? moment.utc( availability_period.end.substr( 0, 10 ) ).add( 1, 'days' ).format( 'YYYY-MM-DD' ) : null
-        },
+			start: availability_period.start ? moment.utc( availability_period.start.substr( 0, 10 ) ).format( 'YYYY-MM-DD' ) : null,
+			end:   availability_period.end ? moment.utc( availability_period.end.substr( 0, 10 ) ).add( 1, 'days' ).format( 'YYYY-MM-DD' ) : null
+		},
 		
 		customButtons: {
 			goTo: {
@@ -381,7 +380,7 @@ function bookacti_load_template_calendar() {
 			// Add data to the event element
 			$j( info.el ).data( 'event-id', event_id ? event_id : '' ).attr( 'data-event-id', event_id ? event_id : '' );
 			$j( info.el ).data( 'event-start', event_start_formatted ).attr( 'data-event-start', event_start_formatted );
-			$j( info.el ).data( 'event-end', event_end_formatted ).attr( 'data-event-end', event_end_formatted );			
+			$j( info.el ).data( 'event-end', event_end_formatted ).attr( 'data-event-end', event_end_formatted );
 			$j( info.el ).data( 'activity-id', activity_id ? activity_id : '' ).attr( 'data-activity-id', activity_id ? activity_id : '' );
 
 			booking_system.trigger( 'bookacti_calendar_editor_event_did_mount', [ info ] );
@@ -485,7 +484,7 @@ function bookacti_load_template_calendar() {
 			}
 			
 			// Display start and end time in spans
-			var time_format	= 'LT';
+			var time_format = 'LT';
 			if( info.view.type.indexOf( 'timeGrid' ) > -1 ) {
 				// Remove trailing AM/PM in Time Grid views
 				var lt_format = moment.localeData().longDateFormat( 'LT' );
@@ -498,7 +497,7 @@ function bookacti_load_template_calendar() {
 				'class': 'fc-event-time', 
 				'html': '<span class="bookacti-event-time-start">' + moment.utc( info.event.start ).format( time_format ) + '</span>' 
 				      + '<span class="bookacti-event-time-separator"> - </span>' 
-					  + '<span class="bookacti-event-time-end">' + moment.utc( info.event.end ).format( time_format ) + '</span>'
+				      + '<span class="bookacti-event-time-end">' + moment.utc( info.event.end ).format( time_format ) + '</span>'
 			} );
 			return_object.domNodes.push( time_div[ 0 ] );
 			
@@ -632,7 +631,7 @@ function bookacti_load_template_calendar() {
 		/**
 		 * Called when an external draggable element with associated event data was dropped onto the calendar. Or an event from another calendar.
 		 * This callback is fired before the eventAdd callback is fired.
-		 * @version 1.15.5
+		 * @version 1.16.43
 		 * @param {Object} info {
 		 *  @type {FullCalendar.EventApi} event           An Event object containing the newly created/received event.
 		 *  @type {FullCalendar.EventApi[]} relatedEvents An array of other related Event Objects that have also been received. an event might have other recurring event instances or might be linked to other events with the same groupId
@@ -645,7 +644,7 @@ function bookacti_load_template_calendar() {
 			if( typeof info.event.extendedProps.activity_id === 'undefined' ) { info.revert(); return; }
 			
 			var activity_id   = parseInt( info.event.extendedProps.activity_id );
-			var activity_data = bookacti.booking_system[ 'bookacti-template-calendar' ][ 'activities_data' ][ activity_id ];		
+			var activity_data = bookacti.booking_system[ 'bookacti-template-calendar' ][ 'activities_data' ][ activity_id ];
 			
 			// If the activity was not found, return false
 			if( ! activity_data ) { info.revert(); return; }
@@ -697,6 +696,9 @@ function bookacti_load_template_calendar() {
 						bookacti.booking_system[ 'bookacti-template-calendar' ][ 'events_data' ][ response.event_id ] = response.event_data;
 						
 						booking_system.trigger( 'bookacti_calendar_editor_event_inserted', [ info, response, data ] );
+						
+						// Rerender event
+						bookacti.fc_calendar[ 'bookacti-template-calendar' ].render();
 						
 					} else {
 						info.revert();

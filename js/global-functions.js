@@ -5,10 +5,10 @@ $j( document ).ready( function() {
 	/**
 	 * Move option to the bottom of the sortable selectbox when it is selected - on select2:select
 	 * Do it only once
-	 * @since 1.15.4
+	 * @since 1.16.25
 	 * @param {Object} e
 	 */
-	$j( 'body' ).on( 'select2:select', '.bookacti-select2-ajax[data-sortable="1"], .bookacti-select2-no-ajax[data-sortable="1"]', function( e ) {
+	$j( 'body' ).on( 'select2:select', 'select.bookacti-select2-ajax[data-sortable="1"], select.bookacti-select2-no-ajax[data-sortable="1"]', function( e ) {
 		if( typeof e.params === 'undefined' ) { return; }
 		if( typeof e.params.data === 'undefined' ) { return; }
 		if( typeof e.params.data.id === 'undefined' ) { return; }
@@ -165,13 +165,13 @@ function bookacti_remove_loading_html( element ) {
  * @param {String} position Either "middle" or "top"
  */
 function bookacti_scroll_to( element, speed, position ) {
-	speed	= $j.isNumeric( speed ) ? parseInt( speed ) : 500;
-	position= position !== 'middle' ? 'top' : 'middle';
+	speed    = $j.isNumeric( speed ) ? parseInt( speed ) : 500;
+	position = position !== 'middle' ? 'top' : 'middle';
 	
 	var elOffset = typeof element === 'number' ? element : ( element.length ? element.offset().top : $j( document ).scrollTop() );
 	var offset = elOffset;
 	
-	if( position === 'middle' && typeof element !== 'number' && element.length ) {	
+	if( position === 'middle' && typeof element !== 'number' && element.length ) {
 		var elHeight = element.height();
 		var windowHeight = $j( window ).height();
 
@@ -191,8 +191,20 @@ function bookacti_scroll_to( element, speed, position ) {
  * @returns {String}
  */
 function bookacti_pad( str, max ) {
-  str = str.toString();
-  return str.length < max ? bookacti_pad( '0' + str, max ) : str;
+	str = str.toString();
+	return str.length < max ? bookacti_pad( '0' + str, max ) : str;
+}
+
+
+/**
+ * Replacement for deprecated jQuery's isNumeric function
+ * @since 1.16.44
+ * @param {Object} obj
+ * @returns {Boolean}
+ */
+function bookacti_is_numeric( obj ) {
+	var type = jQuery.type( obj );
+	return ( type === 'number' || type === 'string' ) && ! isNaN( obj - parseFloat( obj ) );
 }
 
 
@@ -282,10 +294,23 @@ function bookacti_serialize_object( form ) {
 /**
  * Init selectbox with AJAX search
  * @since 1.7.19
- * @version 1.15.12
+ * @version 1.16.45
  */
 function bookacti_select2_init() {
 	if( ! $j.fn.select2 ) { return; }
+	
+	/**
+	 * Add the select "option" data to the rendered "li"
+	 * @since 1.16.45
+	 * @param {Object} data
+	 * @param {HTMLElement} li
+	 * @returns {String}
+	 */
+	function bookacti_select2_add_option_data( data, li ) {
+		$j( li ).data( 'data', data );
+		
+		return data.text;
+	}
 	
 	var select2_data = {
 		language: bookacti_localized.fullcalendar_locale,
@@ -295,25 +320,28 @@ function bookacti_select2_init() {
 		minimumResultsForSearch: 1,
 		minimumInputLength: 0,
 		width: 'element',
-		dropdownAutoWidth: true,
+		dropdownAutoWidth: false, // Temp fix https://github.com/woocommerce/woocommerce/issues/56009
 		dropdownParent: $j( this ).closest( '.bookacti-backend-dialog' ).length ? $j( this ).closest( '.bookacti-backend-dialog' ) : $j( 'body' ),
-		escapeMarkup: function( text ) { return text; }
+		escapeMarkup: function( text ) { return text; },
+		templateResult: bookacti_select2_add_option_data,
+		templateSelection: bookacti_select2_add_option_data
 	};
 	
 	$j( 'body' ).trigger( 'bookacti_select2_init_data', [ select2_data ] );
 	
 	// Without AJAX search
-	$j( '.bookacti-select2-no-ajax:not(.select2-hidden-accessible)' ).select2( select2_data );
+	$j( 'select.bookacti-select2-no-ajax:not(.select2-hidden-accessible)' ).select2( select2_data );
 	
 	// With AJAX search
-	$j( '.bookacti-select2-ajax:not(.select2-hidden-accessible)' ).select2( $j.extend( true, select2_data, {
+	$j( 'select.bookacti-select2-ajax:not(.select2-hidden-accessible)' ).select2( $j.extend( true, select2_data, {
 		minimumResultsForSearch: 0,
 		ajax: {
 			url: bookacti_localized.ajaxurl,
 			dataType: 'json',
 			delay: 1000,
 			data: function( params ) {
-				var data_type = $j( this ).data( 'type' ) ? $j( this ).data( 'type' ).trim() : '';
+				var data_type     = $j( this ).data( 'type' ) ? $j( this ).data( 'type' ).trim() : '';
+				var search_params = $j( this ).data( 'params' ) ? JSON.parse( JSON.stringify( $j( this ).data( 'params' ) ) ) : {};
 				var current_options = [];
 				$j( this ).find( 'option' ).each( function() {
 					if( $j( this ).val() !== '' ) {
@@ -321,14 +349,14 @@ function bookacti_select2_init() {
 					}
 				});
 				
-				var data = {
-					action: data_type ? 'bookactiSelect2Query_' + data_type : 'bookactiSelect2Query',
-					term: typeof params.term == 'string' ? params.term : '',
-					options: current_options,
-					name: $j( this ).attr( 'name' ) ? $j( this ).attr( 'name' ) : '',
-					id: $j( this ).attr( 'id' ) ? $j( this ).attr( 'id' ) : '',
-					nonce: bookacti_localized.nonce_query_select2_options
-				};
+				var data = $j.extend( search_params, {
+					"action": data_type ? 'bookactiSelect2Query_' + data_type : 'bookactiSelect2Query',
+					"term": typeof params.term == 'string' ? params.term : '',
+					"options": current_options,
+					"name": $j( this ).attr( 'name' ) ? $j( this ).attr( 'name' ) : '',
+					"id": $j( this ).attr( 'id' ) ? $j( this ).attr( 'id' ) : '',
+					"nonce": bookacti_localized.nonce_query_select2_options
+				});
 				
 				$j( this ).trigger( 'bookacti_select2_query_data', [ data ] );
 				
@@ -357,7 +385,7 @@ function bookacti_select2_init() {
 		}
 	} ));
 	
-	$j( 'body' ).on( 'select2:open', '.bookacti-select2-ajax', function() { 
+	$j( 'body' ).on( 'select2:open', 'select.bookacti-select2-ajax', function() { 
 		$j( 'input.select2-search__field' ).attr( 'placeholder', bookacti_localized.select2_search_placeholder.replace( '{nb}', Math.max( select2_data.minimumInputLength, 3 ) ) );
 	});
 	
@@ -413,82 +441,32 @@ function bookacti_select2_sortable_init( selectbox_selector ) {
 
 
 /**
+ * Destroy select2 selectbox
+ * @since 1.16.28
+ * @param {HTMLElement|String} element
+ */
+function bookacti_select2_destroy( element ) {
+	if( ! $j.fn.select2 ) { return; }
+	if( ! $j( element ).length ) { return; }
+	if( ! $j( element ).hasClass( 'select2-hidden-accessible' ) ) { return; }
+	
+	$j( element ).select2( 'destroy' );
+}
+
+
+/**
  * Init a new moment function: moment.formatPHP 
  * Convert a php date format into a moment.js format
  * http://www.php.net/manual/en/function.date.php
  * http://momentjs.com/docs/#/displaying/format/
- * @version 1.9.0
+ * @version 1.16.0
  */
 function bookacti_init_moment_format_from_php_date_format() {
-	(function( m ) {
-		var formatMap = {
-			d: 'DD',
-			D: 'ddd',
-			j: 'D',
-			l: 'dddd',
-			N: 'E',
-			S: function() {
-				return '[' + this.format( 'Do' ).replace( /\d*/g, '' ) + ']';
-			},
-			w: 'd',
-			z: function() {
-				return this.format( 'DDD' ) - 1;
-			},
-			W: 'W',
-			F: 'MMMM',
-			m: 'MM',
-			M: 'MMM',
-			n: 'M',
-			t: function() {
-				return this.daysInMonth();
-			},
-			L: function() {
-				return this.isLeapYear() ? 1 : 0;
-			},
-			o: 'GGGG',
-			Y: 'YYYY',
-			y: 'YY',
-			a: 'a',
-			A: 'A',
-			B: function() {
-				var thisUTC = this.clone().utc();
-				var swatch = ( ( thisUTC.hours() + 1 ) % 24 ) + ( thisUTC.minutes() / 60 ) + ( thisUTC.seconds() / 3600 );
-				return Math.floor( swatch * 1000 / 24 );
-			},
-			g: 'h',
-			G: 'H',
-			h: 'hh',
-			H: 'HH',
-			i: 'mm',
-			s: 'ss',
-			u: '[u]', // moment doesn't support microseconds
-			e: '[e]', // moment doesn't support timezone litteral format
-			I: function() {
-				return this.isDST() ? 1 : 0;
-			},
-			O: 'ZZ',
-			P: 'Z',
-			T: '[T]', // moment doesn't support timezone litteral format
-			Z: function() {
-				return parseInt( this.format( 'ZZ' ), 10 ) * 36;
-			},
-			c: 'YYYY-MM-DD[T]HH:mm:ssZ',
-			r: 'ddd, DD MMM YYYY HH:mm:ss ZZ',
-			U: 'X'
+	( function( m ) {
+		moment.fn.formatPHP = function( php_format ) {
+			return this.format( bookacti_convert_php_datetime_format_to_moment_js( php_format ) );
 		};
-		
-		moment.fn.formatPHP = function( format ) {
-			var that = this;
-			escape = false;
-
-			return this.format( format.replace( /./g, function( phpStr ) {
-				if( escape ) { escape = false; return '[' + phpStr + ']'; } // Display escaped chars
-				if( phpStr === '\\' ) { escape = true; return ''; } // The next char will be escaped
-				if( typeof formatMap[ phpStr ] === 'undefined' ) { return '[' + phpStr + ']'; } // Display non-used char as is
-				return typeof formatMap[ phpStr ] === 'function' ? formatMap[ phpStr ].call(that) : formatMap[ phpStr ];
-			}));
-		};
-	}( moment ));
+	}( moment ) );
 }
 
 
@@ -652,16 +630,16 @@ function bookacti_get_url_parameter( desired_param, url ) {
  * @returns {Boolean}
  */
 function bookacti_is_url_external( url ) {
-    var tmp = document.createElement( 'a' );
-    tmp.href = url;
-    return tmp.host !== window.location.host;
+	var tmp = document.createElement( 'a' );
+	tmp.href = url;
+	return tmp.host !== window.location.host;
 }
 
 
 /**
  * Format price with the correct format (currency, separators, decimals)
  * @since 1.12.4
- * @version 1.15.15
+ * @version 1.16.32
  * @param {Int|Float} price_raw
  * @param {Float} args_raw
  * @returns {string}
@@ -683,7 +661,7 @@ function bookacti_format_price( price_raw, args_raw ) {
 		'plain_text':         true
 	}, args_raw );
 	
-	$j( 'body' ).trigger( 'bookacti_formatted_price_args', { args, args_raw, price_raw } );
+	$j( 'body' ).trigger( 'bookacti_formatted_price_args', [ args, args_raw, price_raw ] );
 	
 	args.formatted_amount = bookacti_number_format( Math.abs( price ), args.decimals, args.decimal_separator, args.thousand_separator );
 	
@@ -700,7 +678,7 @@ function bookacti_format_price( price_raw, args_raw ) {
 		args.formatted_price += args.price_format.replace( '%2$s', args.formatted_amount ).replace( '%1$s', args.currency_symbol );
 	}
 	
-	$j( 'body' ).trigger( 'bookacti_formatted_price', { args, price_raw, args_raw } );
+	$j( 'body' ).trigger( 'bookacti_formatted_price', [ args, price_raw, args_raw ] );
 	
 	return args.formatted_price;
 }
@@ -734,4 +712,35 @@ function bookacti_number_format( number, decimals, decimal_separator, thousand_s
 	formatted_number = num_parts.join( decimal_separator );
 
 	return formatted_number;
+}
+
+
+/**
+ * Get a substring between two specific strings
+ * @since 1.16.9
+ * @param {String} str
+ * @param {String} start
+ * @param {String} end
+ * @returns {String}
+ */
+function bookacti_get_string_between( str, start, end ) {
+	if( typeof str !== 'string'   && ! ( str instanceof String ) )   { str = ''; };
+	if( typeof start !== 'string' && ! ( start instanceof String ) ) { start = ''; };
+	if( typeof end !== 'string'   && ! ( end instanceof String ) )   { end = ''; };
+	
+	var ini = start !== '' ? str.indexOf( start ) : -1;
+	var start_not_found = false;
+	if( ini < 0 ) { ini = 0; start_not_found = true; }
+	
+	ini += start.length;
+	len = end !== '' && ini <= str.length ? str.indexOf( end, ini ) : -1;
+	var end_not_found = false;
+	if( len < 0 ) { len = str.length; end_not_found = true; }
+	else { len -= ini; }
+	
+	if( ( start !== '' && start_not_found ) || ( end !== '' && end_not_found ) ) {
+		return '';
+	}
+	
+	return str.substring( ini, len );
 }

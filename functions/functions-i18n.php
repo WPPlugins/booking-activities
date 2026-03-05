@@ -7,24 +7,20 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 /**
  * Get all translatable texts
  * @since 1.14.0
- * @version 1.15.0
+ * @version 1.16.37
  * @return array
  */
 function bookacti_get_translatable_texts() {
 	// Get data to translate in the default language
 	$lang_switched = bookacti_switch_locale( bookacti_get_site_default_locale() );
 	
-	$texts      = array();
-	$alloptions = wp_load_alloptions();
+	$texts             = array();
+	$alloptions        = wp_load_alloptions();
+	$notifications_raw = bookacti_get_notifications_data();
 	
 	// Get Notifications strings
-	$notifications_raw = array();
-	foreach( $alloptions as $option_key => $option_value ) {
-		if( substr( $option_key, 0, 32 ) !== 'bookacti_notifications_settings_' ) { continue; }
+	foreach( $notifications_raw as $notification_id => $notification_raw ) {
 		$notification_texts = array();
-		$notification_id    = substr( $option_key, 32 );
-		$notification_raw   = maybe_unserialize( $option_value );
-		$notifications_raw[ $notification_id ] = $notification_raw;
 		
 		if( ! empty( $notification_raw[ 'email' ][ 'subject' ] ) ) { $texts[] = array( 'value' => $notification_raw[ 'email' ][ 'subject' ], 'string_name' => 'Notification - ' . $notification_id . ' - email subject' ); }
 		if( ! empty( $notification_raw[ 'email' ][ 'message' ] ) ) { $texts[] = array( 'value' => $notification_raw[ 'email' ][ 'message' ], 'string_name' => 'Notification - ' . $notification_id . ' - email message' ); }
@@ -225,6 +221,7 @@ function bookacti_translate_text_with_wpml( $text, $lang = '', $fallback = true,
 /**
  * Translate a non-Booking Activities string into the desired language with WPML (default to current site language)
  * @since 1.14.0
+ * @version 1.16.40
  * @param string $text
  * @param string $lang Optional. Two letter lang id (e.g. fr or en) or locale id (e.g. fr_FR or en_US).
  * @param boolean $fallback Optional. False to display empty string if the text doesn't exist in the desired language. True to display the text of another existing language.
@@ -244,12 +241,12 @@ function bookacti_translate_external_text_with_wpml( $text, $lang = '', $fallbac
 		// WP options
 		if( $args[ 'field' ] === 'blogname' ) { $translated_text = apply_filters( 'wpml_translate_single_string', $text, 'WP', 'Blog Title', $lang ); }
 		
-		// Posts
-		if( intval( $args[ 'object_id' ] ) && in_array( $args[ 'object_type' ], array( 'page', 'post' ), true ) ) {
+		// Posts & Terms
+		if( intval( $args[ 'object_id' ] ) ) {
 			$translated_object_id = apply_filters( 'wpml_object_id', intval( $args[ 'object_id' ] ), $args[ 'object_type' ], false, $lang );
 			if( $translated_object_id ) {
-				$translated_post = get_post( $translated_object_id );
-				if( isset( $translated_post->{ $args[ 'field' ] } ) ) {
+				$translated_post = taxonomy_exists( $args[ 'object_type' ] ) ? get_term( $translated_object_id ) : get_post( $translated_object_id );
+				if( $translated_post && isset( $translated_post->{ $args[ 'field' ] } ) ) {
 					$translated_text = $fallback && ! $translated_post->{ $args[ 'field' ] } ? $text : $translated_post->{ $args[ 'field' ] };
 				}
 			}
@@ -263,7 +260,7 @@ function bookacti_translate_external_text_with_wpml( $text, $lang = '', $fallbac
 /**
  * Translate a WooCommerce string into the desired language with WPML (default to current site language)
  * @since 1.14.0
- * @version 1.15.17
+ * @version 1.16.40
  * @param string $text
  * @param string $lang Optional. Two letter lang id (e.g. fr or en) or locale id (e.g. fr_FR or en_US).
  * @param boolean $fallback Optional. False to display empty string if the text doesn't exist in the desired language. True to display the text of another existing language.
@@ -278,7 +275,8 @@ function bookacti_translate_wc_text_with_wpml( $translated_text, $text, $lang, $
 		$translated_object_id = apply_filters( 'wpml_object_id', intval( $args[ 'object_id' ] ), $args[ 'object_type' ], false, $lang );
 		if( $translated_object_id ) {
 			$product         = wc_get_product( $translated_object_id );
-			$meta_value      = $product->get_meta( $args[ 'field' ] );
+			$property        = substr( $args[ 'field' ], 0, 5 ) === 'post_' && ! in_array( $args[ 'field' ], array( 'post_type', 'post_password' ), true ) ? strtolower( substr( $args[ 'field' ], 5 ) ) : strtolower( $args[ 'field' ] );
+			$meta_value      = method_exists( $product, 'get_' . $property ) ? call_user_func( array( $product, 'get_' . $property ) ) : $product->get_meta( $args[ 'field' ] );
 			$translated_text = $fallback && ! $meta_value ? $text : $meta_value;
 		}
 	}
@@ -322,6 +320,53 @@ function bookacti_settings_wpml_register_translatable_texts_callback() {
 }
 
 
+/**
+ * WPML's function for switch_to_locale
+ * @since 1.14.0
+ * @version 1.16.23
+ * @global array $bookacti_wpml_stack
+ * @param string $locale
+ * @return string
+ */
+function bookacti_wpml_switch_locale( $locale ) {
+	global $bookacti_wpml_stack;
+	if( ! $bookacti_wpml_stack ) { $bookacti_wpml_stack = array(); }
+	
+	$old_locale = bookacti_get_current_lang_code( true );
+	
+	$lang_code = strpos( $locale, '_' ) !== false ? substr( $locale, 0, strpos( $locale, '_' ) ) : $locale;
+	do_action( 'wpml_switch_language', $lang_code );
+	
+	$new_locale = bookacti_get_current_lang_code( true );
+	
+	if( $new_locale !== $old_locale ) {
+		$bookacti_wpml_stack[] = $old_locale;
+	}
+	
+	return $new_locale;
+}
+
+
+/**
+ * WPML's function for restore_previous_locale
+ * @since 1.14.0
+ * @version 1.16.23
+ * @return string
+ */
+function bookacti_wpml_restore_locale() {
+	global $bookacti_wpml_stack;
+	if( ! $bookacti_wpml_stack ) { $bookacti_wpml_stack = array(); }
+	
+	$old_locale = $bookacti_wpml_stack ? array_pop( $bookacti_wpml_stack ) : null;
+	$lang_code  = $old_locale && strpos( (string) $old_locale, '_' ) !== false ? substr( $old_locale, 0, strpos( $old_locale, '_' ) ) : $old_locale;
+	do_action( 'wpml_switch_language', $lang_code );
+	
+	$new_locale = bookacti_get_current_lang_code( true );
+	
+	return $new_locale;
+}
+
+
 
 
 // qTranslate-XT
@@ -341,6 +386,39 @@ function bookacti_translate_text_with_qtranslate( $text, $lang = '', $fallback =
 	$flags = $fallback ? 0 : $qtranslate_show_empty;
 	
 	return apply_filters( 'translate_text', $text, $lang, $flags );
+}
+
+
+/**
+ * qTranslate-XT's function for switch_to_locale
+ * @since 1.14.0
+ * @version 1.14.1
+ * @global array $q_config
+ * @param string $locale
+ * @return string
+ */
+function bookacti_qtranxf_switch_locale( $locale ) {
+	global $q_config;
+	switch_to_locale( $locale );
+	$lang_code = substr( $locale, 0, strpos( $locale, '_' ) );
+	$q_config[ 'language' ] = $lang_code;
+	return $locale;
+}
+
+
+/**
+ * qTranslate-XT's function for restore_previous_locale
+ * @since 1.14.1
+ * @global array $q_config
+ * @return string
+ */
+function bookacti_qtranxf_restore_locale() {
+	global $q_config;
+	$locale = restore_previous_locale();
+	if( ! $locale ) { $locale = get_locale(); }
+	$lang_code = substr( $locale, 0, strpos( $locale, '_' ) );
+	$q_config[ 'language' ] = $lang_code;
+	return $locale;
 }
 
 

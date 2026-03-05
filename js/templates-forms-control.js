@@ -45,20 +45,20 @@ $j( document ).ready( function() {
 	/**
 	 * Toggle activity user roles - on check box
 	 * @since 1.13.0
-	 * @version 1.15.4
+	 * @version 1.16.45
 	 */
 	$j( '#bookacti-activity-data-dialog' ).on( 'change', '#bookacti-display-activity-user-roles', function() {
-		$j( '#bookacti-activity-roles, #bookacti-activity-roles + .select2-container, #bookacti-activity-data-dialog .bookacti-roles-notice' ).toggle( $j( this ).prop( 'checked' ) );
+		$j( '#bookacti-activity-roles-container' ).toggle( $j( this ).prop( 'checked' ) );
 	});
 	
 	
 	/**
 	 * Toggle group category user roles - on check box
 	 * @since 1.13.0
-	 * @version 1.15.4
+	 * @version 1.16.45
 	 */
 	$j( '#bookacti-group-category-dialog' ).on( 'change', '#bookacti-display-group-category-user-roles', function() {
-		$j( '#bookacti-group-category-roles, #bookacti-group-category-roles + .select2-container, #bookacti-group-category-dialog .bookacti-roles-notice' ).toggle( $j( this ).prop( 'checked' ) );
+		$j( '#bookacti-group-category-roles-container' ).toggle( $j( this ).prop( 'checked' ) );
 	});
 	
 	
@@ -91,6 +91,16 @@ $j( document ).ready( function() {
 	 */
 	$j( 'body' ).on( 'bookacti_empty_all_dialogs_forms', function( e, scope ) {
 		$j( scope + ' #bookacti-display-activity-user-roles, ' + scope + ' #bookacti-display-group-category-user-roles' ).prop( 'checked', false ).trigger( 'change' );
+	});
+	
+	
+	/**
+	 * Toggle reschedule activity ids field accoding to reschedule scope value - on change
+	 * @since 1.16.0
+	 */
+	$j( '#bookacti-activity-reschedule-scope' ).on( 'change', function() {
+		var reschedule_scope = $j( this ).val() || '';
+		$j( '#bookacti-activity-reschedule-activity-ids-container' ).toggle( reschedule_scope.indexOf( 'custom' ) > -1 );
 	});
 });
 
@@ -285,12 +295,12 @@ function bookacti_validate_event_form() {
 		'send':              false
 	};
     
-    if( valid_form.isRepetitionValid && valid_form.isGeneralValid ) { valid_form.send = true; }
+	if( valid_form.isRepetitionValid && valid_form.isGeneralValid ) { valid_form.send = true; }
     
 	// Allow third party to change results
 	$j( '#bookacti-event-data-dialog' ).trigger( 'bookacti_validate_event_form', [ valid_form ] );
 	
-    return valid_form.send;
+	return valid_form.send;
 }
 
 
@@ -474,12 +484,12 @@ function bookacti_validate_group_of_events_form() {
 		'send':              false
 	};
     
-    if( valid_form.isRepetitionValid && valid_form.isGeneralValid ) { valid_form.send = true; }
+	if( valid_form.isRepetitionValid && valid_form.isGeneralValid ) { valid_form.send = true; }
     
 	// Allow third party to change results
 	$j( '#bookacti-group-of-events-dialog' ).trigger( 'bookacti_validate_group_of_events_form', [ valid_form ] );
 	
-    return valid_form.send;
+	return valid_form.send;
 }
 
 

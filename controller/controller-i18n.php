@@ -3,14 +3,62 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
+ * Load or reload Booking Activities language files
+ * @version 1.16.35
+ * @param string $locale
+ */
+function bookacti_load_textdomain( $locale = '' ) {
+	if( ! $locale ) {
+		$locale = function_exists( 'determine_locale' ) ? determine_locale() : ( is_admin() && function_exists( 'get_user_locale' ) ? get_user_locale() : get_locale() );
+		$locale = apply_filters( 'plugin_locale', $locale, 'booking-activities' );
+	}
+	
+	// Check if locale is installed
+	$locale = bookacti_is_available_locale( $locale );
+	if( ! $locale ) { return; }
+	
+	unload_textdomain( 'booking-activities', true );
+	// Load .mo from wp-content/languages/booking-activities/
+	load_textdomain( 'booking-activities', WP_LANG_DIR . '/booking-activities/booking-activities-' . $locale . '.mo' );
+	// Load .mo from wp-content/languages/plugins/
+	// Fallback on .mo from wp-content/plugins/booking-activities/languages
+	load_plugin_textdomain( 'booking-activities', false, plugin_basename( BOOKACTI_PATH ) . '/languages/' ); 
+}
+add_action( 'init', 'bookacti_load_textdomain', 5 );
+
+
+// Backward compatibility
+if( version_compare( get_bloginfo( 'version' ), '6.7', '<' ) ) {
+	add_action( 'bookacti_locale_switched', 'bookacti_load_textdomain', 10, 1 );
+	add_action( 'bookacti_locale_restored', 'bookacti_load_textdomain', 10, 1 );
+	
+	add_filter( 'bookacti_switch_locale_callback', function( $callback ) {
+		$translation_plugin = bookacti_get_translation_plugin();
+		if( $translation_plugin === 'wpml' )            { $callback = 'bookacti_wpml_switch_locale'; }
+		else if( $translation_plugin === 'qtranslate' ) { $callback = 'bookacti_qtranxf_switch_locale'; }
+		return $callback;
+	} );
+	
+	add_filter( 'bookacti_restore_locale_callback', function( $callback ) {
+		$translation_plugin = bookacti_get_translation_plugin();
+		if( $translation_plugin === 'wpml' )            { $callback = 'bookacti_wpml_restore_locale'; }
+		else if( $translation_plugin === 'qtranslate' ) { $callback = 'bookacti_qtranxf_restore_locale'; }
+		return $callback;
+	} );
+}
+
+
+/**
  * Define translation plugin
  * @since 1.14.0
+ * @version 1.16.10
  * @param string $translation_plugin
  * @return string
  */
 function bookacti_define_translation_plugin( $translation_plugin = '' ) {
 	if( ! $translation_plugin ) {
 			if( class_exists( 'SitePress' ) )      { $translation_plugin = 'wpml'; }
+	   else if( class_exists( 'Polylang' ) )       { $translation_plugin = 'wpml'; } // try to use Polylang's WPML compat API
 	   else if( class_exists( 'QTX_Translator' ) ) { $translation_plugin = 'qtranslate'; }
 	}
 	return $translation_plugin;
@@ -75,53 +123,19 @@ add_filter( 'bookacti_translate_text_external', 'bookacti_translate_external_tex
 
 
 /**
- * Get active locales with plugin
- * @since 1.14.0
- * @version 1.15.12
- * @global array $q_config
- * @param array $locales
- * @param boolean $with_locale
- * @return array
- */
-function bookacti_active_locales_with_plugin( $locales, $with_locale ) {
-	$plugin = bookacti_get_translation_plugin();
-	
-	if( $plugin === 'wpml' ) {
-		$languages = apply_filters( 'wpml_active_languages', array() );
-		if( $languages ) {
-			$locales = array();
-			foreach( $languages as $lang_code => $locale_data ) {
-				if( $locale_data[ 'active' ] ) { $locales[] = $with_locale ? $locale_data[ 'default_locale' ] : $lang_code; }
-			}
-		}
-	} 
-	else if( $plugin === 'qtranslate' ) {
-		$languages = function_exists( 'qtranxf_getSortedLanguages' ) ? qtranxf_getSortedLanguages() : array();
-		if( $languages ) {
-			$locales = $languages;
-			if( $with_locale ) {
-				global $q_config;
-				foreach( $locales as $i => $lang_code ) {
-					if( ! empty( $q_config[ 'locale' ][ $lang_code ] ) ) { $locales[ $i ] = $q_config[ 'locale' ][ $lang_code ]; }
-				}
-			}
-		}
-	}
-	
-	return $locales;
-}
-add_filter( 'bookacti_active_locales', 'bookacti_active_locales_with_plugin', 10, 2 );
-
-
-/**
  * Get current lang code with plugin
  * @since 1.14.0
+ * @global string $bookacti_locale
  * @global array $q_config
  * @param string $lang_code
  * @param boolean $with_locale
  * @return string
  */
 function bookacti_current_lang_code_with_plugin( $lang_code, $with_locale ) {
+	// Skip if language is temporarily switched
+	global $bookacti_locale;
+	if( $bookacti_locale ) { return $lang_code; }
+	
 	$plugin = bookacti_get_translation_plugin();
 	
 	if( $plugin === 'wpml' ) {
@@ -215,11 +229,11 @@ add_action( 'bookacti_add_settings', 'bookacti_add_wpml_settings_section' );
 /**
  * Register all translatable texts - on WPML String Translation page
  * @since 1.14.0
- * @version 1.15.9
+ * @version 1.16.0
  */
 function bookacti_wpml_controller_register_all_translatable_texts() {
 	// Make sure we are on WPML String Translation page, "Booking Activities" domain, and register_all parameter is set to "1"
-	if( empty( $_GET[ 'page' ] ) || empty( $_GET[ 'context' ] ) || empty( $_GET[ 'register_all' ] ) ) { return; }
+	if( empty( $_GET[ 'page' ] ) || empty( $_GET[ 'context' ] ) || empty( $_GET[ 'register_all' ] ) || ! defined( 'WPML_ST_FOLDER' ) ) { return; }
 	if( $_GET[ 'page' ]    !== WPML_ST_FOLDER . '/menu/string-translation.php' ) { return; }
 	if( $_GET[ 'context' ] !== 'Booking Activities' ) { return; }
 	
@@ -303,70 +317,9 @@ function bookacti_wpml_select2_remove_translated_products( $options, $args ) {
 add_filter( 'bookacti_ajax_select2_products_options', 'bookacti_wpml_select2_remove_translated_products', 100, 2 );
 
 
-/**
- * WPML's function for switch_to_locale
- * @since 1.14.0
- * @param string $locale
- * @return string
- */
-function bookacti_wpml_switch_locale( $locale ) {
-	$lang_code = strpos( $locale, '_' ) !== false ? substr( $locale, 0, strpos( $locale, '_' ) ) : $locale;
-	do_action( 'wpml_switch_language', $lang_code );
-	return bookacti_get_current_lang_code( true );
-}
-add_filter( 'bookacti_switch_locale_callback', function( $callback ) { return bookacti_get_translation_plugin() === 'wpml' ? 'bookacti_wpml_switch_locale' : $callback; } );
-
-
-/**
- * WPML's function for restore_previous_locale
- * @since 1.14.0
- * @return string
- */
-function bookacti_wpml_restore_locale() {
-	do_action( 'wpml_switch_language', null );
-	return bookacti_get_current_lang_code( true );
-}
-add_filter( 'bookacti_restore_locale_callback', function( $callback ) { return bookacti_get_translation_plugin() === 'wpml' ? 'bookacti_wpml_restore_locale' : $callback; } );
-
-
 
 
 // QTRANSLATE-XT
-
-/**
- * qTranslate-XT's function for switch_to_locale
- * @since 1.14.0
- * @version 1.14.1
- * @global array $q_config
- * @param string $locale
- * @return string
- */
-function bookacti_qtranxf_switch_locale( $locale ) {
-	global $q_config;
-	switch_to_locale( $locale );
-	$lang_code = substr( $locale, 0, strpos( $locale, '_' ) );
-	$q_config[ 'language' ] = $lang_code;
-	return $locale;
-}
-add_filter( 'bookacti_switch_locale_callback', function( $callback ) { return bookacti_get_translation_plugin() === 'qtranslate' ? 'bookacti_qtranxf_switch_locale' : $callback; } );
-
-
-/**
- * qTranslate-XT's function for restore_previous_locale
- * @since 1.14.1
- * @global array $q_config
- * @return string
- */
-function bookacti_qtranxf_restore_locale() {
-	global $q_config;
-	$locale = restore_previous_locale();
-	if( ! $locale ) { $locale = get_locale(); }
-	$lang_code = substr( $locale, 0, strpos( $locale, '_' ) );
-	$q_config[ 'language' ] = $lang_code;
-	return $locale;
-}
-add_filter( 'bookacti_restore_locale_callback', function( $callback ) { return bookacti_get_translation_plugin() === 'qtranslate' ? 'bookacti_qtranxf_restore_locale' : $callback; } );
-
 
 /**
  * TEMP FIX - Do not translate cron option, as it may prevent cron jobs from being deleted

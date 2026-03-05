@@ -11,7 +11,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 	/**
 	 * Forms WP_List_Table
 	 * @since 1.5.0
-	 * @version 1.15.5
+	 * @version 1.16.22
 	 */
 	class Forms_List_Table extends WP_List_Table {
 		
@@ -21,6 +21,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		
 		/**
 		 * Set up the Form list table
+		 * @version 1.16.0
 		 * @access public
 		 */
 		public function __construct(){
@@ -28,11 +29,10 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 			if( ! isset( $GLOBALS[ 'hook_suffix' ] ) ) { $GLOBALS[ 'hook_suffix' ] = null; }
 			
 			parent::__construct( array(
-				/*translator:  */
-				'singular'	=> 'form',	// Singular name of the listed records
-				'plural'	=> 'forms',	// Plural name of the listed records
-				'ajax'		=> false,
-				'screen'	=> null
+				'singular' => 'form',  // Singular name of the listed records
+				'plural'   => 'forms', // Plural name of the listed records
+				'ajax'     => false,
+				'screen'   => null
 			));
 			
 			// Hide default columns
@@ -49,14 +49,14 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		public function get_columns(){
 			// Set the columns
 			$columns = array(
-//				'cb'		=> '<input type="checkbox" />',
-				'id'		=> _x( 'id', 'An id is a unique identification number', 'booking-activities' ),
-				'title'		=> __( 'Title', 'booking-activities' ),
-				'author'	=> __( 'Author', 'booking-activities' ),
-				'date'		=> __( 'Date', 'booking-activities' ),
-				'status'	=> _x( 'Status', 'Form status', 'booking-activities' ),
-				'shortcode'	=> __( 'Shortcode', 'booking-activities' ),
-				'active'	=> __( 'Active', 'booking-activities' )
+//				'cb'        => '<input type="checkbox" />',
+				'id'        => _x( 'id', 'An id is a unique identification number', 'booking-activities' ),
+				'title'     => __( 'Title', 'booking-activities' ),
+				'author'    => __( 'Author', 'booking-activities' ),
+				'date'      => __( 'Date', 'booking-activities' ),
+				'status'    => _x( 'Status', 'Form status', 'booking-activities' ),
+				'shortcode' => __( 'Shortcode', 'booking-activities' ),
+				'active'    => __( 'Active', 'booking-activities' )
 			);
 
 			/**
@@ -127,36 +127,39 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		 */
 		protected function get_sortable_columns() {
 			return array(
-				'id'	=> array( 'id', true ),
-				'title'	=> array( 'title', false ),
-				'author'=> array( 'user_id', false ),
-				'date'	=> array( 'creation_date', false ),
-				'status'=> array( 'status', false )
+				'id'     => array( 'id', true ),
+				'title'  => array( 'title', false ),
+				'author' => array( 'user_id', false ),
+				'date'   => array( 'creation_date', false ),
+				'status' => array( 'status', false )
 			);
 		}
 		
 		
 		/**
-		 * Get the screen property
-		 * @access public
-		 * @return WP_Screen
+		 * Get the number of rows to display per page
+		 * @since 1.16.22
+		 * @return int
 		 */
-		private function get_wp_screen() {
-		   if( empty( $this->screen ) ) {
-			  $this->screen = get_current_screen();
-		   }
-		   return $this->screen;
+		public function get_rows_number_per_page() {
+			$screen_option  = $this->screen ? $this->screen->get_option( 'per_page', 'option' ) : '';
+			$screen_default = $this->screen ? $this->screen->get_option( 'per_page', 'default' ) : 0;
+			$option_name    = $screen_option ? $screen_option : 'bookacti_forms_per_page';
+			$option_default = $screen_default && intval( $screen_default ) > 0 ? intval( $screen_default ) : 20;
+			$per_page       = $option_name ? $this->get_items_per_page( $option_name, $option_default ) : $option_default;
+			
+			return $per_page;
 		}
 		
 		
 		/**
 		 * Prepare the items to be displayed in the list
+		 * @version 1.16.22
 		 * @access public
 		 * @param array $filters
 		 * @param boolean $no_pagination
 		 */
 		public function prepare_items( $filters = array(), $no_pagination = false ) {
-			
 			$this->get_column_info();
 			$this->_column_headers[0] = $this->get_columns();
 			
@@ -164,12 +167,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 			
 			if( ! $no_pagination ) {
 				// Get the number of forms to display per page
-				$screen			= $this->get_wp_screen();
-				$screen_option	= $screen->get_option( 'per_page', 'option' );
-				$per_page		= intval( get_user_meta( get_current_user_id(), $screen_option, true ) );
-				if( empty ( $per_page ) || $per_page < 1 ) {
-					$per_page = $screen->get_option( 'per_page', 'default' );
-				}
+				$per_page = $this->get_rows_number_per_page();
 
 				// Set pagination
 				$this->set_pagination_args( array(
@@ -177,8 +175,8 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 					'per_page'    => $per_page
 				) );
 
-				$this->filters[ 'offset' ]		= ( $this->get_pagenum() - 1 ) * $per_page;
-				$this->filters[ 'per_page' ]	= $per_page;
+				$this->filters[ 'offset' ]   = ( $this->get_pagenum() - 1 ) * $per_page;
+				$this->filters[ 'per_page' ] = $per_page;
 			}
 			
 			$items = $this->get_form_list_items();
@@ -210,42 +208,26 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		
 		/**
 		 * Fill "Title" column and add action buttons
-		 * @version 1.15.4
+		 * @version 1.16.2
 		 * @access public
 		 * @param array $item
 		 * @return string
 		 */
 		public function column_title( $item ) {
-			$form_id	= $item[ 'id' ];
-			$actions	= array();
+			$form_id = $item[ 'id' ];
+			$actions = array();
 			
 			if( current_user_can( 'bookacti_edit_forms' ) ) {
-				
-				// Add the 'edit' and the 'duplicate' actions
 				if( $item[ 'active_raw' ] ) {
-					$actions[ 'edit' ]	= '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id ) ) . '" >'
-											. esc_html__( 'Edit' )
-										. '</a>';
-					$actions[ 'duplicate' ]	= '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=duplicate&form_id=' . $form_id ), 'duplicate-form_' . $form_id ) ) . '" >'
-												. esc_html__( 'Duplicate', 'booking-activities' )
-											. '</a>';
+					$actions[ 'edit' ]      = '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&action=edit&form_id=' . $form_id ) ) . '" >' . esc_html__( 'Edit' ) . '</a>';
+					$actions[ 'duplicate' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=duplicate&form_id=' . $form_id ), 'duplicate-form_' . $form_id ) ) . '" >' . esc_html__( 'Duplicate', 'booking-activities' ) . '</a>';
 				}
-				
 				if( current_user_can( 'bookacti_delete_forms' ) ) {
 					if( $item[ 'active_raw' ] ) {
-						// Add the 'trash' action
-						$actions[ 'trash' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=trash&form_id=' . $form_id ), 'trash-form_' . $form_id ) ) . '" >'
-												. esc_html_x( 'Trash', 'verb' )
-											. '</a>';
+						$actions[ 'trash' ]   = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=trash&form_id=' . $form_id ), 'trash-form_' . $form_id ) ) . '" >' . esc_html_x( 'Trash', 'verb' ) . '</a>';
 					} else {
-						// Add the 'restore' action
-						$actions[ 'restore' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=restore&form_id=' . $form_id ), 'restore-form_' . $form_id ) ) . '" >'
-												. esc_html__( 'Restore' )
-											. '</a>';
-						// Add the 'delete' action
-						$actions[ 'delete' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&status=trash&action=delete&form_id=' . $form_id ), 'delete-form_' . $form_id ) ) . '" >'
-												. esc_html__( 'Delete Permanently' )
-											. '</a>';
+						$actions[ 'restore' ] = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&action=restore&form_id=' . $form_id ), 'restore-form_' . $form_id ) ) . '" >' . esc_html__( 'Restore' ) . '</a>';
+						$actions[ 'delete' ]  = '<a href="' . esc_url( wp_nonce_url( admin_url( 'admin.php?page=bookacti_forms&status=trash&action=delete&form_id=' . $form_id ), 'delete-form_' . $form_id ) ) . '" >' . esc_html__( 'Delete Permanently' ) . '</a>';
 					}
 				}
 			}
@@ -263,23 +245,43 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 				$actions[ $action_id ] = '<span class="' . $action_id . '">' . $link . '</span>';
 			}
 			
-			return sprintf( '%1$s%2$s %3$s', $item[ 'title' ], $primary_data_html, $this->row_actions( $actions, false ) );
+			// Display an error message if the form author cannot manage displayed templates
+			$errors = '';
+			if( ! empty( $item[ 'errors' ] ) ) {
+				$errors .= '<div class="bookacti-error"><span class="dashicons dashicons-warning"></span><span><ul class="bookacti-error-list"><li>';
+				$errors .= implode( '<li>', $item[ 'errors' ] );
+				$errors .= '</ul></span></div>';
+			}
+			
+			return sprintf( '%1$s%2$s %3$s', $item[ 'title' ], $primary_data_html, $this->row_actions( $actions, false ) ) . $errors;
 		}
 		
 		
 		/**
 		 * Get form list items. Parameters can be passed in the URL.
-		 * @version 1.15.5
+		 * @version 1.16.13
 		 * @access public
 		 * @return array
 		 */
 		public function get_form_list_items() {
-			$forms = bookacti_get_forms( $this->filters );
-			$can_edit_forms = current_user_can( 'bookacti_edit_forms' );
+			$forms    = bookacti_get_forms( $this->filters );
+			$form_ids = $forms ? array_keys( $forms ) : array();
 			
-			$date_format = get_option( 'date_format' );
+			$forms_calendar = $form_ids ? bookacti_get_forms_field_data_by_name( $form_ids, 'calendar' ) : array();
+			
+			$can_edit_forms = current_user_can( 'bookacti_edit_forms' );
+			$can_edit_users = current_user_can( 'edit_users' );
+			
+			// Get author users
+			$user_ids = array();
+			foreach( $forms as $form ) {
+				if( $form->user_id && is_numeric( $form->user_id ) && ! in_array( $form->user_id, $user_ids, true ) ){ $user_ids[] = $form->user_id; }
+			}
+			$users = $user_ids ? bookacti_get_users_data( array( 'include' => $user_ids ) ) : array();
+			
+			$date_format      = get_option( 'date_format' );
 			$utc_timezone_obj = new DateTimeZone( 'UTC' );
-			$timezone = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : get_option( 'timezone_string' );
+			$timezone         = function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : get_option( 'timezone_string' );
 			try { $timezone_obj = new DateTimeZone( $timezone ); }
 			catch ( Exception $ex ) { $timezone_obj = clone $utc_timezone_obj; }
 			
@@ -302,8 +304,11 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 				$shortcode = "<input type='text' onfocus='this.select();' readonly='readonly' value='" . esc_attr( '[bookingactivities_form form="' . $id . '"]' ) . "' class='large-text code'>";
 				
 				// Author name
-				$user_object = get_user_by( 'id', $form->user_id );
-				$author = $user_object ? $user_object->display_name : $form->user_id;
+				$user_object = ! empty( $users[ $form->user_id ] ) ? $users[ $form->user_id ] : null;
+				$author      = $user_object ? $user_object->display_name : esc_html( __( 'Unknown user', 'booking-activities' ) . ' (' . $form->user_id . ')' );
+				if( $can_edit_users && $user_object ) {
+					$author = '<a href="' . get_edit_user_link( $user_object->ID ) . '">' . $author . '</a>';
+				}
 				
 				// Creation date
 				$creation_date_raw = ! empty( $form->creation_date ) ? bookacti_sanitize_datetime( $form->creation_date ) : '';
@@ -320,15 +325,34 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 				}
 				$primary_data_html .= '</div>';
 				
+				// Check calendar permissions
+				$calendar_field = isset( $forms_calendar[ $form->id ] ) ? $forms_calendar[ $form->id ] : array();
+				$template_ids   = ! empty( $calendar_field[ 'calendars' ] ) ? array_values( bookacti_ids_to_array( $calendar_field[ 'calendars' ] ) ) : array();
+				$can_manage_calendars = $user_object ? bookacti_user_can_manage_template( $template_ids, intval( $user_object->ID ) ) : false;
+				
+				// Errors
+				$errors = array();
+				if( ! $can_manage_calendars ) {
+					$docs_link      = 'https://booking-activities.fr/en/docs/user-documentation/advanced-use-of-booking-activities/give-access-rights-to-calendars-and-bookings-to-your-collaborators/';
+					$docs_link_html = '<a href="' . $docs_link . '" target="_blank">' . esc_html__( 'documentation', 'booking-activities' ) . '</a>';
+					$errors[ 'calendars_not_allowed' ] = sprintf( 
+						/* translators: %1$s = "Administrator", %2$s = "Users", %3$s = "All users", %4$s = "Role", %5$s = Link to the "documentation" */
+						esc_html__( 'Some events may not be displayed because the form author is not "%1$s" (%2$s > %3$s > the author > %4$s), or does not have permission to manage the displayed calendars (%5$s).', 'booking-activities' ), 
+						_x( 'Administrator', 'User role' ), __( 'Users' ), __( 'All Users' ), __( 'Role' ), $docs_link_html
+					);
+				}
+				
 				$form_item = apply_filters( 'bookacti_form_list_form_columns', array( 
 					'id'                => $id,
 					'title'             => $title,
 					'shortcode'         => $shortcode,
 					'author'            => $author,
+					'user_id'           => $form->user_id,
 					'date'              => $creation_date,
 					'status'            => $form->status,
 					'active'            => $active,
 					'active_raw'        => $form->active,
+					'errors'            => $errors,
 					'primary_data'      => $primary_data,
 					'primary_data_html' => $primary_data_html
 				), $form );
@@ -342,32 +366,31 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		
 		/**
 		 * Format filters passed as argument or retrieved via POST or GET
-		 * @version 1.5.7
+		 * @version 1.16.0
 		 * @access public
-		 * @param array $filters
+		 * @param array $filters_raw
 		 * @return array
 		 */
-		public function format_filters( $filters = array() ) {
-			
+		public function format_filters( $filters_raw = array() ) {
 			// Get filters from URL if no filter was directly passed
-			if( ! $filters ) {
-				
-				$active = false;
-				if( isset( $_REQUEST[ 'active' ] ) ) { $active = ! $_REQUEST[ 'active' ] ? 0 : 1; }
-				
-				$filters = array(
-					'id'		=> isset( $_REQUEST[ 'id' ] )		? $_REQUEST[ 'id' ] : array(), 
-					'title'		=> isset( $_REQUEST[ 'title' ] )	? $_REQUEST[ 'title' ] : '', 
-					'user_id'	=> isset( $_REQUEST[ 'user_id' ] )	? $_REQUEST[ 'user_id' ] : 0, 
-					'status'	=> isset( $_REQUEST[ 'status' ] )	? $_REQUEST[ 'status' ] : '', 
-					'active'	=> $active, 
-					'order_by'	=> isset( $_REQUEST[ 'orderby' ] )	? $_REQUEST[ 'orderby' ] : array( 'id' ),
-					'order'		=> isset( $_REQUEST[ 'order' ] )	? $_REQUEST[ 'order' ] : 'DESC'
+			if( ! $filters_raw ) {
+				$filters_raw = array(
+					'id'       => isset( $_REQUEST[ 'id' ] )      ? $_REQUEST[ 'id' ] : array(), 
+					'title'    => isset( $_REQUEST[ 'title' ] )   ? $_REQUEST[ 'title' ] : '', 
+					'user_id'  => isset( $_REQUEST[ 'user_id' ] ) ? $_REQUEST[ 'user_id' ] : 0, 
+					'status'   => isset( $_REQUEST[ 'status' ] )  ? $_REQUEST[ 'status' ] : array(), 
+					'active'   => isset( $_REQUEST[ 'active' ] )  ? ( $_REQUEST[ 'active' ] ? 1 : 0 ) : false, 
+					'order_by' => isset( $_REQUEST[ 'orderby' ] ) ? $_REQUEST[ 'orderby' ] : array( 'id' ),
+					'order'    => isset( $_REQUEST[ 'order' ] )   ? $_REQUEST[ 'order' ] : 'DESC'
 				);
 			}
 			
 			// Format filters before making the request
-			$filters = bookacti_format_form_filters( $filters );
+			$filters = bookacti_format_form_filters( $filters_raw );
+			
+			if( empty( $filters[ 'status' ] ) ) {
+				$filters[ 'status' ] = array( 'publish' );
+			}
 			
 			return $filters;
 		}
@@ -495,28 +518,19 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 
 		
 		/**
-		 * Get an associative array ( id => link ) with the list of views available on this table
-		 * @version 1.15.4
+		 * Get an associative array( id => link ) with the list of views available on this table
+		 * @version 1.16.0
 		 * @return array
 		 */
 		protected function get_views() {
-			$published_current	= 'current';
-			$trash_current		= '';
-			if( isset( $_REQUEST[ 'status' ] ) && $_REQUEST[ 'status' ] === 'trash' ) { 
-				$published_current	= '';
-				$trash_current		= 'current';
-			}
-			
-			$filters			= bookacti_format_form_filters();
-			$published_filter	= $filters; $published_filter[ 'status' ] = array( 'publish' );
-			$trash_filter		= $filters; $trash_filter[ 'status' ] = array( 'trash' );
-			
-			$published_count	= bookacti_get_number_of_form_rows( $published_filter );
-			$trash_count		= bookacti_get_number_of_form_rows( $trash_filter );
+			$is_trash        = isset( $_REQUEST[ 'status' ] ) && $_REQUEST[ 'status' ] === 'trash';
+			$filters         = bookacti_format_form_filters();
+			$published_count = bookacti_get_number_of_form_rows( array_merge( $filters, array( 'status' => array( 'publish' ) ) ) );
+			$trash_count     = bookacti_get_number_of_form_rows( array_merge( $filters, array( 'status' => array( 'trash' ) ) ) );
 			
 			return array(
-				'published'	=> '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms' ) ) . '" class="' . $published_current . '" >' . esc_html__( 'Published' ) . ' <span class="count">(' . $published_count . ')</span></a>',
-				'trash'		=> '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&status=trash' ) ) . '" class="' . $trash_current . '" >' . esc_html_x( 'Trash', 'noun' ) . ' <span class="count">(' . $trash_count . ')</span></a>'
+				'published' => '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms' ) ) . '" class="' . ( ! $is_trash ? 'current' : '' ) . '" >' . esc_html__( 'Published' ) . ' <span class="count">(' . $published_count . ')</span></a>',
+				'trash'     => '<a href="' . esc_url( admin_url( 'admin.php?page=bookacti_forms&status=trash' ) ) . '" class="' . ( $is_trash ? 'current' : '' ) . '" >' . esc_html_x( 'Trash', 'noun' ) . ' <span class="count">(' . $trash_count . ')</span></a>'
 			);
 		}
 		
@@ -534,7 +548,7 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 
 			if( ! $action_count ) { return ''; }
 
-			$class_visible		= $always_visible ? 'visible' : '';
+			$class_visible = $always_visible ? 'visible' : '';
 			$out = '<div class="row-actions ' . esc_attr( $class_visible ) . '">';
 			foreach ( $actions as $action => $link ) {
 				++$i;
@@ -555,22 +569,6 @@ if( ! class_exists( 'Forms_List_Table' ) ) {
 		 */
 		public function get_default_primary_column_name() {
 			return apply_filters( 'bookacti_form_list_primary_column', 'title', $this->screen );
-		}
-		
-		
-		/**
-		 * Display pagination inside a form to allow to jump to a page
-		 * @version 1.5.4
-		 * @param string $which
-		 */
-		protected function pagination( $which ) {
-			if( $which !== 'top' ) { parent::pagination( $which ); return; }
-			?>
-			<form action='<?php echo esc_url( add_query_arg( 'paged', '%d' ) ); ?>' class='bookacti-list-table-go-to-page-form' >
-				<input type='hidden' name='page' value='bookacti_forms' />
-				<?php parent::pagination( $which ); ?>
-			</form>
-			<?php 
 		}
 		
 		

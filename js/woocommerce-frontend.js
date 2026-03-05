@@ -2,22 +2,20 @@ $j( document ).ready( function() {
 	// ORDER DETAILS
 	
 	/**
+	 * Init booking actions
+	 */
+	bookacti_init_booking_actions( '.bookacti-order-item-activity' );
+	
+	/**
 	 * Add data to booking actions
 	 * @since 1.0.12
-	 * @version 1.12.0
+	 * @version 1.16.0
 	 * @param {Event} e
 	 * @param {Object} data
-	 * @param {Int} booking_id
-	 * @param {String} booking_type
-	 * @param {String} action
 	 */
-	$j( '.woocommerce' ).on( 'bookacti_booking_action_data', '.woocommerce-table tr.order_item', function( e, data, booking_id, booking_type, action ) {
-		var is_FormData = false;
-		if( typeof data.form_data !== 'undefined' ) { if( data.form_data instanceof FormData ) { is_FormData = true; } }
-		if( is_FormData ) {
+	$j( 'body.woocommerce-order-received, body.woocommerce-view-order' ).on( 'bookacti_booking_action_data', function( e, data ) {
+		if( data?.form_data instanceof FormData ) {
 			data.form_data.append( 'context', 'wc_order_items' );
-		} else {
-			data.context = 'wc_order_items';
 		}
 	});
 
@@ -63,16 +61,33 @@ $j( document ).ready( function() {
 
 	/**
 	 * Switch the booking form according to the selected product variation - on switch variation
-	 * @version 1.15.5
+	 * @version 1.16.47
 	 * @param {Event} e
 	 * @param {Object} variation
 	 */
 	$j( '.woocommerce' ).on( 'show_variation', 'form.cart.variations_form', function( e, variation ) { 
 		if( ! $j( this ).find( '.bookacti-wc-form-fields' ).length ) { return; }
-
+		
+		var switch_form    = true;
 		var form_container = $j( this ).find( '.bookacti-wc-form-fields' );
-		bookacti_switch_product_variation_form( form_container, variation );
-
+		
+		// Check if the form is displayed on page load
+		if( parseInt( form_container.data( 'variation-id' ) ) === parseInt( variation[ 'variation_id' ] )
+		&&  parseInt( form_container.data( 'form-id' ) ) === parseInt( variation[ 'bookacti_form_id' ] )
+		&&  ! bookacti.form_fields?.[ parseInt( variation[ 'bookacti_form_id' ] ) ] ) {
+			var booking_system = form_container.find( '.bookacti-booking-system' );
+			if( booking_system.length ) {
+				// The booking system needs to be loaded in that case
+				bookacti_reload_booking_system( booking_system, true );
+				switch_form = false;
+			}
+		}
+		
+		// Switch booking form
+		if( switch_form ) {
+			bookacti_switch_product_variation_form( form_container, variation );
+		}
+		
 		// Change Add to cart button label
 		var new_button_text = variation[ 'bookacti_is_activity' ] ? bookacti_localized.add_booking_to_cart_button_text : bookacti_localized.add_product_to_cart_button_text;
 		$j( this ).find( '.single_add_to_cart_button' ).text( new_button_text );
@@ -81,77 +96,106 @@ $j( document ).ready( function() {
 
 	/**
 	 * Enable add-to-cart button
-	 * @version 1.15.5
+	 * @version 1.16.45
 	 */
 	$j( '.woocommerce' ).on( 'bookacti_displayed_info_cleared', 'form.cart .bookacti-booking-system', function() {
-		$j( this ).closest( 'form' ).find( 'input[name="quantity"]' ).attr( 'disabled', false );
-		$j( this ).closest( 'form' ).find( 'button[type="submit"]' ).attr( 'disabled', false );
+		var form          = $j( this ).closest( 'form' );
+		var submit_button = form.find( 'button[type="submit"], input[type="submit"]' ).first();
+		
+		form.find( 'input[name="quantity"]' ).attr( 'disabled', false );
+		submit_button.attr( 'disabled', false );
 	});
 
 
 	/**
 	 * Disable add-to-cart button
-	 * @version 1.15.5
+	 * @version 1.16.45
 	 */
 	$j( '.woocommerce' ).on( 'bookacti_error_displayed', 'form.cart .bookacti-booking-system', function() {
-		$j( this ).closest( 'form' ).find( 'input[name="quantity"]' ).attr( 'disabled', true );
-		$j( this ).closest( 'form' ).find( 'button[type="submit"]' ).attr( 'disabled', true );
+		var form          = $j( this ).closest( 'form' );
+		var submit_button = form.find( 'button[type="submit"], input[type="submit"]' ).first();
+		
+		form.find( 'input[name="quantity"]' ).attr( 'disabled', true );
+		submit_button.attr( 'disabled', true );
 	});
 
 
-	if( $j( '.woocommerce form.cart .single_add_to_cart_button' ).length ) {
-		/**
-		 * Add to cart dynamic check
-		 * @version 1.15.0
-		 */
-		$j( '.woocommerce form.cart' ).on( 'submit', function() { 
-			var form = $j( this );
-			
-			var proceed_to_validation = false;
+	/**
+	 * Add to cart dynamic check
+	 * @version 1.16.45
+	 */
+	$j( '.woocommerce form.cart' ).on( 'submit', function() { 
+		var form = $j( this );
+		if( ! form.find( '.single_add_to_cart_button' ).length ) { return; }
 
-			if( form.hasClass( 'variations_form' ) ) {
-				var variation_id = form.find( '.variation_id' ).val();
-				if( variation_id !== '' && typeof variation_id !== 'undefined' ) {
-					proceed_to_validation = bookacti.is_variation_activity[ variation_id ];
-				}
-			} else if( form.find( '.bookacti-booking-system-container' ).length ) {
-				proceed_to_validation = true;
+		var proceed_to_validation = false;
+
+		if( form.hasClass( 'variations_form' ) ) {
+			var variation_id = form.find( '.variation_id' ).val();
+			if( variation_id !== '' && typeof variation_id !== 'undefined' ) {
+				proceed_to_validation = bookacti.is_variation_activity[ variation_id ];
+			}
+		} else if( form.find( '.bookacti-booking-system-container' ).length ) {
+			proceed_to_validation = true;
+		}
+
+		if( proceed_to_validation ) {
+			// Submit Add to cart form only once at a time
+			var submit_button = form.find( 'button[type="submit"], input[type="submit"]' ).first();
+			var was_disabled  = submit_button.attr( 'disabled' );
+			if( form.hasClass( 'bookacti-adding-to-cart' ) ) { 
+				submit_button.attr( 'disabled', true );
+				bookacti_add_loading_html( submit_button, 'after' );
+				return false;
 			}
 
-			if( proceed_to_validation ) {
-				// Submit Add to cart form only once at a time
-				if( form.hasClass( 'bookacti-adding-to-cart' ) ) { 
-					form.find( 'button[type="submit"]' ).attr( 'disabled', true ); 
-					return false;
-				}
+			if( form.find( '.bookacti-booking-system' ).length ) {
+				// Validate picked events
+				var booking_system = form.find( '.bookacti-booking-system' );
+				var is_valid       = bookacti_validate_picked_events( booking_system, form.find( 'input.qty' ).val() );
 				
-				if( form.find( '.bookacti-booking-system' ).length ) {
-					// Submit form if all is OK
-					var is_valid = bookacti_validate_picked_events( form.find( '.bookacti-booking-system' ), form.find( 'input.qty' ).val() );
-					if( is_valid ) {
-						// Trigger action before sending form
-						var data = { 'form_data': new FormData( form.get(0) ) };
-						
-						form.trigger( 'bookacti_before_submit_booking_form', [ data ] );
-						
-						if( ! ( data.form_data instanceof FormData ) ) { return false; }
-						
-						form.addClass( 'bookacti-adding-to-cart' );
-						return true;
-					} else {
-						// Scroll to error message
+				// Prevent submitting add to cart form in case of error
+				var trigger = { trigger: is_valid };
+				
+				booking_system.trigger( 'bookacti_trigger_perform_form_action', [ trigger ] );
+				
+				if( ! trigger.trigger ) {
+					// Scroll to error message
+					if( form.find( '.bookacti-booking-system-container .bookacti-notices' ).is( ':visible' ) ) {
 						bookacti_scroll_to( form.find( '.bookacti-booking-system-container .bookacti-notices' ), 500, 'middle' );
-						return false; // Prevent form submission
 					}
+					return false; // Prevent form submission
 				}
+
+				// Get form data
+				var data = { 'form_data': new FormData( form.get(0) ) };
+				if( submit_button.length && data.form_data instanceof FormData && submit_button.attr( 'name' ) ) {
+					data.form_data.append( submit_button.attr( 'name' ), submit_button.attr( 'value' ) );
+				}
+
+				// Trigger action before sending form
+				form.trigger( 'bookacti_before_submit_booking_form', [ data ] );
+
+				if( ! ( data.form_data instanceof FormData ) ) { return false; }
+
+				form.addClass( 'bookacti-adding-to-cart' );
+
+				// Reactivate Add to cart button after 10 seconds (to improve compatibility with custom AJAX add to cart)
+				setTimeout( function() {
+					form.removeClass( 'bookacti-adding-to-cart' );
+					submit_button.attr( 'disabled', was_disabled ? true : false );
+					bookacti_remove_loading_html( submit_button.next( '.bookacti-loading-container' ) );
+				}, 10000 );
+
+				return true;
 			}
-		});
-	}
+		}
+	});
 
 
 	/**
 	 * Change picked events list, set min and max quantity, and refresh total price field - on WC product page quantity change
-	 * @version 1.15.18
+	 * @version 1.16.18
 	 */
 	$j( '.woocommerce' ).on( 'keyup mouseup change', 'form.cart input.qty', function() {
 		var qty_input = $j( this );
@@ -166,7 +210,7 @@ $j( document ).ready( function() {
 		bookacti_quantity_change_monitor = setTimeout( function() {
 			var booking_system = form.find( '.bookacti-booking-system' );
 			if( booking_system.length ) {
-				bookacti_set_min_and_max_quantity( booking_system );
+				bookacti_set_min_and_max_quantity( booking_system, false );
 				bookacti_fill_picked_events_list( booking_system );
 			}
 			
@@ -216,11 +260,25 @@ $j( document ).ready( function() {
 	// CART
 	
 	/**
-	 * Create a countdown on cart
+	 * Refresh cart expiration countdown every second
+	 * @version 1.16.9
 	 */
-	if( $j( '.bookacti-countdown' ).length ) {
-		setInterval( bookacti_countdown, 1000 );
-	}
+	setInterval( bookacti_wc_refresh_countdown, 1000 );
+	
+	
+	/**
+	 * Refresh cart and checkout when countdown ends
+	 * @since 1.16.9
+	 * @param {Event} e
+	 * @param {HTMLElement} countdown_div
+	 */
+	$j( 'body' ).on( 'bookacti_wc_countdown_expired', function( e, countdown_div ) {
+		// Update cart and checkout
+		setTimeout( function() { 
+			$j( 'body' ).trigger( 'wc_update_cart' );
+			$j( 'body' ).trigger( 'update_checkout' );
+		}, 1000 );
+	});
 	
 	
 	
@@ -272,7 +330,7 @@ function bookacti_switch_product_variation_form( form_container, variation ) {
 	// Display a loading feedback
 	bookacti_add_loading_html( form_container );
 	
-	var data = {	
+	var data = {
 		'action': 'bookactiGetForm', 
 		'form_id': form_id, 
 		'instance_id': 'product-variation-' + variation[ 'variation_id' ], 
@@ -297,11 +355,11 @@ function bookacti_switch_product_variation_form( form_container, variation ) {
 	
 	// Load new form fields
 	$j.ajax({
-        url: bookacti_localized.ajaxurl,
-        type: 'POST',
-        data: data,
-        dataType: 'json',
-        success: function( response ){
+		url: bookacti_localized.ajaxurl,
+		type: 'POST',
+		data: data,
+		dataType: 'json',
+		success: function( response ){
 			if( response.status === 'success' ) {
 				bookacti.form_fields[ form_id ] = response.form_html;
 				bookacti_fill_product_variation_form( form_container, variation, response.form_html );
@@ -311,15 +369,15 @@ function bookacti_switch_product_variation_form( form_container, variation ) {
 				console.log( error_message );
 				console.log( response );
 			}
-        },
-        error: function( e ){
-            console.log( 'AJAX ' + bookacti_localized.error );
-            console.log( e );
-        },
-        complete: function() { 
+		},
+		error: function( e ){
+			console.log( 'AJAX ' + bookacti_localized.error );
+			console.log( e );
+		},
+		complete: function() { 
 			bookacti_remove_loading_html( form_container );
 		}
-    });	
+    });
 }
 
 
@@ -371,12 +429,16 @@ function bookacti_fill_product_variation_form( form_container, variation, form_h
 
 
 /**
- * Create a countdown on cart items
- * @version 1.8.0
+ * Refresh cart expiration countdown
+ * @since 1.16.9 (was bookacti_countdown)
  */
-function bookacti_countdown() {
+function bookacti_wc_refresh_countdown() {
+	if( ! $j( '.bookacti-countdown' ).length ) { return; }
+	
 	$j( '.bookacti-countdown' ).each( function() {
-		if( $j( this ).hasClass( 'bookacti-expired' ) ) { $j( this ).html( bookacti_localized.expired ); return true; } // continue
+		if( $j( this ).hasClass( 'bookacti-expired' ) ) {
+			return true; // continue
+		}
 			
 		var expiration_date = $j( this ).data( 'expiration-date' );
 		if( ! expiration_date ) { return true; } // continue
@@ -416,76 +478,12 @@ function bookacti_countdown() {
 
 		if( days === 0 && hours === 0 && minutes === 0 && seconds === 0 ) {
 			countdown = bookacti_localized.expired;
-			$j( this ).addClass( 'bookacti-expired' );
-			var countdown_div = this;
-			setTimeout( function() { bookacti_refresh_cart_after_expiration( countdown_div ); }, 2000 );
+			var countdown_div = $j( this );
+			countdown_div.addClass( 'bookacti-expired' );
+			
+			$j( 'body' ).trigger( 'bookacti_wc_countdown_expired', [ countdown_div ] );
 		}
 
 		$j( this ).html( countdown );
-	});
-}
-
-
-/**
- * Refresh cart after expiration
- * @version 1.8.0
- * @param {HTMLElement} countdown
- */
-function bookacti_refresh_cart_after_expiration( countdown ) {
-	var is_checkout = $j( countdown ).closest( '.checkout' ).length;
-	var woodiv = $j( countdown ).closest( '.woocommerce' );
-	var url = woodiv.find( 'form' ).attr( 'action' );
-	
-	if( $j( countdown ).closest( '.bookacti-cart-expiration-container' ).length ) {
-		$j( countdown ).closest( '.bookacti-cart-expiration-container' ).html( bookacti_localized.error_cart_expired );
-	}
-	
-	if( ! is_checkout ) {
-		if( $j( countdown ).hasClass( 'bookacti-cart-expiration' ) ) {
-			woodiv.find( '.bookacti-cart-item-expires-with-cart' ).closest( '.cart_item' ).empty();
-		} else {
-			$j( countdown ).closest( '.cart_item' ).empty();
-		}
-		woodiv.find( '.cart-subtotal .amount, .shipping .amount, .order-total .amount, .includes_tax .amount' ).empty();
-	}
-
-	$j.ajax({
-		url: url,
-		type: 'POST',
-		data: {},
-		dataType: 'html',
-		success: function( response ) {
-			// Tell woocommerce to update checkout
-			if( is_checkout ) {
-				$j( 'body' ).trigger( 'update_checkout' );
-				return;
-			}
-			
-			// If cart doesn't contains items anymore, update the whole woocommerce div 
-			if( $j( response ).find( '.woocommerce form' ).length <= 0 ) {
-				woodiv.html( $j( response ).find( '.woocommerce' ).html() );
-				return;
-			}
-			
-			// Copy error messages
-			if( $j( response ).find( '.woocommerce-error' ).length ) {
-				if( woodiv.find( '.woocommerce-error' ).length ){
-					$j( response ).find( '.woocommerce-error li' ).clone().appendTo( woodiv.find( '.woocommerce-error' ) );
-				} else {
-					$j( response ).find( '.woocommerce-error' ).clone().prependTo( woodiv );
-				}
-			}
-
-			// Replace totals amounts
-			woodiv.find( '.cart-subtotal .amount' ).html( $j( response ).find( '.cart-subtotal .amount' ).html() );
-			woodiv.find( '.shipping .amount' ).html( $j( response ).find( '.shipping .amount' ).html() );
-			woodiv.find( '.order-total .amount' ).html( $j( response ).find( '.order-total .amount' ).html() );
-			woodiv.find( '.includes_tax .amount' ).html( $j( response ).find( '.includes_tax .amount' ).html() );
-		},
-		error: function( e ) {
-			console.log( 'AJAX ' + bookacti_localized.error );
-			console.log( e );
-		},
-		complete: function() {}
 	});
 }

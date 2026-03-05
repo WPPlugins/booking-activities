@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * Get a booking system based on given parameters
- * @version 1.15.15
+ * @version 1.16.0
  * @param array $atts (see bookacti_format_booking_system_attributes())
  * @return string
  */
@@ -19,11 +19,17 @@ function bookacti_get_booking_system( $atts ) {
 	do_action( 'bookacti_before_booking_system_container', $atts, $booking_system_data );
 	
 	// Encrypt user_id
-	$public_user_id = ! empty( $atts[ 'user_id' ] ) ? $atts[ 'user_id' ] : 0;
-	if( $public_user_id && ( ( is_numeric( $public_user_id ) && strlen( (string) $public_user_id ) < 16 ) || is_email( $public_user_id ) ) ) { $public_user_id = bookacti_encrypt( $public_user_id ); }
+	$public_user_ids = array();
+	if( ! empty( $atts[ 'user_id' ] ) ) {
+		foreach( $atts[ 'user_id' ] as $user_id ) {
+			if( $user_id && ( ( is_numeric( $user_id ) && strlen( (string) $user_id ) < 16 ) || is_email( $user_id ) ) ) { 
+				$public_user_ids[] = bookacti_encrypt( $user_id );
+			}
+		}
+	}
 	
 	// Let plugins define what data should be passed to JS
-	$public_booking_system_data = apply_filters( 'bookacti_public_booking_system_data', array_merge( $booking_system_data, array( 'user_id' => $public_user_id ) ), $atts );
+	$public_booking_system_data = apply_filters( 'bookacti_public_booking_system_data', array_merge( $booking_system_data, array( 'user_id' => $public_user_ids ) ), $atts );
 	?>
 
 	<div class='bookacti-booking-system-container' id='<?php echo esc_attr( $booking_system_data[ 'id' ] . '-container' ); ?>' >
@@ -91,7 +97,7 @@ function bookacti_get_booking_system( $atts ) {
 /**
  * Get booking system data
  * @since 1.7.4
- * @version 1.15.19
+ * @version 1.16.47
  * @param array $atts (see bookacti_format_booking_system_attributes())
  * @return array
  */
@@ -122,10 +128,26 @@ function bookacti_get_booking_system_data( $atts ) {
 		$booking_system_data[ 'end' ]   = $availability_period[ 'end_last' ];
 		
 		// Check if the availability period starts before it ends
+		$is_valid_availability_period = true;
 		$start_dt = $booking_system_data[ 'start' ] ? new DateTime( $booking_system_data[ 'start' ] ) : '';
 		$end_dt   = $booking_system_data[ 'end' ] ? new DateTime( $booking_system_data[ 'end' ] ) : '';
 		if( ( $start_dt && $end_dt && $start_dt >= $end_dt )
 		||  ( $booking_system_data[ 'trim' ] && $booking_system_data[ 'start' ] === $booking_system_data[ 'end' ] ) ) { 
+			$is_valid_availability_period = false;
+		}
+		
+		// Get the interval of events to retrieve
+		$events_interval = array();
+		if( $is_valid_availability_period ) {
+			$min_interval = ! empty( $booking_system_data[ 'events_min_interval' ][ 'start' ] ) && ! empty( $booking_system_data[ 'events_min_interval' ][ 'end' ] ) ? array( 
+				'start' => $booking_system_data[ 'events_min_interval' ][ 'start' ], 
+				'end'   => $booking_system_data[ 'events_min_interval' ][ 'end' ]
+			) : array();
+			$events_interval = bookacti_get_new_interval_of_events( $availability_period, $min_interval, false, $atts[ 'past_events' ] );
+		}
+		
+		// If the event interval is empty, the calendar is empty, so do not retrieve any data
+		if( ! $events_interval ) {
 			$booking_system_data[ 'no_events' ] = 1;
 			$booking_system_data[ 'start' ] = $booking_system_data[ 'end' ] = $now;
 		}
@@ -138,34 +160,27 @@ function bookacti_get_booking_system_data( $atts ) {
 			$groups          = array( 'groups' => array(), 'data' => array() );
 			$events          = array( 'events' => array(), 'data' => array() );
 			$booking_lists   = array();
-			$min_interval    = ! empty( $booking_system_data[ 'events_min_interval' ][ 'start' ] ) && ! empty( $booking_system_data[ 'events_min_interval' ][ 'end' ] ) ? array( 
-				'start' => $booking_system_data[ 'events_min_interval' ][ 'start' ], 
-				'end'   => $booking_system_data[ 'events_min_interval' ][ 'end' ]
-			) : array();
-
-			// Get the interval of events to retrieve
-			$events_interval = bookacti_get_new_interval_of_events( $availability_period, $min_interval, false, $atts[ 'past_events' ] );
-
+			
 			// Get groups and group categories
 			if( ! in_array( 'none', $atts[ 'group_categories' ], true ) ) {
 				$groups = bookacti_get_groups_of_events( array( 'templates' => $atts[ 'calendars' ], 'group_categories' => $atts[ 'group_categories' ], 'interval' => $events_interval, 'interval_started' => 1, 'past_events' => $atts[ 'past_events' ] ) );
 				$categories_data = bookacti_get_group_categories( array( 'templates' => $atts[ 'calendars' ], 'group_categories' => $atts[ 'group_categories' ] ) );
 			}
-
+			
 			// Get events
 			if( $atts[ 'groups_only' ] ) {
 				$event_filters = apply_filters( 'bookacti_booking_system_grouped_events_filters', array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ), $atts, $groups );
 				$events = bookacti_fetch_events_of_group_of_events_occurrences( $groups[ 'groups' ], $event_filters );
 			} else if( $atts[ 'bookings_only' ] ) {
-				$user_ids = $atts[ 'user_id' ] ? array( $atts[ 'user_id' ] ) : array();
+				$user_ids = $atts[ 'user_id' ] ? $atts[ 'user_id' ] : array();
 				$status = $atts[ 'status' ];
 				$event_filters = apply_filters( 'bookacti_booking_system_booked_events_filters', array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'status' => $atts[ 'status' ], 'users' => $user_ids, 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ), $atts );
 				$events = bookacti_fetch_booked_events( $event_filters );
 			} else {
 				$event_filters = apply_filters( 'bookacti_booking_system_events_filters', array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ), $atts );
-				$events	= bookacti_fetch_events( $event_filters );
+				$events = bookacti_fetch_events( $event_filters );
 			}
-
+			
 			// Remove events on days off
 			$events_removed = false;
 			$remaining_events_ids = array();
@@ -191,8 +206,8 @@ function bookacti_get_booking_system_data( $atts ) {
 			if( $atts[ 'groups_first_event_only' ] && ! empty( $groups[ 'groups' ] ) ) {
 				$events_uid_to_keep   = array();
 				$events_uid_to_remove = array();
-				foreach( $groups[ 'groups' ] as $group_id => $group_occurences ) {
-					foreach( $group_occurences as $group_date => $group_events ) {
+				foreach( $groups[ 'groups' ] as $group_id => $group_occurrences ) {
+					foreach( $group_occurrences as $group_date => $group_events ) {
 						foreach( $group_events as $i => $group_event ) {
 							$event_uid = $group_event[ 'id' ] . '_' . $group_event[ 'start' ];
 							if( $i === 0 ) { $events_uid_to_keep[] = $event_uid; }
@@ -217,7 +232,28 @@ function bookacti_get_booking_system_data( $atts ) {
 				$events[ 'data' ]   = array_intersect_key( $events[ 'data' ], array_flip( $remaining_events_ids ) );
 				$events[ 'events' ] = array_values( $events[ 'events' ] );
 			}
-
+			
+			// Trim the availability period
+			if( $booking_system_data[ 'trim' ] ) {
+				$interval_start_dt    = new DateTime( $events_interval[ 'start' ] );
+				$interval_end_dt      = new DateTime( $events_interval[ 'end' ] );
+				$is_first_interval    = $start_dt && $interval_start_dt <= $start_dt;
+				$is_last_interval     = $end_dt && $interval_end_dt >= $end_dt;
+				
+				$events_by_start_date = bookacti_sort_events_array_by_dates( $events[ 'events' ] );
+				$events_by_end_date   = bookacti_sort_events_array_by_dates( $events[ 'events' ], true, true );
+				$first_event_dt       = ! empty( $events_by_start_date[ 0 ][ 'start' ] ) ? new DateTime( $events_by_start_date[ 0 ][ 'start' ] ) : null;
+				$last_event_dt        = ! empty( $events_by_end_date[ 0 ][ 'end' ] ) ? new DateTime( $events_by_end_date[ 0 ][ 'end' ] ) : null;
+				
+				if( $is_first_interval && $first_event_dt && $first_event_dt > $start_dt ) {
+					$booking_system_data[ 'start' ] = $first_event_dt->format( 'Y-m-d H:i:s' );
+				}
+				
+				if( $is_last_interval && $last_event_dt && $last_event_dt < $end_dt ) {
+					$booking_system_data[ 'end' ] = $last_event_dt->format( 'Y-m-d H:i:s' );
+				}
+			}
+			
 			// Get the booking list for each events
 			if( $atts[ 'tooltip_booking_list' ] && $events[ 'events' ] && $events[ 'data' ] ) {
 				$booking_filters = array(
@@ -360,7 +396,7 @@ function bookacti_get_calendar_html( $booking_system_data = array() ) {
 /**
  * Get default booking system attributes
  * @since 1.5.0
- * @version 1.15.19
+ * @version 1.16.0
  * @return array
  */
 function bookacti_get_booking_system_default_attributes() {
@@ -382,9 +418,9 @@ function bookacti_get_booking_system_default_attributes() {
 		'tooltip_booking_list'           => 0,
 		'tooltip_booking_list_columns'   => array(),
 		'status'                         => array(),
-		'user_id'                        => 0,
+		'user_id'                        => array(),
 		'method'                         => 'calendar',
-		'auto_load'                      => bookacti_get_setting_value( 'bookacti_general_settings', 'when_events_load' ) === 'on_page_load' ? 1 : 0,
+		'auto_load'                      => 0,
 		'start'                          => $current_datetime->format( 'Y-m-d H:i:s' ),
 		'end'                            => '',
 		'trim'                           => 1,
@@ -407,7 +443,7 @@ function bookacti_get_booking_system_default_attributes() {
 
 /**
  * Check booking system attributes and format them to be correct
- * @version 1.15.19
+ * @version 1.16.48.1
  * @param array $raw_atts 
  * @return array
  */
@@ -422,6 +458,9 @@ function bookacti_format_booking_system_attributes( $raw_atts = array() ) {
 	}
 	
 	$formatted_atts = $defaults;
+	
+	// Sanitize form id
+	$formatted_atts[ 'form_id' ] = is_numeric( $atts[ 'form_id' ] ) ? intval( $atts[ 'form_id' ] ) : 0;	
 	
 	// Sanitize booleans
 	$booleans_to_check = array( 'multiple_bookings', 'bookings_only', 'tooltip_booking_list', 'groups_only', 'groups_single_events', 'groups_first_event_only', 'auto_load', 'trim', 'past_events', 'past_events_bookable', 'check_roles' );
@@ -453,12 +492,14 @@ function bookacti_format_booking_system_attributes( $raw_atts = array() ) {
 	
 	// Check if the desired templates are active and allowed
 	if( ! in_array( 'none', $calendars, true ) ) {
+		$form                   = $formatted_atts[ 'form_id' ] ? bookacti_get_form_data( $formatted_atts[ 'form_id' ] ) : array();
+		$manager_id             = ! empty( $form[ 'user_id' ] ) ? intval( $form[ 'user_id' ] ) : 0;
 		$calendars              = array_values( array_unique( array_map( 'intval', array_filter( $calendars, 'is_numeric' ) ) ) );
-		$available_template_ids = array_keys( bookacti_fetch_templates( array(), 0 ) );
+		$available_template_ids = array_keys( bookacti_fetch_templates( array(), $manager_id ) );
 		$had_templates          = ! empty( $calendars );
-		$allowed_templates      = ! apply_filters( 'bookacti_bypass_template_managers_check', false ) && ! is_super_admin() ? array_values( array_intersect( $calendars, $available_template_ids ) ) : $calendars;
+		$allowed_templates      = array_values( array_intersect( $calendars, $available_template_ids ) );
 		$calendars              = ! empty( $allowed_templates ) ? $allowed_templates : ( ! $had_templates && $available_template_ids ? $available_template_ids : array( 'none' ) );
-	} 
+	}
 	$formatted_atts[ 'calendars' ] = $calendars;
 	
 	// If there are no calendars, disable activities and group categories too
@@ -509,17 +550,24 @@ function bookacti_format_booking_system_attributes( $raw_atts = array() ) {
 	$formatted_atts[ 'method' ] = in_array( $method, $available_booking_methods, true ) ? $method : ( in_array( $defaults[ 'method' ], $available_booking_methods, true ) ? $defaults[ 'method' ] : 'calendar' );
 	
 	// Sanitize user id
-	$user_id = is_numeric( $atts[ 'user_id' ] ) ? intval( $atts[ 'user_id' ] ) : esc_attr( $atts[ 'user_id' ] );
-	if( $user_id === 'current' ) { $user_id = get_current_user_id(); }
-	if( $user_id && ! is_email( $user_id ) && ( ! is_numeric( $user_id ) || ( is_numeric( $user_id ) && strlen( (string) $user_id ) ) >= 16 ) ) { $user_id = bookacti_decrypt( $user_id ); }
-	$formatted_atts[ 'user_id' ] = $user_id;
-	
+	if( ! is_array( $atts[ 'user_id' ] ) ) { $atts[ 'user_id' ] = $atts[ 'user_id' ] ? array( $atts[ 'user_id' ] ) : array(); }
+	foreach( $atts[ 'user_id' ] as $i => $user_id ) {
+		$user_id = is_numeric( $user_id ) ? intval( $user_id ) : esc_attr( $user_id );
+		if( $user_id === 'current' ) { $user_id = get_current_user_id(); }
+        if( $user_id && ! is_email( $user_id ) && ( ! is_numeric( $user_id ) || ( is_numeric( $user_id ) && strlen( (string) $user_id ) >= 16 ) ) ) { 
+            $decrypted = bookacti_decrypt( $user_id );
+            if( $decrypted !== '' ) { $user_id = $decrypted; }
+        }
+        if( $user_id !== '' ) {
+            $formatted_atts[ 'user_id' ][] = $user_id;
+		}
+	}
 	
 	// Sanitize booking status
 	$status = is_string( $atts[ 'status' ] ) ? array( sanitize_title_with_dashes( $status ) ) : $atts[ 'status' ];
 	
 	// Check if desired status are registered
-	$formatted_atts[ 'status' ] = is_array( $status ) && $status ? array_intersect( $status, array_keys( bookacti_get_booking_state_labels() ) ) : array();
+	$formatted_atts[ 'status' ] = is_array( $status ) && $status ? array_intersect( $status, array_keys( bookacti_get_booking_statuses() ) ) : array();
 	
 	// Check if desired columns are registered
 	$formatted_atts[ 'tooltip_booking_list_columns' ] = is_array( $atts[ 'tooltip_booking_list_columns' ] ) && $atts[ 'tooltip_booking_list_columns' ] ? array_intersect( $atts[ 'tooltip_booking_list_columns' ], array_keys( bookacti_get_user_booking_list_columns_labels() ) ) : array();
@@ -536,9 +584,6 @@ function bookacti_format_booking_system_attributes( $raw_atts = array() ) {
 	
 	// Format picked events
 	$formatted_atts[ 'picked_events' ] = bookacti_format_picked_events( $atts[ 'picked_events' ] );
-	
-	// Sanitize form id
-	$formatted_atts[ 'form_id' ] = is_numeric( $atts[ 'form_id' ] ) ? intval( $atts[ 'form_id' ] ) : 0;	
 	
 	// Format actions
 	$possible_form_actions  = array_keys( bookacti_get_available_form_actions() );
@@ -571,7 +616,7 @@ function bookacti_format_booking_system_attributes( $raw_atts = array() ) {
 /**
  * Format picked events array
  * @since 1.9.0
- * @version 1.12.3
+ * @version 1.16.45
  * @param array $picked_events_raw
  * @param boolean $one_entry_per_group
  * @return array
@@ -599,9 +644,9 @@ function bookacti_format_picked_events( $picked_events_raw = array(), $one_entry
 				
 				// Add the group to the array and start listing its picked events
 				$picked_events[ $i ] = array(
-					'group_id' => $picked_event[ 'group_id' ],
+					'group_id'   => $picked_event[ 'group_id' ],
 					'group_date' => $picked_event[ 'group_date' ],
-					'events' => array( $picked_event )
+					'events'     => array( $picked_event )
 				);
 			} 
 			
@@ -615,6 +660,15 @@ function bookacti_format_picked_events( $picked_events_raw = array(), $one_entry
 			
 			// Increment 1 per group or event
 			++$i;
+		}
+		
+		// Sort events array by date
+		if( $one_entry_per_group ) {
+			foreach( $picked_events as $i => $picked_event ) {
+				if( count( $picked_events[ $i ][ 'events' ] ) > 1 ) {
+					$picked_events[ $i ][ 'events' ] = bookacti_sort_events_array_by_dates( $picked_events[ $i ][ 'events' ] );
+				}
+			}
 		}
 	}
 	
@@ -640,11 +694,11 @@ function bookacti_format_picked_event( $picked_event_raw = array() ) {
 			&& isset( $picked_event_raw[ 'end' ] ) ) ) ) {
 		// Sanitize the values
 		$picked_event = array(
-			'group_id'	=> isset( $picked_event_raw[ 'group_id' ] ) ? intval( $picked_event_raw[ 'group_id' ] ) : 0,
-			'group_date'=> isset( $picked_event_raw[ 'group_date' ] ) ? bookacti_sanitize_date( $picked_event_raw[ 'group_date' ] ) : '',
-			'id'		=> isset( $picked_event_raw[ 'id' ] ) ? intval( $picked_event_raw[ 'id' ] ) : 0,
-			'start'		=> isset( $picked_event_raw[ 'start' ] ) ? bookacti_sanitize_datetime( $picked_event_raw[ 'start' ] ) : '',
-			'end'		=> isset( $picked_event_raw[ 'end' ] ) ? bookacti_sanitize_datetime( $picked_event_raw[ 'end' ] ) : '',
+			'group_id'   => isset( $picked_event_raw[ 'group_id' ] ) ? intval( $picked_event_raw[ 'group_id' ] ) : 0,
+			'group_date' => isset( $picked_event_raw[ 'group_date' ] ) ? bookacti_sanitize_date( $picked_event_raw[ 'group_date' ] ) : '',
+			'id'         => isset( $picked_event_raw[ 'id' ] ) ? intval( $picked_event_raw[ 'id' ] ) : 0,
+			'start'      => isset( $picked_event_raw[ 'start' ] ) ? bookacti_sanitize_datetime( $picked_event_raw[ 'start' ] ) : '',
+			'end'        => isset( $picked_event_raw[ 'end' ] ) ? bookacti_sanitize_datetime( $picked_event_raw[ 'end' ] ) : '',
 		);
 		// If group_id is not empty, then group_date must be filled
 		// If group_id is empty, then id, start and end must be filled
@@ -741,7 +795,7 @@ function bookacti_is_same_picked_event( $picked_event1, $picked_event2 ) {
 		
 	} else if( empty( $picked_event1[ 'events' ] ) && empty( $picked_event2[ 'events' ] ) ) {
 		if( $picked_event1[ 'group_id' ] !== $picked_event2[ 'group_id' ]
-		||	$picked_event1[ 'group_date' ] !== $picked_event2[ 'group_date' ]
+		||  $picked_event1[ 'group_date' ] !== $picked_event2[ 'group_date' ]
 		||  $picked_event1[ 'id' ] !== $picked_event2[ 'id' ]
 		||  $picked_event1[ 'start' ] !== $picked_event2[ 'start' ]
 		||  $picked_event1[ 'end' ] !== $picked_event2[ 'end' ] ) {
@@ -791,8 +845,8 @@ function bookacti_get_calendar_field_booking_system_attributes( $calendar_field 
  */
 function bookacti_get_booking_system_default_display_data() {
 	return apply_filters( 'bookacti_booking_system_default_display_data', array(
-		'slotMinTime'	=> '00:00',
-		'slotMaxTime'	=> '00:00'
+		'slotMinTime' => '00:00',
+		'slotMaxTime' => '00:00'
 	));
 }
 
@@ -852,7 +906,7 @@ function bookacti_sanitize_booking_system_display_data( $raw_display_data ) {
 /**
  * Format booking system attributes passed via the URL
  * @since 1.6.0
- * @version 1.8.0
+ * @version 1.16.0
  * @param array $atts
  * @return array
  */
@@ -870,10 +924,10 @@ function bookacti_format_booking_system_url_attributes( $atts = array() ) {
 		}
 		
 		// Make 'past_events_bookable' = 'past_events'
-		$was_past_events					= ! empty( $atts[ 'past_events' ] );
-		$atts[ 'past_events' ]				= ! empty( $url_raw_atts[ 'past_events' ] ) ? 1 : 0;
-		$atts[ 'past_events_bookable' ]		= $atts[ 'past_events' ];
-		$url_raw_atts[ 'past_events_bookable' ]	= $atts[ 'past_events' ];
+		$was_past_events                        = ! empty( $atts[ 'past_events' ] );
+		$atts[ 'past_events' ]                  = ! empty( $url_raw_atts[ 'past_events' ] ) ? 1 : 0;
+		$atts[ 'past_events_bookable' ]         = $atts[ 'past_events' ];
+		$url_raw_atts[ 'past_events_bookable' ] = $atts[ 'past_events' ];
 		
 		// If the 'past_events' value changed, reset the template dates
 		if( $atts[ 'past_events' ] && ! $was_past_events ) {
@@ -884,13 +938,19 @@ function bookacti_format_booking_system_url_attributes( $atts = array() ) {
 	
 	// Format the URL attributes
 	$timezone = new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
-	if( ! empty( $url_raw_atts[ 'start' ] ) && (bool)strtotime( $url_raw_atts[ 'start' ] ) ) {
-		$from_datetime = new DateTime( $url_raw_atts[ 'start' ], $timezone );
-		$url_raw_atts[ 'start' ] = $from_datetime->format( 'Y-m-d H:i:s' );
+	if( ! empty( $url_raw_atts[ 'start' ] ) ) {
+		$url_raw_atts[ 'start' ] = sanitize_text_field( $url_raw_atts[ 'start' ] );
+		if( $url_raw_atts[ 'start' ] && (bool) strtotime( $url_raw_atts[ 'start' ] ) ) {
+			$from_datetime = new DateTime( $url_raw_atts[ 'start' ], $timezone );
+			$url_raw_atts[ 'start' ] = $from_datetime->format( 'Y-m-d H:i:s' );
+		}
 	}
-	if( ! empty( $url_raw_atts[ 'end' ] ) && (bool)strtotime( $url_raw_atts[ 'end' ] ) ) {
-		$to_datetime = new DateTime( $url_raw_atts[ 'end' ], $timezone );
-		$url_raw_atts[ 'end' ] = ! bookacti_sanitize_datetime( $url_raw_atts[ 'end' ] ) && $to_datetime->format( 'H:i:s' ) === '00:00:00' ? $to_datetime->format( 'Y-m-d' ) . ' 23:59:59' : $to_datetime->format( 'Y-m-d H:i:s' );
+	if( ! empty( $url_raw_atts[ 'end' ] ) ) {
+		$url_raw_atts[ 'end' ] = sanitize_text_field( $url_raw_atts[ 'end' ] );
+		if( $url_raw_atts[ 'end' ] && (bool) strtotime( $url_raw_atts[ 'end' ] ) ) {
+			$to_datetime = new DateTime( $url_raw_atts[ 'end' ], $timezone );
+			$url_raw_atts[ 'end' ] = ! bookacti_sanitize_datetime( $url_raw_atts[ 'end' ] ) && $to_datetime->format( 'H:i:s' ) === '00:00:00' ? $to_datetime->format( 'Y-m-d' ) . ' 23:59:59' : $to_datetime->format( 'Y-m-d H:i:s' );
+		}
 	}
 	
 	// Isolate display data
@@ -900,7 +960,7 @@ function bookacti_format_booking_system_url_attributes( $atts = array() ) {
 	
 	// Replace booking system attributes with attributes passed through the URL
 	foreach( $default_atts as $att_name => $att_value ) {
-		if( ! isset( $url_raw_atts[ $att_name ] ) || ( ! $url_raw_atts[ $att_name ] && ! in_array( $url_raw_atts[ $att_name ], array( 0, '0' ), true ) ) ) { continue; }
+		if( ! isset( $url_raw_atts[ $att_name ] ) || ( isset( $url_raw_atts[ $att_name ] ) && ! $url_raw_atts[ $att_name ] && ! in_array( $url_raw_atts[ $att_name ], array( 0, '0' ), true ) ) ) { continue; }
 		if( $att_name === 'past_events' && $url_raw_atts[ 'past_events' ] === 'auto' ) { continue; }
 		$atts[ $att_name ] = $url_atts[ $att_name ];
 	}
@@ -912,7 +972,7 @@ function bookacti_format_booking_system_url_attributes( $atts = array() ) {
 /**
  * Get booking system fields default data
  * @since 1.5.0
- * @version 1.15.19
+ * @version 1.16.2
  * @param array $fields
  * @return array
  */
@@ -947,8 +1007,8 @@ function bookacti_get_booking_system_fields_default_data( $fields = array() ) {
 	if( ! $fields || in_array( 'activities', $fields, true ) ) {
 		// Format activity options array
 		$activities = bookacti_fetch_activities_with_templates_association();
-		$activities_options			= array( 'all' => esc_html__( 'All', 'booking-activities' ) );
-		$activities_options_attr	= array( '<select>' => ' data-allow-clear="0"' );
+		$activities_options      = array( 'all' => esc_html__( 'All', 'booking-activities' ) );
+		$activities_options_attr = array( '<select>' => ' data-allow-clear="0"' );
 		foreach( $activities as $activity ) {
 			$activities_options[ $activity[ 'id' ] ]      = ! empty( $activity[ 'title' ] ) ? apply_filters( 'bookacti_translate_text', $activity[ 'title' ] ) : '';
 			$activities_options_attr[ $activity[ 'id' ] ] = 'data-bookacti-show-if-templates="' .esc_attr( implode( ',', $activity[ 'template_ids' ] ) ) . '"';
@@ -972,8 +1032,8 @@ function bookacti_get_booking_system_fields_default_data( $fields = array() ) {
 	if( ! $fields || in_array( 'group_categories', $fields, true ) ) {
 		// Format group category options array
 		$categories = bookacti_get_group_categories();
-		$category_options		= array( 'all' => esc_html__( 'All', 'booking-activities' ), 'none' => esc_html__( 'None', 'booking-activities' ) );
-		$category_options_attr	= array( '<select>' => ' data-allow-clear="0"' );
+		$category_options      = array( 'all' => esc_html__( 'All', 'booking-activities' ), 'none' => esc_html__( 'None', 'booking-activities' ) );
+		$category_options_attr = array( '<select>' => ' data-allow-clear="0"' );
 		foreach( $categories as $category ) {
 			$category_options[ $category[ 'id' ] ]      = ! empty( $category[ 'title' ] ) ? $category[ 'title' ] : '';
 			$category_options_attr[ $category[ 'id' ] ] = 'data-bookacti-show-if-templates="' . esc_attr( implode( ',', (array) $category[ 'template_id' ] ) ) . '"';
@@ -1022,7 +1082,7 @@ function bookacti_get_booking_system_fields_default_data( $fields = array() ) {
 			'name'  => 'groups_first_event_only',
 			'value' => 0,
 			'title' => esc_html__( 'Show only first event of groups', 'booking-activities' ),
-			'tip'   => esc_html__( 'Only the first events of groups will be displayed. Selecting that event will still select the whole group of events.', 'booking-activities' )
+			'tip'   => esc_html__( 'Only the first event of groups will be displayed. Selecting that event will still select the whole group of events.', 'booking-activities' )
 		);
 	}
 	
@@ -1051,10 +1111,10 @@ function bookacti_get_booking_system_fields_default_data( $fields = array() ) {
 	// Bookings status
 	if( ! $fields || in_array( 'status', $fields, true ) ) {
 		// Format status array
-		$statuses = bookacti_get_booking_state_labels();
+		$statuses = bookacti_get_booking_statuses();
 		$status_options = array( 'none' => esc_html__( 'All', 'booking-activities' ) );
-		foreach ( $statuses as $status_id => $status ) { 
-			$status_options[ $status_id ] = esc_html( $status[ 'label' ] );
+		foreach( $statuses as $status => $label ) { 
+			$status_options[ $status ] = esc_html( $label );
 		}
 		$defaults[ 'status' ] = array(
 			'name'        => 'status',
@@ -1184,7 +1244,7 @@ function bookacti_get_booking_system_fields_default_data( $fields = array() ) {
 			'type'  => 'checkbox',
 			'name'  => 'trim',
 			'title' => esc_html__( 'Trim empty days', 'booking-activities' ),
-			'tip'   => esc_html__( 'Make the calendar start at the first displayed event and end at the last one.', 'booking-activities' )
+			'tip'   => esc_html__( 'Make the calendar start at the first displayed event and end at the last one. Also hides empty weeks on Day Grid views.', 'booking-activities' )
 		);
 	}
 	
@@ -1270,6 +1330,7 @@ function bookacti_get_fullcalendar_fields_default_data( $fields = array() ) {
 /**
  * Check picked event / group of events availability
  * @since 1.15.6 (was bookacti_validate_booking_form)
+ * @version 1.16.45
  * @param array $picked_events formatted with bookacti_format_picked_events with $one_entry_per_group = false
  * @param array $args {
  *  @type int $quantity Desired number of bookings
@@ -1286,8 +1347,12 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 	
 	$default_args = array(
 		'quantity' => 1,
-		'form_id'  => 0
+		'form_id'  => 0,
+		'user_id'  => apply_filters( 'bookacti_current_user_id', get_current_user_id() )
 	);
+	if( isset( $args[ 'user_id' ] ) && ( ! $args[ 'user_id' ] || $args[ 'user_id' ] === bookacti_get_unknown_user_id() ) ) {
+		unset( $args[ 'user_id' ] );
+	}
 	$args = wp_parse_args( $args, $default_args );
 	
 	// Keep one entry per group
@@ -1303,8 +1368,8 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 	
 	// If no events are picked
 	if( ! $picked_events ) {
-		$validated[ 'error' ] = 'no_event_selected';
-		$validated[ 'messages' ][ 'no_event_selected' ] = array( esc_html__( 'You haven\'t picked any event. Please pick an event first.', 'booking-activities' ) );
+		$validated[ 'error' ] = 'no_events_selected';
+		$validated[ 'messages' ][ 'no_events_selected' ] = array( esc_html__( 'You haven\'t picked any events. Please pick an event first.', 'booking-activities' ) );
 	} 
 	
 	// If multiple events are picked, but it is not allowed
@@ -1321,13 +1386,6 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 	
 	// Check each picked event
 	else {
-		// Get user ID
-		if( ! empty( $_POST[ 'login_type' ] ) && $_POST[ 'login_type' ] === 'no_account' 
-		&&  ! empty( $_POST[ 'email' ] ) && is_email( $_POST[ 'email' ] ) ) { 
-			$user_id = $_POST[ 'email' ]; 
-		}
-		$user_id = apply_filters( 'bookacti_current_user_id', ! empty( $user_id ) ? $user_id : get_current_user_id() );
-		
 		// Get events and groups of events data
 		$event_ids = $group_ids = $events_interval_dt = $groups_interval_dt = array();
 		foreach( $picked_events as $i => $picked_event ) {
@@ -1387,15 +1445,15 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 				$exists = bookacti_picked_group_of_events_exists( $picked_event, $groups[ 'groups' ][ $group_id ] );
 			} else if( ! $group_id && ! empty( $events[ 'events' ] ) ) {
 				$exists = bookacti_picked_event_exists( $picked_event[ 'events' ][ 0 ], $events[ 'events' ] );
-			}			
+			}
 			
 			if( ! $exists ) {
 				if( $group_id ) {
 					/* translators: %s = The group of events title and dates. E.g.: The group of events "Basketball (Sep, 22nd - 3:00 PM to Sep, 29nd - 6:00 PM)" doesn't exist. */
-					$validated[ 'messages' ][ 'do_not_exist' ] = sprintf( esc_html__( 'The group of events "%s" doesn\'t exist, please pick an event and try again.', 'booking-activities' ), $title ? $title . ' (' . $dates . ')' : $dates );
+					$validated[ 'messages' ][ 'do_not_exist' ] = array( sprintf( esc_html__( 'The group of events "%s" doesn\'t exist, please pick an event and try again.', 'booking-activities' ), $title ? $title . ' (' . $dates . ')' : $dates ) );
 				} else {
 					/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" doesn't exist. */
-					$validated[ 'messages' ][ 'do_not_exist' ] = sprintf( esc_html__( 'The event "%s" doesn\'t exist, please pick an event and try again.', 'booking-activities' ), $title ? $title . ' (' . $dates . ')' : $dates );
+					$validated[ 'messages' ][ 'do_not_exist' ] = array( sprintf( esc_html__( 'The event "%s" doesn\'t exist, please pick an event and try again.', 'booking-activities' ), $title ? $title . ' (' . $dates . ')' : $dates ) );
 				}
 				continue;
 			}
@@ -1411,15 +1469,16 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 
 				// If the event doesn't match the form parameters, stop the validation here and return the error
 				if( $form_validated[ 'status' ] !== 'success' ) {
-					$validated[ 'messages' ][ $form_validated[ 'error' ] ] = $form_validated[ 'message' ];
+					$validated[ 'messages' ] = array_merge( $validated[ 'messages' ], $form_validated[ 'messages' ] );
 					continue;
 				}
 			}
 
 			// Availability checks
-			$availability = $picked_event[ 'args' ][ 'availability' ];
+			$user_id                 = $args[ 'user_id' ];
+			$availability            = $picked_event[ 'args' ][ 'availability' ];
 			$quantity_already_booked = isset( $picked_event[ 'args' ][ 'bookings_nb_per_user' ][ $user_id ] ) ? $picked_event[ 'args' ][ 'bookings_nb_per_user' ][ $user_id ] : 0;
-			$number_of_users = count( $picked_event[ 'args' ][ 'bookings_nb_per_user' ] );
+			$number_of_users         = count( $picked_event[ 'args' ][ 'bookings_nb_per_user' ] );
 			
 			// Sanitize Activity / Category meta
 			$min_quantity  = isset( $activity_meta[ 'min_bookings_per_user' ] ) ? intval( $activity_meta[ 'min_bookings_per_user' ] ) : 0;
@@ -1455,7 +1514,11 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 			$error = '';
 			$message = '';
 			
-			if( ! $is_qty_sup_to_min ) {
+			if( $availability <= 0 ) {
+				$error = 'no_availability';
+				/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" is no longer available. */
+				$message = sprintf( esc_html__( 'The event "%s" is no longer available. Please choose another event.', 'booking-activities' ), $title . ' (' . $dates . ')' );
+			} else if( ! $is_qty_sup_to_min ) {
 				$error = 'qty_inf_to_min';
 				/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 				$message = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $args[ 'quantity' ], 'booking-activities' ) ), $args[ 'quantity' ], $title . ' (' . $dates . ')' );
@@ -1465,7 +1528,7 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 				} else {
 					/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
 					$message .= ' ' . sprintf( esc_html__( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
-				}	
+				}
 				/* translators: %1$s is a variable quantity. */
 				$message .= $min_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %1$s.', 'booking-activities' ), $min_quantity - $quantity_already_booked ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 			} else if( ! $is_qty_inf_to_max ) {
@@ -1484,15 +1547,11 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 				$error = 'users_sup_to_max';
 				/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" has reached the maximum number of users allowed. */
 				$message = sprintf( esc_html__( 'The event "%s" has reached the maximum number of users allowed. Bookings from other users are no longer accepted. Please choose another event.', 'booking-activities' ), $title . ' (' . $dates . ')' );
-			} else if( $availability === 0 ) {
-				$error = 'no_availability';
-				/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" is no longer available. */
-				$message = sprintf( esc_html__( 'The event "%s" is no longer available. Please choose another event.', 'booking-activities' ), $title . ' (' . $dates . ')' );
 			} else if( ! $is_qty_inf_to_avail ) {
 				$error = 'qty_sup_to_avail';
 				$message = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $args[ 'quantity' ], 'booking-activities' ) ), $args[ 'quantity' ], $title . ' (' . $dates . ')' )
-						. ' ' . sprintf( esc_html( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $availability, 'booking-activities' ) ), $availability )
-						. ' ' . esc_html__( 'Please choose another event or decrease the quantity.', 'booking-activities' );
+				         . ' ' . sprintf( esc_html( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $availability, 'booking-activities' ) ), $availability )
+				         . ' ' . esc_html__( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 			} else if( ! $has_allowed_roles ) {
 				$error = 'role_not_allowed';
 				if( is_user_logged_in() ) {
@@ -1618,9 +1677,9 @@ function bookacti_get_picked_events_availability( $picked_events ) {
 		foreach( $single_picked_events as $single_picked_event ) {
 			$index = $single_picked_event[ 'group_id' ] <= 0 ? 'E' . $single_picked_event[ 'id' ] . $single_picked_event[ 'start' ] . $single_picked_event[ 'end' ] : 'G' . $single_picked_event[ 'group_id' ] . $single_picked_event[ 'group_date' ];
 			if( $picked_event_index === $index && isset( $picked_events_availability_data[ $index ] ) ) {
-				$picked_events[ $i ][ 'args' ][ 'total_availability' ]	= $picked_events_availability_data[ $index ][ 'total_availability' ];
-				$picked_events[ $i ][ 'args' ][ 'availability' ]		= intval( $picked_events_availability_data[ $index ][ 'availability' ] );
-				$picked_events[ $i ][ 'args' ][ 'bookings_nb_per_user' ]= $picked_events_availability_data[ $index ][ 'bookings_nb_per_user' ];
+				$picked_events[ $i ][ 'args' ][ 'total_availability' ]   = $picked_events_availability_data[ $index ][ 'total_availability' ];
+				$picked_events[ $i ][ 'args' ][ 'availability' ]         = intval( $picked_events_availability_data[ $index ][ 'availability' ] );
+				$picked_events[ $i ][ 'args' ][ 'bookings_nb_per_user' ] = $picked_events_availability_data[ $index ][ 'bookings_nb_per_user' ];
 				break;
 			}
 		}
@@ -1687,50 +1746,49 @@ function bookacti_picked_group_of_events_exists( $picked_event_group, $occurrenc
 /**
  * Check if an event can be book with the given form
  * @since 1.12.0 (was bookacti_is_event_available_on_form)
- * @version 1.15.6
+ * @version 1.16.40
  * @param array $picked_event
  * @param array $event_data
  * @param int $form_id
  * @return array
  */
 function bookacti_is_picked_event_available_on_form( $picked_event, $event_data, $form_id ) {
-	$validated = array( 'status' => 'failed' );
+	$validated = array( 'status' => 'failed', 'messages' => array() );
 	
 	// Check if the event exists
 	if( ! $event_data ) {
-		$validated[ 'error' ] = 'unknown_event';
-		$validated[ 'message' ] = esc_html__( 'Invalid event ID.', 'booking-activities' );
-		return $validated;
+		$validated[ 'messages' ][ 'unknown_event' ] = array( esc_html__( 'Invalid event ID.', 'booking-activities' ) );
 	}
 	
 	// Check if the form exists and if it has a calendar field (compulsory)
 	$calendar_data = bookacti_get_form_field_data_by_name( $form_id, 'calendar' );
 	if( ! $calendar_data ) {
-		$validated[ 'error' ] = 'invalid_form';
-		$validated[ 'message' ] = esc_html__( 'Failed to retrieve the requested form data.', 'booking-activities' );
-		return $validated;
+		$validated[ 'messages' ][ 'invalid_form' ] = array( esc_html__( 'Failed to retrieve the requested form data.', 'booking-activities' ) );
 	}
-	
-	$belongs_to_form = true;
-	$past_events_bookable = isset( $calendar_data[ 'past_events_bookable' ] ) ? $calendar_data[ 'past_events_bookable' ] : 0;
-	$availability_period = bookacti_get_calendar_field_availability_period( $calendar_data );
 	
 	// If the form calendar doesn't have the event template or the event activity
-	if( ( $calendar_data[ 'calendars' ] && ! in_array( intval( $event_data[ 'template_id' ] ), bookacti_ids_to_array( $calendar_data[ 'calendars' ] ), true ) )
-	||  ( $calendar_data[ 'activities' ] && ! in_array( intval( $event_data[ 'activity_id' ] ), bookacti_ids_to_array( $calendar_data[ 'activities' ] ), true ) ) ) {
-		$belongs_to_form = false;
-		$validated[ 'message' ] = esc_html__( 'The selected event is not supposed to be available on this form.', 'booking-activities' );
+	$template_ids = ! empty( $calendar_data[ 'calendars' ] ) ? bookacti_ids_to_array( $calendar_data[ 'calendars' ] ) : array();
+	$activity_ids = ! empty( $calendar_data[ 'activities' ] ) ? bookacti_ids_to_array( $calendar_data[ 'activities' ] ) : array();
+	$template_id  = ! empty( $event_data[ 'template_id' ] ) ? intval( $event_data[ 'template_id' ] ) : 0;
+	$activity_id  = ! empty( $event_data[ 'activity_id' ] ) ? intval( $event_data[ 'activity_id' ] ) : 0;
+	
+	if( ( $template_ids && ! in_array( $template_id, $template_ids, true ) )
+	||  ( $activity_ids && ! in_array( $activity_id, $activity_ids, true ) ) ) {
+		$validated[ 'messages' ][ 'event_not_in_form' ] = array( esc_html__( 'The selected event is not supposed to be available on this form.', 'booking-activities' ) );
 	}
-
+	
 	// If the form calendar have groups, with no possibility to book a single event
-	if( $belongs_to_form && ! in_array( 'none', $calendar_data[ 'group_categories' ], true ) && ! $calendar_data[ 'groups_single_events' ] ) {
-		if( $calendar_data[ 'groups_only' ] ) {
-			$belongs_to_form = false;
-			$validated[ 'message' ] = esc_html__( 'You cannot book single events with this form, you must select a group of events.', 'booking-activities' );
+	$category_ids         = isset( $calendar_data[ 'group_categories' ] ) && is_array( $calendar_data[ 'group_categories' ] ) && ! in_array( 'none', $calendar_data[ 'group_categories' ], true ) ? bookacti_ids_to_array( $calendar_data[ 'group_categories' ] ) : array( 'none' );
+	$groups_single_events = ! empty( $calendar_data[ 'groups_single_events' ] );
+	$groups_only          = ! empty( $calendar_data[ 'groups_only' ] );
+	
+	if( $category_ids && ! $groups_single_events ) {
+		if( $groups_only ) {
+			$validated[ 'messages' ][ 'single_event_not_allowed' ] = array( esc_html__( 'You cannot book single events with this form, you must select a group of events.', 'booking-activities' ) );
 		} else {
 			// Get the event template's groups
 			$groups_interval = bookacti_sanitize_events_interval( array( 'start' => $picked_event[ 'start' ], 'end' => $picked_event[ 'end' ] ) );
-			$groups = bookacti_get_groups_of_events( array( 'templates' => array( $event_data[ 'template_id' ] ), 'group_categories' => $calendar_data[ 'group_categories' ], 'interval' => $groups_interval, 'interval_started' => 1, 'past_events' => 1 ) );
+			$groups          = bookacti_get_groups_of_events( array( 'templates' => array( $template_id ), 'group_categories' => $category_ids, 'interval' => $groups_interval, 'interval_started' => 1, 'past_events' => 1 ) );
 			
 			// Check if the event belongs to a group
 			$is_in_group = false;
@@ -1745,15 +1803,9 @@ function bookacti_is_picked_event_available_on_form( $picked_event, $event_data,
 			
 			// If the event is part of a group, it should not be selected alone
 			if( $is_in_group ) {
-				$belongs_to_form = false;
-				$validated[ 'message' ] = esc_html__( 'The selected event is part of a group and cannot be booked alone.', 'booking-activities' );
+				$validated[ 'messages' ][ 'single_event_not_allowed' ] = array( esc_html__( 'The selected event is part of a group and cannot be booked alone.', 'booking-activities' ) );
 			}
 		}
-	}
-	
-	if( ! $belongs_to_form ) {
-		$validated[ 'error' ] = 'event_not_in_form';
-		return $validated;
 	}
 	
 	$timezone       = new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
@@ -1766,20 +1818,25 @@ function bookacti_is_picked_event_available_on_form( $picked_event, $event_data,
 			$off_from = new DateTime( $off_period[ 'from' ] . ' 00:00:00', $timezone );
 			$off_to   = new DateTime( $off_period[ 'to' ] . ' 23:59:59', $timezone );
 			if( $event_start_dt > $off_from && $event_start_dt < $off_to ) {
-				$validated[ 'error' ] = 'event_in_days_off';
 				$off_from_formatted = bookacti_format_datetime( $off_from->format( 'Y-m-d H:i:s' ), $date_format );
 				$off_to_formatted   = bookacti_format_datetime( $off_to->format( 'Y-m-d H:i:s' ), $date_format );
+				
+				if( ! isset( $validated[ 'messages' ][ 'event_in_days_off' ] ) ) {
+					$validated[ 'messages' ][ 'event_in_days_off' ] = array();
+				}
+				
 				if( $off_from_formatted === $off_to_formatted ) {
 					/* translators: %s is a formatted date and time (e.g.: "February 15, 2022 11:06 am") */
-					$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book an event taking place on %s.', 'booking-activities' ), $off_from_formatted );
+					$validated[ 'messages' ][ 'event_in_days_off' ][] = sprintf( esc_html__( 'You cannot book an event taking place on %s.', 'booking-activities' ), $off_from_formatted );
 				} else {
 					/* translators: %1$s and %2$s are formatted dates and times (e.g.: "February 15, 2022 11:06 am") */
-					$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book an event taking place between %1$s and %2$s.', 'booking-activities' ), $off_from_formatted, $off_to_formatted );
+					$validated[ 'messages' ][ 'event_in_days_off' ][] = sprintf( esc_html__( 'You cannot book an event taking place between %1$s and %2$s.', 'booking-activities' ), $off_from_formatted, $off_to_formatted );
 				}
-				return $validated;
 			}
 		}
 	}
+	
+	$past_events_bookable = ! empty( $calendar_data[ 'past_events_bookable' ] );
 	
 	if( ! $past_events_bookable ) {
 		// Check if the event is past
@@ -1789,97 +1846,87 @@ function bookacti_is_picked_event_available_on_form( $picked_event, $event_data,
 		$date_format  = bookacti_get_message( 'date_format_long' );
 		if( ( $event_start_dt < $current_time )
 		&& ! ( $started_events_bookable && $event_end_dt > $current_time ) ) {
-			$validated[ 'error' ] = 'past_event';
-			$validated[ 'message' ] = esc_html__( 'You cannot book a past event.', 'booking-activities' );
-			return $validated;
+			$validated[ 'messages' ][ 'past_event' ] = array( esc_html__( 'You cannot book a past event.', 'booking-activities' ) );
 		}
-	
-		// Check if the event is in the availability period
-		$calendar_start_dt = ! empty( $availability_period[ 'start' ] ) ? new DateTime( $availability_period[ 'start' ], $timezone ) : false;
-		$calendar_end_dt   = ! empty( $availability_period[ 'end' ] ) ? new DateTime( $availability_period[ 'end' ], $timezone ) : false;
 		
-		if( $calendar_start_dt && $event_start_dt < $calendar_start_dt ) {
-			$validated[ 'error' ] = 'event_starts_before_availability_period';
-			$datetime_formatted = bookacti_format_datetime( $calendar_start_dt->format( 'Y-m-d H:i:s' ), $date_format );
-			/* translators: %s is a formatted date and hour (e.g.: "January 20, 2018 10:53 am") */
-			$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book an event starting before %s.', 'booking-activities' ), $datetime_formatted );
-			return $validated;
-		}
-		if( $calendar_end_dt && $event_end_dt > $calendar_end_dt ) {
-			$validated[ 'error' ] = 'event_ends_after_availability_period';
-			$datetime_formatted = bookacti_format_datetime( $calendar_end_dt->format( 'Y-m-d H:i:s' ), $date_format );
-			/* translators: %s is a formatted date and time (e.g.: "January 20, 2018 10:53 am") */
-			$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book an event taking place after %s.', 'booking-activities' ), $datetime_formatted );
-			return $validated;
+		// Check if the event is in the availability period
+		else {
+			$availability_period = $calendar_data ? bookacti_get_calendar_field_availability_period( $calendar_data ) : array();
+			$calendar_start_dt   = ! empty( $availability_period[ 'start' ] ) ? new DateTime( $availability_period[ 'start' ], $timezone ) : false;
+			$calendar_end_dt     = ! empty( $availability_period[ 'end' ] ) ? new DateTime( $availability_period[ 'end' ], $timezone ) : false;
+
+			if( $calendar_start_dt && $event_start_dt < $calendar_start_dt ) {
+				$datetime_formatted = bookacti_format_datetime( $calendar_start_dt->format( 'Y-m-d H:i:s' ), $date_format );
+				/* translators: %s is a formatted date and hour (e.g.: "January 20, 2018 10:53 am") */
+				$validated[ 'messages' ][ 'event_starts_before_availability_period' ] = array( sprintf( esc_html__( 'You cannot book an event starting before %s.', 'booking-activities' ), $datetime_formatted ) );
+			}
+
+			if( $calendar_end_dt && $event_start_dt > $calendar_end_dt ) {
+				$datetime_formatted = bookacti_format_datetime( $calendar_end_dt->format( 'Y-m-d H:i:s' ), $date_format );
+				/* translators: %s is a formatted date and time (e.g.: "January 20, 2018 10:53 am") */
+				$validated[ 'messages' ][ 'event_starts_after_availability_period' ] = array( sprintf( esc_html__( 'You cannot book an event starting after %s.', 'booking-activities' ), $datetime_formatted ) );
+			}
 		}
 	}
 	
-	// So far, so good
-	$validated[ 'status' ] = 'success';
-	return $validated;
+	if( ! $validated[ 'messages' ] ) {
+		$validated[ 'status' ] = 'success';
+	}
+	
+	return apply_filters( 'bookacti_is_picked_event_available_on_form', $validated, $picked_event, $event_data, $form_id );
 }
 
 
 /**
  * Check if a group of events can be book with the given form
  * @since 1.12.0 (was bookacti_is_group_of_events_available_on_form)
- * @version 1.15.6
+ * @version 1.16.40
  * @param array $picked_event_group
  * @param array $group_data
  * @param int $form_id
  * @return array
  */
 function bookacti_is_picked_group_of_events_available_on_form( $picked_event_group, $group_data, $form_id ) {
-	$validated = array( 'status' => 'failed' );
+	$validated = array( 'status' => 'failed', 'messages' => array() );
 	
 	// Check if the group exists
 	if( ! $group_data ) {
-		$validated[ 'error' ] = 'unknown_group_of_events';
-		$validated[ 'message' ] = esc_html__( 'Invalid group of events ID.', 'booking-activities' );
-		return $validated;
+		$validated[ 'messages' ][ 'unknown_group_of_events' ] = array( esc_html__( 'Invalid group of events ID.', 'booking-activities' ) );
 	}
 	
 	// Check if the form exists and if it has a calendar field (compulsory)
 	$calendar_data = bookacti_get_form_field_data_by_name( $form_id, 'calendar' );
 	if( ! $calendar_data ) {
-		$validated[ 'error' ] = 'invalid_form';
-		$validated[ 'message' ] = esc_html__( 'Failed to retrieve the requested form data.', 'booking-activities' );
-		return $validated;
+		$validated[ 'messages' ][ 'invalid_form' ] = array( esc_html__( 'Failed to retrieve the requested form data.', 'booking-activities' ) );
 	}
 	
-	// Check if the group of events is displayed on the form
-	$belongs_to_form = true;
-	$past_events_bookable = isset( $calendar_data[ 'past_events_bookable' ] ) ? $calendar_data[ 'past_events_bookable' ] : 0;
+	// If the form calendar doesn't have the event template or the event activity
+	$template_ids = ! empty( $calendar_data[ 'calendars' ] ) ? bookacti_ids_to_array( $calendar_data[ 'calendars' ] ) : array();
+	$category_ids = isset( $calendar_data[ 'group_categories' ] ) && is_array( $calendar_data[ 'group_categories' ] ) && ! in_array( 'none', $calendar_data[ 'group_categories' ], true ) ? bookacti_ids_to_array( $calendar_data[ 'group_categories' ] ) : array( 'none' );
+	$template_id  = ! empty( $group_data[ 'template_id' ] ) ? intval( $group_data[ 'template_id' ] ) : 0;
+	$category_id  = ! empty( $group_data[ 'category_id' ] ) ? intval( $group_data[ 'category_id' ] ) : 0;
 	
 	// If the form calendar doesn't have the group of events' template
-	if( $calendar_data[ 'calendars' ] && ! in_array( intval( $group_data[ 'template_id' ] ), bookacti_ids_to_array( $calendar_data[ 'calendars' ] ), true ) ) {
-		$belongs_to_form = false;
-		$validated[ 'message' ] = esc_html__( 'The selected events are not supposed to be available on this form.', 'booking-activities' );
+	if( $template_ids && ! in_array( $template_id, $template_ids, true ) ) {
+		$validated[ 'messages' ][ 'events_not_in_form' ] = array( esc_html__( 'The selected events are not supposed to be available on this form.', 'booking-activities' ) );
 	}
 	
 	// If the form calendar doesn't have groups
-	if( $belongs_to_form && in_array( 'none', $calendar_data[ 'group_categories' ], true ) ) {
-		$belongs_to_form = false;
-		$validated[ 'message' ] = esc_html__( 'You cannot book groups of events with this form, you must select a single event.', 'booking-activities' );
+	if( in_array( 'none', $category_ids, true ) ) {
+		$validated[ 'messages' ][ 'groups_not_allowed' ] = array( esc_html__( 'You cannot book groups of events with this form, you must select a single event.', 'booking-activities' ) );
 	}
 
 	// If the form calendar have groups
-	if( $belongs_to_form && ! in_array( 'none', $calendar_data[ 'group_categories' ], true ) ) {
+	else {
 		// If the categories array is empty, it means "take all categories"
-		if( empty( $calendar_data[ 'group_categories' ] ) ) {
-			$calendar_data[ 'group_categories' ] = bookacti_get_group_category_ids_by_template( array( $group_data[ 'template_id' ] ) );
+		if( ! $category_ids ) {
+			$category_ids = bookacti_ids_to_array( bookacti_get_group_category_ids_by_template( array( $group_data[ 'template_id' ] ) ) );
 		}
 
 		// Check if the group of event category is available on this form
-		if( ! in_array( intval( $group_data[ 'category_id' ] ), bookacti_ids_to_array( $calendar_data[ 'group_categories' ] ), true ) ) {
-			$belongs_to_form = false;
-			$validated[ 'message' ] = esc_html__( 'The selected goup of events is not supposed to be available on this form.', 'booking-activities' );
+		if( ! in_array( $category_id, $category_ids, true ) ) {
+			$validated[ 'messages' ][ 'group_not_in_form' ] = array( esc_html__( 'The selected goup of events is not supposed to be available on this form.', 'booking-activities' ) );
 		}
-	}
-	
-	if( ! $belongs_to_form ) {
-		$validated[ 'error' ] = 'event_not_in_form';
-		return $validated;
 	}
 	
 	$timezone = new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
@@ -1893,21 +1940,26 @@ function bookacti_is_picked_group_of_events_available_on_form( $picked_event_gro
 				$off_from = new DateTime( $off_period[ 'from' ] . ' 00:00:00', $timezone );
 				$off_to   = new DateTime( $off_period[ 'to' ] . ' 23:59:59', $timezone );
 				if( $grouped_event_start_dt > $off_from && $grouped_event_start_dt < $off_to ) {
-					$validated[ 'error' ] = 'event_in_days_off';
 					$off_from_formatted = bookacti_format_datetime( $off_from->format( 'Y-m-d H:i:s' ), $date_format );
 					$off_to_formatted   = bookacti_format_datetime( $off_to->format( 'Y-m-d H:i:s' ), $date_format );
+					
+					if( ! isset( $validated[ 'messages' ][ 'event_in_days_off' ] ) ) {
+						$validated[ 'messages' ][ 'event_in_days_off' ] = array();
+					}
+					
 					if( $off_from_formatted === $off_to_formatted ) {
 						/* translators: %s is a formatted date and time (e.g.: "February 15, 2022 11:06 am") */
-						$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book a group if any of its events takes place on %s.', 'booking-activities' ), $off_from_formatted );
+						$validated[ 'messages' ][ 'event_in_days_off' ][] = sprintf( esc_html__( 'You cannot book a group if any of its events takes place on %s.', 'booking-activities' ), $off_from_formatted );
 					} else {
 						/* translators: %1$s and %2$s are formatted dates and times (e.g.: "February 15, 2022 11:06 am") */
-						$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book a group if any of its events takes place between %1$s and %2$s.', 'booking-activities' ), $off_from_formatted, $off_to_formatted );
+						$validated[ 'messages' ][ 'event_in_days_off' ][] = sprintf( esc_html__( 'You cannot book a group if any of its events takes place between %1$s and %2$s.', 'booking-activities' ), $off_from_formatted, $off_to_formatted );
 					}
-					return $validated;
 				}
 			}
 		}
 	}
+	
+	$past_events_bookable = ! empty( $calendar_data[ 'past_events_bookable' ] );
 	
 	if( ! $past_events_bookable ) {
 		// Check if the event is past
@@ -1915,40 +1967,93 @@ function bookacti_is_picked_group_of_events_available_on_form( $picked_event_gro
 		$last_picked_event       = end( $picked_event_group[ 'events' ] );
 		$first_picked_event      = reset( $picked_event_group[ 'events' ] );
 		$group_start_dt          = new DateTime( $first_picked_event[ 'start' ], $timezone );
+		$group_last_start_dt     = new DateTime( $last_picked_event[ 'start' ], $timezone );
 		$group_end_dt            = new DateTime( $last_picked_event[ 'end' ], $timezone );
 		$current_time            = new DateTime( 'now', $timezone );
 		$date_format             = bookacti_get_message( 'date_format_long' );
 		if( ( $group_start_dt < $current_time )
 		&& ! ( $started_groups_bookable && $group_end_dt > $current_time ) ) {
-			$validated[ 'error' ] = 'past_group_of_events';
-			$validated[ 'message' ] = esc_html__( 'You cannot book a group of events if any of its events is past.', 'booking-activities' );
-			return $validated;
+			$validated[ 'messages' ][ 'past_group_of_events' ] = array( esc_html__( 'You cannot book a group of events if any of its events is past.', 'booking-activities' ) );
 		}
 		
 		// Check if the group of events is in the availability period
-		$availability_period = bookacti_get_calendar_field_availability_period( $calendar_data );
-		$calendar_start_dt   = ! empty( $availability_period[ 'start' ] ) ? new DateTime( $availability_period[ 'start' ], $timezone ) : false;
-		$calendar_end_dt     = ! empty( $availability_period[ 'end' ] ) ? new DateTime( $availability_period[ 'end' ], $timezone ) : false;
-		
-		if( $calendar_start_dt && $group_start_dt < $calendar_start_dt ) {
-			$validated[ 'error' ] = 'group_of_events_starts_before_availability_period';
-			$datetime_formatted = bookacti_format_datetime( $calendar_start_dt->format( 'Y-m-d H:i:s' ), $date_format );
-			/* translators: %s is a formatted date (e.g.: "January 20, 2018 10:53 am") */
-			$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book a group if any of its events starts before %s.', 'booking-activities' ), $datetime_formatted );
-			return $validated;
+		else {
+			$availability_period = $calendar_data ? bookacti_get_calendar_field_availability_period( $calendar_data ) : array();
+			$calendar_start_dt   = ! empty( $availability_period[ 'start' ] ) ? new DateTime( $availability_period[ 'start' ], $timezone ) : false;
+			$calendar_end_dt     = ! empty( $availability_period[ 'end' ] ) ? new DateTime( $availability_period[ 'end' ], $timezone ) : false;
+
+			if( $calendar_start_dt && $group_start_dt < $calendar_start_dt ) {
+				$datetime_formatted = bookacti_format_datetime( $calendar_start_dt->format( 'Y-m-d H:i:s' ), $date_format );
+				/* translators: %s is a formatted date (e.g.: "January 20, 2018 10:53 am") */
+				$validated[ 'messages' ][ 'group_of_events_starts_before_availability_period' ] = array( sprintf( esc_html__( 'You cannot book a group if any of its events starts before %s.', 'booking-activities' ), $datetime_formatted ) );
+			}
+			if( $calendar_end_dt && $group_last_start_dt > $calendar_end_dt ) {
+				$datetime_formatted = bookacti_format_datetime( $calendar_end_dt->format( 'Y-m-d H:i:s' ), $date_format );
+				/* translators: %s is a formatted date (e.g.: "January 20, 2018 10:53 am") */
+				$validated[ 'messages' ][ 'group_of_events_starts_after_availability_period' ] = array( sprintf( esc_html__( 'You cannot book a group if any of its events starts after %s.', 'booking-activities' ), $datetime_formatted ) );
+			}
 		}
-		if( $calendar_end_dt && $group_end_dt > $calendar_end_dt ) {
-			$validated[ 'error' ] = 'group_of_events_ends_after_availability_period';
-			$datetime_formatted = bookacti_format_datetime( $calendar_end_dt->format( 'Y-m-d H:i:s' ), $date_format );
-			/* translators: %s is a formatted date (e.g.: "January 20, 2018 10:53 am") */
-			$validated[ 'message' ] = sprintf( esc_html__( 'You cannot book a group if any of its events takes place after %s.', 'booking-activities' ), $datetime_formatted );
-			return $validated;
-		}
-	}	
+	}
 	
-	// So far, so good
-	$validated[ 'status' ] = 'success';
-	return $validated;
+	if( ! $validated[ 'messages' ] ) {
+		$validated[ 'status' ] = 'success';
+	}
+	
+	return apply_filters( 'bookacti_is_picked_group_of_events_available_on_form', $validated, $picked_event_group, $group_data, $form_id );
+}
+
+
+/**
+ * Book picked events
+ * @since 1.16.42
+ * @param array $picked_events
+ * @param array $booking_form_values
+ * @return array
+ */
+function bookacti_book_picked_events( $picked_events, $booking_form_values ) {
+	$return_array = array( 'bookings' => array(), 'booking_ids' => array(), 'booking_group_ids' => array() );
+	
+	// Keep one entry per group
+	$picked_events = bookacti_format_picked_events( $picked_events, true );
+	
+	foreach( $picked_events as $picked_event ) {
+		// Single Booking
+		if( ! $picked_event[ 'group_id' ] ) {
+			$booking_data = bookacti_sanitize_booking_data( array_merge( array(
+				'event_id'    => $picked_event[ 'events' ][ 0 ][ 'id' ],
+				'event_start' => $picked_event[ 'events' ][ 0 ][ 'start' ],
+				'event_end'   => $picked_event[ 'events' ][ 0 ][ 'end' ],
+			), $booking_form_values ) );
+
+			$booking_id = bookacti_insert_booking( $booking_data );
+
+			if( $booking_id ) {
+				do_action( 'bookacti_picked_event_booking_inserted', $booking_id, $picked_event, $booking_form_values );
+				$return_array[ 'bookings' ][] = array( 'id' => $booking_id, 'type' => 'single', 'picked_event' => $picked_event );
+				$return_array[ 'booking_ids' ][] = $booking_id;
+			}
+		}
+
+		// Booking group
+		else {
+			// Book all events of the group
+			$booking_group_data = bookacti_sanitize_booking_group_data( array_merge( array( 
+				'event_group_id' => $picked_event[ 'group_id' ],
+				'group_date'     => $picked_event[ 'group_date' ],
+				'grouped_events' => $picked_event[ 'events' ]
+			), $booking_form_values ) );
+
+			$booking_group_id = bookacti_book_group_of_events( $booking_group_data );
+
+			if( $booking_group_id ) {
+				do_action( 'bookacti_picked_event_booking_inserted', $booking_group_id, $picked_event, $booking_form_values );
+				$return_array[ 'bookings' ][] = array( 'id' => $booking_group_id, 'type' => 'group', 'picked_event' => $picked_event );
+				$return_array[ 'booking_group_ids' ][] = $booking_group_id;
+			}
+		}
+	}
+	
+	return apply_filters( 'bookacti_book_picked_events', $return_array, $picked_events, $booking_form_values );
 }
 
 
@@ -2047,7 +2152,7 @@ function bookacti_get_events_array_from_db_events( $events, $raw_args = array() 
 /**
  * Keep only the first and the last events
  * @since 1.8.0
- * @version 1.13.0
+ * @version 1.16.7
  * @param array $events
  * @param array $raw_args {
  *  @type array $interval array( 'start' => 'Y-m-d H:i:s', 'end' => 'Y-m-d H:i:s' )
@@ -2082,10 +2187,10 @@ function bookacti_get_bounding_events_from_db_events( $events, $raw_args = array
 		// For repeated events, generate the first and the last occurrence of the interval
 		if( ! empty( $event->repeat_freq ) && $event->repeat_freq !== 'none' && ! empty( $event->repeat_from ) && ! empty( $event->repeat_to ) ) { 
 			$event_start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->start );
-			$event_end_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->end );
-			$duration = $event_start_dt->diff( $event_end_dt, true );
-			$from_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->repeat_from . ' ' . $event_start_dt->format( 'H:i:s' ) );
-			$to_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->repeat_to . ' ' . $event_start_dt->format( 'H:i:s' ) );
+			$event_end_dt   = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->end );
+			$duration       = bookacti_php_date_interval_in_seconds( $event_start_dt->diff( $event_end_dt, true ) );
+			$from_dt        = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->repeat_from . ' ' . $event_start_dt->format( 'H:i:s' ) );
+			$to_dt          = DateTime::createFromFormat( 'Y-m-d H:i:s', $event->repeat_to . ' ' . $event_start_dt->format( 'H:i:s' ) );
 			$to_dt->add( $duration );
 			
 			// Skip that event if it is fully included in bounding dates
@@ -2107,16 +2212,16 @@ function bookacti_get_bounding_events_from_db_events( $events, $raw_args = array
 				$occurrence_object->repeat_to = '';
 				$single_events[] = $occurrence_object;
 			}
-		} 
+		}
 		// For single events, add it as is
 		else { $single_events[] = clone $event; }
 		
 		foreach( $single_events as $single_event ) {
 			$single_event->id = $single_event->event_id = $event_id;
-			$start_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $single_event->start );
-			$end_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $single_event->end );
-			if( empty( $bounding_dates[ 'first' ] ) || ( ! empty( $bounding_dates[ 'first' ] ) && $start_dt < $bounding_dates[ 'first' ] ) ){ $bounding_dates[ 'first' ] = clone $start_dt; $min_event = clone $single_event; }
-			if( empty( $bounding_dates[ 'last' ] ) || ( ! empty( $bounding_dates[ 'last' ] ) && $end_dt > $bounding_dates[ 'last' ] ) )	{ $bounding_dates[ 'last' ] = clone $end_dt; $max_event = clone $single_event; }
+			$start_dt         = DateTime::createFromFormat( 'Y-m-d H:i:s', $single_event->start );
+			$end_dt           = DateTime::createFromFormat( 'Y-m-d H:i:s', $single_event->end );
+			if( empty( $bounding_dates[ 'first' ] ) || ( ! empty( $bounding_dates[ 'first' ] ) && $start_dt < $bounding_dates[ 'first' ] ) ) { $bounding_dates[ 'first' ] = clone $start_dt; $min_event = clone $single_event; }
+			if( empty( $bounding_dates[ 'last' ] )  || ( ! empty( $bounding_dates[ 'last' ] )  && $end_dt > $bounding_dates[ 'last' ] ) )    { $bounding_dates[ 'last' ]  = clone $end_dt;   $max_event = clone $single_event; }
 		}
 	}
 	
@@ -2131,7 +2236,7 @@ function bookacti_get_bounding_events_from_db_events( $events, $raw_args = array
 /**
  * Get occurrences of repeated events
  * @since 1.8.4 (was bookacti_get_occurences_of_repeated_event)
- * @version 1.15.11
+ * @version 1.16.7
  * @param object $event Event data 
  * @param array $raw_args {
  *  @type array $interval array( 'start' => 'Y-m-d H:i:s', 'end' => 'Y-m-d H:i:s' )
@@ -2172,7 +2277,7 @@ function bookacti_get_occurrences_of_repeated_event( $event, $raw_args = array()
 	$interval_end      = ! empty( $args[ 'interval' ][ 'end' ] ) ? new DateTime( $args[ 'interval' ][ 'end' ], $timezone ) : false;
 	$event_start       = new DateTime( $event->start, $timezone );
 	$event_end         = new DateTime( $event->end, $timezone );
-	$event_duration    = $event_start->diff( $event_end );
+	$event_duration    = bookacti_php_date_interval_in_seconds( $event_start->diff( $event_end ) );
 	$event_start_time  = substr( $event->start, 11 );
 	$repeat_exceptions = ! empty( $event->repeat_exceptions ) && is_array( $event->repeat_exceptions ) ? $event->repeat_exceptions : array();
 	
@@ -2180,14 +2285,14 @@ function bookacti_get_occurrences_of_repeated_event( $event, $raw_args = array()
 	if( $interval_start && $interval_end && $interval_start > $interval_end ) { $temp_interval_start = clone $interval_start; $interval_start = clone $interval_end; $interval_end = $temp_interval_start; }
 	
 	// Compute occurrences
-	$events		= array();
-	$start_loop	= clone $repeat[ 'from' ];
+	$events     = array();
+	$start_loop = clone $repeat[ 'from' ];
 	$start_loop->setTime( 00, 00, 00 );
-	$end_loop	= clone $repeat[ 'to' ];
+	$end_loop   = clone $repeat[ 'to' ];
 	$end_loop->setTime( 23, 59, 59 );
-	$loop		= clone $start_loop;
-	$iterate	= $loop < $end_loop;
-	$operation	= 'add';
+	$loop       = clone $start_loop;
+	$iterate    = $loop < $end_loop;
+	$operation  = 'add';
 	
 	while( $iterate ) {
 		// Compute start and end dates
@@ -2242,7 +2347,7 @@ function bookacti_get_occurrences_of_repeated_event( $event, $raw_args = array()
 /**
  * Get the event repeat from and to DateTime, and the repeat interval DateInterval (or callable)
  * @since 1.8.0
- * @version 1.15.6
+ * @version 1.16.7
  * @param object $event
  * @param array $args See bookacti_get_occurrences_of_repeated_event documentation
  * @return array {
@@ -2284,7 +2389,7 @@ function bookacti_get_event_repeat_data( $event, $args ) {
 		$current_date     = $current_time->format( 'Y-m-d' );
 		$repeat_from      = new DateTime( $current_date . ' 00:00:00', $timezone );
 		$event_end        = new DateTime( $event->end, $timezone );
-		$event_duration   = $event_start->diff( $event_end );
+		$event_duration   = bookacti_php_date_interval_in_seconds( $event_start->diff( $event_end ) );
 		$event_start_time = substr( $event->start, 11 );
 		
 		$first_potential_event_start = new DateTime( $current_date . ' ' . $event_start_time, $timezone );
@@ -2554,8 +2659,8 @@ function bookacti_get_interval_to_next_occurrence( $event, $args, $current_loop,
 				
 				// We must set to same weekdays to compute the difference of weeks
 				$next_day_helper = clone $next_day;
-				if( $first_occurrence_dt->format( 'l' ) !== $start_of_weekday )	{ $first_occurrence_dt->modify( 'previous ' . $start_of_weekday ); }
-				if( $next_day->format( 'l' ) !== $start_of_weekday )			{ $next_day_helper->modify( 'previous ' . $start_of_weekday ); }
+				if( $first_occurrence_dt->format( 'l' ) !== $start_of_weekday ) { $first_occurrence_dt->modify( 'previous ' . $start_of_weekday ); }
+				if( $next_day->format( 'l' ) !== $start_of_weekday )            { $next_day_helper->modify( 'previous ' . $start_of_weekday ); }
 
 				$offset_interval = $next_day_helper->diff( $first_occurrence_dt );
 				$offset_weeks = ceil( abs( intval( $offset_interval->format( '%a' ) ) ) / 7 );
@@ -2582,8 +2687,8 @@ function bookacti_get_interval_to_next_occurrence( $event, $args, $current_loop,
 		}
 	
 	} else if( $event->repeat_freq === 'monthly' ) {
-		$next_month	= clone $current_loop;
-		$repeat_on	= $event->repeat_on && in_array( $event->repeat_on, array( 'nth_day_of_month', 'last_day_of_month', 'nth_day_of_week', 'last_day_of_week' ), true ) ? $event->repeat_on : '';
+		$next_month = clone $current_loop;
+		$repeat_on  = $event->repeat_on && in_array( $event->repeat_on, array( 'nth_day_of_month', 'last_day_of_month', 'nth_day_of_week', 'last_day_of_week' ), true ) ? $event->repeat_on : '';
 		
 		// FIRST
 		// Place $next_month on the desired month (just the month for now, not the date)
@@ -2625,8 +2730,8 @@ function bookacti_get_interval_to_next_occurrence( $event, $args, $current_loop,
 			$offset_months_remainder = $offset_months % $repeat_step;
 			$offset_months_to_add = $offset_months_remainder ? $repeat_step - $offset_months_remainder : 0;
 			
-			if( $operation === 'add' && $offset_months_to_add )		{ $next_month_helper->add( new DateInterval( 'P' . $offset_months_to_add . 'M' ) ); }
-			if( $operation === 'sub' && $offset_months_remainder )	{ $next_month_helper->sub( new DateInterval( 'P' . $offset_months_remainder . 'M' ) ); }
+			if( $operation === 'add' && $offset_months_to_add )    { $next_month_helper->add( new DateInterval( 'P' . $offset_months_to_add . 'M' ) ); }
+			if( $operation === 'sub' && $offset_months_remainder ) { $next_month_helper->sub( new DateInterval( 'P' . $offset_months_remainder . 'M' ) ); }
 			
 			if( ( $operation === 'add' && $next_month < $next_month_helper ) 
 			||  ( $operation === 'sub' && $next_month > $next_month_helper ) ) { $next_month = clone $next_month_helper; }
@@ -2669,7 +2774,7 @@ function bookacti_get_interval_to_next_occurrence( $event, $args, $current_loop,
 			$next_month->setDate( $next_month->format( 'Y' ), $next_month->format( 'm' ), $event_monthday );
 		}
 		
-		$days_to_next_month	= abs( intval( $next_month->diff( $current_loop )->format( '%a' ) ) );
+		$days_to_next_month = abs( intval( $next_month->diff( $current_loop )->format( '%a' ) ) );
 		if( $days_to_next_month ) { $repeat_interval = new DateInterval( 'P' . $days_to_next_month . 'D' ); }
 	}
 	
@@ -2732,7 +2837,7 @@ function bookacti_get_event_first_occurrence_date( $event ) {
 
 		// Repeat on nth day of each month (default) (e.g.: on the 23rd of each month)
 		else {
-			$event_monthday	= intval( $event_start->format( 'd' ) );
+			$event_monthday = intval( $event_start->format( 'd' ) );
 			while( $event_monthday > intval( $first_occurrence_dt->format( 't' ) ) ) {
 				$first_occurrence_dt->modify( 'first day of next month' );
 			}
@@ -2897,7 +3002,7 @@ function bookacti_get_availability_period( $absolute_period = array(), $relative
 /**
  * Get booking system trimmed availability period
  * @since 1.13.0
- * @version 1.15.6
+ * @version 1.16.7
  * @param array $booking_system_data
  * @return array
  */
@@ -2919,11 +3024,11 @@ function bookacti_get_booking_system_availability_period( $booking_system_data )
 		// Get bounding events
 		if( $booking_system_data[ 'groups_only' ] ) {
 			$bounding_groups = ! in_array( 'none', $booking_system_data[ 'group_categories' ], true ) ? bookacti_get_groups_of_events( array( 'templates' => $booking_system_data[ 'calendars' ], 'group_categories' => $booking_system_data[ 'group_categories' ], 'interval' => $availability_period, 'interval_started' => 1, 'past_events' => $booking_system_data[ 'past_events' ], 'data_only' => 1 ) ) : array();
-			$bounding_events = bookacti_get_bounding_events_from_groups_of_events_heuristic( $bounding_groups, array( 'past_events' => $booking_system_data[ 'past_events' ], 'interval' => $availability_period ) );
+			$bounding_events = bookacti_get_bounding_events_from_groups_of_events_heuristic( $bounding_groups, array( 'past_events' => $booking_system_data[ 'past_events' ], 'interval' => $availability_period, 'groups_first_event_only' => $booking_system_data[ 'groups_first_event_only' ] ) );
 		} else if( $booking_system_data[ 'bookings_only' ] ) {
-			$bounding_events = bookacti_fetch_booked_events( array( 'bounding_only' => 1, 'templates' => $booking_system_data[ 'calendars' ], 'activities' => $booking_system_data[ 'activities' ], 'status' => $booking_system_data[ 'status' ], 'users' => $booking_system_data[ 'user_id' ] ? array( $booking_system_data[ 'user_id' ] ) : array(), 'past_events' => $booking_system_data[ 'past_events' ], 'interval' => $availability_period ) );
+			$bounding_events = bookacti_fetch_booked_events( array( 'bounding_only' => 1, 'templates' => $booking_system_data[ 'calendars' ], 'activities' => $booking_system_data[ 'activities' ], 'status' => $booking_system_data[ 'status' ], 'users' => $booking_system_data[ 'user_id' ], 'past_events' => $booking_system_data[ 'past_events' ], 'interval' => $availability_period ) );
 		} else {
-			$bounding_events = bookacti_fetch_events( array( 'bounding_only' => 1, 'templates' => $booking_system_data[ 'calendars' ], 'activities' => $booking_system_data[ 'activities' ], 'past_events' => $booking_system_data[ 'past_events' ], 'interval' => $availability_period ) );	
+			$bounding_events = bookacti_fetch_events( array( 'bounding_only' => 1, 'templates' => $booking_system_data[ 'calendars' ], 'activities' => $booking_system_data[ 'activities' ], 'past_events' => $booking_system_data[ 'past_events' ], 'interval' => $availability_period ) );
 		}
 
 		// Sanitize bounding events array
@@ -2966,7 +3071,7 @@ function bookacti_get_booking_system_availability_period( $booking_system_data )
 					if( $start_dt >= $end_dt )                                 { $start_dt    = clone $end_dt; break; }
 				}
 			}
-
+			
 			// Trim the availability period
 			$availability_period = array( 
 				'start'    => $start_dt->format( 'Y-m-d H:i:s' ), 
@@ -3056,9 +3161,9 @@ function bookacti_sanitize_days_off( $days_off_raw ) {
 			$day_before_from2->sub( new DateInterval( 'P1D' ) );
 			$day_after_to2 = clone $to2;
 			$day_after_to2->add( new DateInterval( 'P1D' ) );
-			if( $from2 <= $from1 && $day_after_to2 >= $from1 )	{ $merged_day_off[ 'from' ] = $off_period2[ 'from' ]; $from1 = clone $from2; $merged = true; }
-			if( $day_before_from2 <= $to1 && $to2 >= $to1 )		{ $merged_day_off[ 'to' ] = $off_period2[ 'to' ]; $to1 = clone $to2; $merged = true; }
-			if( $from2 >= $from1 && $to2 <= $to1 )				{ $merged = true; }
+			if( $from2 <= $from1 && $day_after_to2 >= $from1 ) { $merged_day_off[ 'from' ] = $off_period2[ 'from' ]; $from1 = clone $from2; $merged = true; }
+			if( $day_before_from2 <= $to1 && $to2 >= $to1 )    { $merged_day_off[ 'to' ] = $off_period2[ 'to' ]; $to1 = clone $to2; $merged = true; }
+			if( $from2 >= $from1 && $to2 <= $to1 )             { $merged = true; }
 			if( $merged ) { $merged_indexes[] = $j; $days_off[ $i ] = $merged_day_off; unset( $days_off[ $j ] ); }
 		}
 	}
@@ -3198,7 +3303,7 @@ function bookacti_get_formatted_event_dates( $start, $end, $html = true ) {
 	$event_start = bookacti_format_datetime( $start, $datetime_format );
 	
 	// Format differently if the event start and end on the same day
-	$start_and_end_same_day	= substr( $start, 0, 10 ) === substr( $end, 0, 10 );
+	$start_and_end_same_day = substr( $start, 0, 10 ) === substr( $end, 0, 10 );
 	if( $start_and_end_same_day ) {
 		$time_format = isset( $messages[ 'time_format' ][ 'value' ] ) ? $messages[ 'time_format' ][ 'value' ] : '';
 		$event_end = bookacti_format_datetime( $end, $time_format );
@@ -3213,13 +3318,13 @@ function bookacti_get_formatted_event_dates( $start, $end, $html = true ) {
 	
 	// Format with HTML
 	if( $html ) {
-		$class	= $start_and_end_same_day ? 'bookacti-booking-event-end-same-day' : '';
-		$dates	= '<span class="bookacti-booking-event-start" >' . $event_start . '</span>'
-				. '<span class="bookacti-booking-event-date-separator ' . $class . '" >' . $separator . '</span>'
-				. '<span class="bookacti-booking-event-end ' . $class . '" >' . $event_end . '</span>';
+		$class = $start_and_end_same_day ? 'bookacti-booking-event-end-same-day' : '';
+		$dates = '<span class="bookacti-booking-event-start" >' . $event_start . '</span>'
+		       . '<span class="bookacti-booking-event-date-separator ' . $class . '" >' . $separator . '</span>'
+		       . '<span class="bookacti-booking-event-end ' . $class . '" >' . $event_end . '</span>';
 	}
 	
-	return $dates;	
+	return $dates;
 }
 
 
@@ -3269,14 +3374,14 @@ function bookacti_get_formatted_booking_events_list_raw( $booking_events, $show_
 			$event_start = bookacti_format_datetime( $event[ 'start' ], $datetime_format );
 			
 			// Format differently if the event start and end on the same day
-			$start_and_end_same_day	= substr( $event[ 'start' ], 0, 10 ) === substr( $event[ 'end' ], 0, 10 );
+			$start_and_end_same_day = substr( $event[ 'start' ], 0, 10 ) === substr( $event[ 'end' ], 0, 10 );
 			if( $start_and_end_same_day ) {
 				$event_end = bookacti_format_datetime( $event[ 'end' ], $time_format );
 			} else {
 				$event_end = bookacti_format_datetime( $event[ 'end' ], $datetime_format );
 			}
 			
-			$separator	= $start_and_end_same_day ? $date_time_separator : $dates_separator;
+			$separator = $start_and_end_same_day ? $date_time_separator : $dates_separator;
 			
 			// Place an arrow between start and end
 			$event[ 'duration' ] = $event_start . $separator . $event_end;
@@ -3339,18 +3444,18 @@ function bookacti_convert_events_to_ical( $events, $name = '', $description = ''
 		if( ! isset( $occurrence_counter[ $event[ 'id' ] ] ) ) { $occurrence_counter[ $event[ 'id' ] ] = 0; }
 		++$occurrence_counter[ $event[ 'id' ] ];
 
-		$uid			= $event[ 'id' ] . '-' . $occurrence_counter[ $event[ 'id' ] ];
-		$event_start	= new DateTime( $event[ 'start' ], $timezone_obj );
-		$event_end		= new DateTime( $event[ 'end' ], $timezone_obj );
-		$current_time	= new DateTime( 'now', $timezone_obj );
-		$now_formatted	= $current_time->format( 'Ymd\THis' );
+		$uid           = $event[ 'id' ] . '-' . $occurrence_counter[ $event[ 'id' ] ];
+		$event_start   = new DateTime( $event[ 'start' ], $timezone_obj );
+		$event_end     = new DateTime( $event[ 'end' ], $timezone_obj );
+		$current_time  = new DateTime( 'now', $timezone_obj );
+		$now_formatted = $current_time->format( 'Ymd\THis' );
 
 		$vevents[] = apply_filters( 'bookacti_events_ical_vevent_properties', array(
-			'UID'		=> $uid,
-			'DTSTART'	=> $event_start->format( 'Ymd\THis' ),
-			'DTEND'		=> $event_end->format( 'Ymd\THis' ),
-			'SUMMARY'	=> bookacti_sanitize_ical_property( $event[ 'title' ], 'SUMMARY' ),
-			'SEQUENCE'	=> $sequence
+			'UID'      => $uid,
+			'DTSTART'  => $event_start->format( 'Ymd\THis' ),
+			'DTEND'    => $event_end->format( 'Ymd\THis' ),
+			'SUMMARY'  => bookacti_sanitize_ical_property( $event[ 'title' ], 'SUMMARY' ),
+			'SEQUENCE' => $sequence
 		), $event, $events, $vcalendar );
 	}
 	
@@ -3361,7 +3466,7 @@ function bookacti_convert_events_to_ical( $events, $name = '', $description = ''
 /**
  * Generate a ICAL file of events according to booking system attributes
  * @since 1.6.0
- * @version 1.15.18
+ * @version 1.16.0
  * @param array $atts Booking system attributes
  * @param string $calname
  * @param string $caldesc
@@ -3382,9 +3487,9 @@ function bookacti_export_events_page( $atts, $calname = '', $caldesc = '', $sequ
 		}
 		$events = bookacti_fetch_events_of_group_of_events_occurrences( $groups[ 'groups' ], array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ) );
 	} else if( $atts[ 'bookings_only' ] ) {
-		$events = bookacti_fetch_booked_events( array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'status' => $atts[ 'status' ], 'users' => $atts[ 'user_id' ] ? array( $atts[ 'user_id' ] ) : array(), 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ) );
+		$events = bookacti_fetch_booked_events( array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'status' => $atts[ 'status' ], 'users' => $atts[ 'user_id' ], 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ) );
 	} else {
-		$events	= bookacti_fetch_events( array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ) );	
+		$events = bookacti_fetch_events( array( 'templates' => $atts[ 'calendars' ], 'activities' => $atts[ 'activities' ], 'past_events' => $atts[ 'past_events' ], 'interval' => $events_interval ) );	
 	}
 	
 	// Check the filename
@@ -3397,7 +3502,7 @@ function bookacti_export_events_page( $atts, $calname = '', $caldesc = '', $sequ
 				$filename = 'my-bookings';
 				break;
 			case 'bookacti_export_form_events':
-				$filename = ! empty( $_REQUEST[ 'form_id' ] ) ? 'booking-activities-events-form-' . $_REQUEST[ 'form_id' ] : 'booking-activities-events-form-unknown';
+				$filename = ! empty( $_REQUEST[ 'form_id' ] ) ? 'booking-activities-events-form-' . intval( $_REQUEST[ 'form_id' ] ) : 'booking-activities-events-form-unknown';
 				break;
 			default:
 				$filename = 'my-events';
@@ -3424,7 +3529,7 @@ function bookacti_export_events_page( $atts, $calname = '', $caldesc = '', $sequ
 /**
  * Get array of groups of events from raw groups of events from database
  * @since 1.12.0
- * @version 1.14.0
+ * @version 1.16.1
  * @param array $groups Array of objects groups from database
  * @param array $raw_args {
  *  @type array $interval array( 'start' => 'Y-m-d H:i:s', 'end' => 'Y-m-d H:i:s' )
@@ -3447,6 +3552,8 @@ function bookacti_get_groups_of_events_array_from_db_groups_of_events( $groups, 
 		'data_only'        => 0
 	);
 	$args = wp_parse_args( $raw_args, $default_args );
+	
+	$started_groups_bookable = bookacti_get_setting_value( 'bookacti_general_settings', 'started_groups_bookable' );
 	
 	// Get group ids
 	$group_ids = array();
@@ -3482,7 +3589,7 @@ function bookacti_get_groups_of_events_array_from_db_groups_of_events( $groups, 
 			'events'             => isset( $groups_events[ $group_id ] ) ? $groups_events[ $group_id ] : array(),
 			'settings'           => isset( $groups_meta[ $group_id ] ) ? $groups_meta[ $group_id ] : array(),
 		);
-		$groups_array[ 'data' ][ $group_id ][ 'settings' ][ 'started_groups_bookable' ] = ! empty( $group->started_groups_bookable ) ? 1 : 0;
+		$groups_array[ 'data' ][ $group_id ][ 'settings' ][ 'started_groups_bookable' ] = isset( $group->started_groups_bookable ) && in_array( $group->started_groups_bookable, array( 0, 1, '0', '1', true, false ), true ) ? intval( $group->started_groups_bookable ) : $started_groups_bookable;
 	}
 	
 	if( ! $args[ 'data_only' ] ) { 
@@ -3567,7 +3674,7 @@ function bookacti_fetch_events_of_group_of_events_occurrences( $groups_occurrenc
 	// Get the grouped events data
 	$events_ids  = array_values( bookacti_ids_to_array( array_values( $events_ids ) ) );
 	$events_data = $events_ids ? bookacti_fetch_events( array( 'events' => $events_ids, 'past_events' => 1, 'data_only' => 1 ) ) : array( 'data' => array() );
-				
+	
 	// Check if the events are part of the desired templates and activities
 	if( $args[ 'templates' ] || $args[ 'activities' ] ) {
 		foreach( $grouped_events as $i => $grouped_event ) {
@@ -3593,7 +3700,7 @@ function bookacti_fetch_events_of_group_of_events_occurrences( $groups_occurrenc
 /**
  * Get the bounding dates of groups of events without generating their occurrences. The result is theorical and may not be accurate.
  * @since 1.12.0 (was bookacti_fetch_grouped_events)
- * @version 1.13.0
+ * @version 1.16.7
  * @global wpdb $wpdb
  * @param array $groups See bookacti_get_groups_of_events
  * @param array $raw_args {
@@ -3606,14 +3713,15 @@ function bookacti_get_bounding_events_from_groups_of_events_heuristic( $groups, 
 	if( empty( $groups[ 'data' ] ) ) { return array(); }
 	
 	$default_args = array(
-		'interval'    => array(),
-		'past_events' => 1
+		'interval'                => array(),
+		'past_events'             => 1,
+		'groups_first_event_only' => 0
 	);
 	$args = wp_parse_args( $raw_args, $default_args );
 	
 	// Get current datetime
-	$timezone	= new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
-	$now_dt		= new DateTime( 'now', $timezone );
+	$timezone = new DateTimeZone( bookacti_get_setting_value( 'bookacti_general_settings', 'timezone' ) );
+	$now_dt   = new DateTime( 'now', $timezone );
 	
 	// Make the interval starts from now if the past events are not retrieved
 	$interval_start_dt = ! empty( $args[ 'interval' ][ 'start' ] ) ? new DateTime( $args[ 'interval' ][ 'start' ], $timezone ) : null;
@@ -3645,10 +3753,10 @@ function bookacti_get_bounding_events_from_groups_of_events_heuristic( $groups, 
 			);
 
 			$dummy_args = array( 
-				'interval' => $args[ 'interval' ],
+				'interval'        => $args[ 'interval' ],
 				'skip_exceptions' => 1,
-				'past_events' => 1, // Get past occurrences too, we need to make the past / started groups check later to take the whole group into account
-				'bounding_only' => 1
+				'past_events'     => 1, // Get past occurrences too, we need to make the past / started groups check later to take the whole group into account
+				'bounding_only'   => $args[ 'groups_first_event_only' ] ? 0 : 1
 			);
 
 			// Include started groups
@@ -3670,9 +3778,9 @@ function bookacti_get_bounding_events_from_groups_of_events_heuristic( $groups, 
 				// Compute the events of the group from their first event
 				foreach( $group[ 'events' ] as $group_event ) {
 					$group_event_start_dt = new DateTime( $group_event[ 'start' ], $timezone );
-					$group_event_end_dt = new DateTime( $group_event[ 'end' ], $timezone );
-					$delta = $first_event_start_dt->diff( $group_event_start_dt, true );
-					$duration = $group_event_start_dt->diff( $group_event_end_dt, true );
+					$group_event_end_dt   = new DateTime( $group_event[ 'end' ], $timezone );
+					$delta    = bookacti_php_date_interval_in_seconds( $first_event_start_dt->diff( $group_event_start_dt, true ) );
+					$duration = bookacti_php_date_interval_in_seconds( $group_event_start_dt->diff( $group_event_end_dt, true ) );
 					$desired_event_start_dt = clone $first_event_occurrence_dt;
 					$desired_event_start_dt = $desired_event_start_dt->add( $delta );
 					$desired_event_end_dt = clone $desired_event_start_dt;
@@ -3680,12 +3788,21 @@ function bookacti_get_bounding_events_from_groups_of_events_heuristic( $groups, 
 					
 					$desired_event = array_merge( $group_event, array( 'start' => $desired_event_start_dt->format( 'Y-m-d H:i:s' ), 'end' => $desired_event_end_dt->format( 'Y-m-d H:i:s' ) ) );
 					$grouped_events[] = $desired_event;
+					
+					if( $args[ 'groups_first_event_only' ] ) { break; }
 				}
 			}
 			
 		// For non repeated groups, get their events
 		} else {
-			$grouped_events = array_merge( $grouped_events, $group[ 'events' ] );
+			$group_events = $group[ 'events' ];
+			if( $args[ 'groups_first_event_only' ] ) {
+				$group_events = array();
+				if( ! empty( $group[ 'events' ] ) ) {
+					$group_events[] = reset( $group[ 'events' ] );
+				}
+			}
+			$grouped_events = array_merge( $grouped_events, $group_events );
 		}
 	}
 	
@@ -3716,7 +3833,7 @@ function bookacti_get_bounding_events_from_groups_of_events_heuristic( $groups, 
 /**
  * Get occurrences of repeated events
  * @since 1.12.0
- * @version 1.15.6
+ * @version 1.16.7
  * @param object $groups Groups data 
  * @param array $raw_args {
  *  @type array $interval array( 'start' => 'Y-m-d H:i:s', 'end' => 'Y-m-d H:i:s' )
@@ -3789,7 +3906,7 @@ function bookacti_get_occurrences_of_repeated_groups_of_events( $groups, $raw_ar
 		$first_event    = reset( $group[ 'events' ] );
 		$first_event_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $first_event[ 'start' ], $timezone );
 		$last_event_dt  = DateTime::createFromFormat( 'Y-m-d H:i:s', $last_event[ 'end' ], $timezone );
-		$group_duration = $first_event_dt->diff( $last_event_dt, true );
+		$group_duration = bookacti_php_date_interval_in_seconds( $first_event_dt->diff( $last_event_dt, true ) );
 		$repeat_to_dt->add( $group_duration );
 		$repeat_to_dt->setTime( 23, 59, 59 );
 		
@@ -3858,9 +3975,9 @@ function bookacti_get_occurrences_of_repeated_groups_of_events( $groups, $raw_ar
 			// Compute the events of the group from their first event
 			foreach( $group[ 'events' ] as $group_event ) {
 				$group_event_start_dt = new DateTime( $group_event[ 'start' ] );
-				$group_event_end_dt = new DateTime( $group_event[ 'end' ] );
-				$delta = $first_event_start_dt->diff( $group_event_start_dt, true );
-				$duration = $group_event_start_dt->diff( $group_event_end_dt, true );
+				$group_event_end_dt   = new DateTime( $group_event[ 'end' ] );
+				$delta    = bookacti_php_date_interval_in_seconds( $first_event_start_dt->diff( $group_event_start_dt, true ) );
+				$duration = bookacti_php_date_interval_in_seconds( $group_event_start_dt->diff( $group_event_end_dt, true ) );
 				$desired_event_start_dt = clone $first_event_occurrence_dt;
 				$desired_event_start_dt = $desired_event_start_dt->add( $delta );
 				$desired_event_end_dt = clone $desired_event_start_dt;
@@ -3874,23 +3991,25 @@ function bookacti_get_occurrences_of_repeated_groups_of_events( $groups, $raw_ar
 				$grouped_event = ! empty( $possibly_grouped_events[ $desired_index ][ $group_event[ 'id' ] ] ) ? $possibly_grouped_events[ $desired_index ][ $group_event[ 'id' ] ] : reset( $possibly_grouped_events[ $desired_index ] );
 				
 				$occurrence_events[] = array(
-					'id'	=> intval( $grouped_event[ 'id' ] ),
-					'title'	=> $grouped_event[ 'title' ],
-					'color'	=> $grouped_event[ 'color' ],
-					'start'	=> $grouped_event[ 'start' ],
-					'end'	=> $grouped_event[ 'end' ],
+					'id'          => intval( $grouped_event[ 'id' ] ),
+					'title'       => $grouped_event[ 'title' ],
+					'color'       => $grouped_event[ 'color' ],
+					'start'       => $grouped_event[ 'start' ],
+					'end'         => $grouped_event[ 'end' ],
 					'activity_id' => $group_event[ 'activity_id' ]
 				);
 			}
 			if( $is_incomplete ) { continue; }
 			
 			// Check if the group is past or has started and include it accordingly
-			$last_event = end( $occurrence_events );
-			$first_event = reset( $occurrence_events );
+			$last_event     = end( $occurrence_events );
+			$first_event    = reset( $occurrence_events );
 			$first_event_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $first_event[ 'start' ], $timezone );
-			$last_event_dt = DateTime::createFromFormat( 'Y-m-d H:i:s', $last_event[ 'end' ], $timezone );
-			if( ! $args[ 'past_events' ] && $first_event_dt < $now_dt ) { continue; }
-			if( ! $args[ 'past_events' ] && empty( $group[ 'settings' ][ 'started_groups_bookable' ] ) && $first_event_dt < $now_dt && $last_event_dt > $now_dt ) { continue; }
+			$last_event_dt  = DateTime::createFromFormat( 'Y-m-d H:i:s', $last_event[ 'end' ], $timezone );
+			$has_started    = $first_event_dt < $now_dt;
+			$has_ended      = $last_event_dt <= $now_dt;
+			if( ! $args[ 'past_events' ] && $has_started && ! ( $args[ 'interval_started' ] && ! $has_ended ) ) { continue; }
+			if( ! $args[ 'past_events' ] && ! $args[ 'interval_started' ] && empty( $group[ 'settings' ][ 'started_groups_bookable' ] ) && $has_started && ! $has_ended ) { continue; }
 			
 			if( ! isset( $group_occurrences[ $group_id ] ) ) { $group_occurrences[ $group_id ] = array(); }
 			$group_occurrences[ $group_id ][ $first_event_occurrence_dt->format( 'Y-m-d' ) ] = $occurrence_events;
@@ -3910,7 +4029,7 @@ function bookacti_get_occurrences_of_repeated_groups_of_events( $groups, $raw_ar
 
 /**
  * Book all events of a group
- * @version 1.12.0
+ * @version 1.16.42
  * @param array $booking_group_data Sanitized with bookacti_sanitize_booking_group_data
  * @return int|boolean
  */
@@ -3923,25 +4042,29 @@ function bookacti_book_group_of_events( $booking_group_data ) {
 	if( $booking_group_id && $grouped_events ) {
 		foreach( $grouped_events as $i => $event ) {
 			$booking_data = bookacti_sanitize_booking_data( array( 
-				'group_id'			=> $booking_group_id,
-				'user_id'			=> $booking_group_data[ 'user_id' ],
-				'form_id'			=> $booking_group_data[ 'form_id' ],
-				'order_id'			=> $booking_group_data[ 'order_id' ],
-				'event_id'			=> $event[ 'id' ],
-				'event_start'		=> $event[ 'start' ],
-				'event_end'			=> $event[ 'end' ],
-				'quantity'			=> $booking_group_data[ 'quantity' ],
-				'status'			=> $booking_group_data[ 'status' ],
-				'payment_status'	=> $booking_group_data[ 'payment_status' ],
-				'expiration_date'	=> $booking_group_data[ 'expiration_date' ],
-				'active'			=> $booking_group_data[ 'active' ]
+				'group_id'        => $booking_group_id,
+				'user_id'         => $booking_group_data[ 'user_id' ],
+				'form_id'         => $booking_group_data[ 'form_id' ],
+				'order_id'        => $booking_group_data[ 'order_id' ],
+				'event_id'        => $event[ 'id' ],
+				'event_start'     => $event[ 'start' ],
+				'event_end'       => $event[ 'end' ],
+				'quantity'        => $booking_group_data[ 'quantity' ],
+				'status'          => $booking_group_data[ 'status' ],
+				'payment_status'  => $booking_group_data[ 'payment_status' ],
+				'expiration_date' => $booking_group_data[ 'expiration_date' ],
+				'active'          => $booking_group_data[ 'active' ]
 			) );
 			$booking_id = bookacti_insert_booking( $booking_data );
 			$grouped_events[ $i ][ 'booking_id' ] = $booking_id;
 		}
 	}
-
-	return apply_filters( 'bookacti_group_of_events_booked', $booking_group_id, $booking_group_data, $grouped_events );
+	
+	if( $booking_group_id ) {
+		do_action( 'bookacti_booking_group_fully_inserted', $booking_group_id, $grouped_events, $booking_group_data );
+	}
+	
+	return $booking_group_id;
 }
 
 

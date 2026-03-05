@@ -14,6 +14,27 @@ $j( document ).ready( function() {
 	
 	
 	/**
+	 * Update the calendar valid range
+	 * @since 1.16.1
+	 * @param {Event} e
+	 * @param {String} booking_method
+	 * @param {Object} availability_period
+	 */
+	$j( 'body' ).on( 'bookacti_booking_method_update_availability_period', '.bookacti-booking-system', function( e, booking_method, availability_period ) {
+		if( booking_method === 'calendar' && $j( this ).find( '.bookacti-calendar' ).length ) {
+			var booking_system_id = $j( this ).attr( 'id' );
+			if( typeof bookacti.fc_calendar[ booking_system_id ] !== 'undefined' ) {
+				var valid_range = {
+					start: availability_period.start ? moment.utc( availability_period.start.substr( 0, 10 ) ).format( 'YYYY-MM-DD' ) : null,
+					end: availability_period.end ? moment.utc( availability_period.end.substr( 0, 10 ) ).add( 1, 'days' ).format( 'YYYY-MM-DD' ) : null
+				};
+				bookacti.fc_calendar[ booking_system_id ].setOption( 'validRange', valid_range );
+			}
+		}
+	});
+	
+	
+	/**
 	 * Display the events on the calendar
 	 * @since 1.12.0
 	 * @version 1.15.0
@@ -24,6 +45,19 @@ $j( document ).ready( function() {
 	$j( 'body' ).on( 'bookacti_booking_method_display_events', '.bookacti-booking-system', function( e, booking_method, events ) {
 		if( booking_method === 'calendar' && $j( this ).find( '.bookacti-calendar' ).length ) {
 			bookacti_fc_add_events( $j( this ), events );
+		}
+	});
+	
+	
+	/**
+	 * Hide rows without any events on Day Grid views - on bookacti_fc_events_added
+	 * @since 1.16.2
+	 * @version 1.16.3
+	 */
+	$j( 'body' ).on( 'bookacti_fc_events_added', '.bookacti-booking-system', function() {
+		var booking_system_id = $j( this ).attr( 'id' );
+		if( parseInt( bookacti.booking_system?.[ booking_system_id ]?.[ 'trim' ] ) ) {
+			bookacti_fc_hide_daygrid_empty_rows( $j( this ) );
 		}
 	});
 	
@@ -83,10 +117,13 @@ $j( document ).ready( function() {
 	/**
 	 * Refresh picked events list - after booking system reloaded
 	 * @since 1.12.0
+	 * @version 1.16.8
 	 * @param {Event} e
+	 * @param {Object} response
 	 * @param {Object} original_attributes
+	 * @param {Object} attributes
 	 */
-	$j( 'body' ).on( 'bookacti_booking_system_reloaded', '.bookacti-booking-system', function( e, original_attributes ) {
+	$j( 'body' ).on( 'bookacti_booking_system_reloaded', '.bookacti-booking-system', function( e, response, original_attributes, attributes ) {
 		if( $j( this ).find( '.bookacti-calendar' ).length ) {
 			bookacti_refresh_picked_events_on_calendar( $j( this ) );
 		}
@@ -222,7 +259,7 @@ $j( document ).ready( function() {
 
 /**
  * Initialize the calendar
- * @version 1.15.8
+ * @version 1.16.39
  * @param {HTMLElement} booking_system
  * @param {boolean} reload_events
  */
@@ -288,6 +325,19 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		 */
 		events: function( info, successCallback, failureCallback ) {
 			successCallback( [] );
+		},
+		
+		
+		/**
+		 * Transform custom data into a standard Event object
+		 * @since 1.16.39
+		 * @param {Object} eventData
+		 * @returns {Object}
+		 */
+		eventDataTransform: function( eventData ) {
+			booking_system.trigger( 'bookacti_calendar_event_data_transform', [ eventData ] );
+			
+			return eventData;
 		},
 		
 		
@@ -391,7 +441,7 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		
 		/**
 		 * Called after the calendar’s date range has been initially set or changed in some way and the DOM has been updated.
-		 * @version 1.15.0
+		 * @version 1.16.3
 		 * @param {Object} info {
 		 *  @type {Date} start                A Date for the beginning of the range the calendar needs events for.
 		 *  @type {Date} end                  A Date for the end of the range the calendar needs events for. Note: This value is exclusive.
@@ -403,16 +453,23 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		 */
 		datesSet: function( info ){ 
 			// Maybe fetch the events on the view (if not already)
+			var new_events_interval = {};
 			if( bookacti.booking_system[ booking_system_id ][ 'load_events' ] === true ) {
 				var interval = { 
 					'start': moment.utc( moment.utc( info.view.currentStart ).clone().locale( 'en' ).format( 'YYYY-MM-DD' ) + ' 00:00:00' ), 
 					'end': moment.utc( moment.utc( info.view.currentEnd ).clone().subtract( 1, 'days' ).locale( 'en' ).format( 'YYYY-MM-DD' ) + ' 23:59:59' )
 				};
-				var new_interval = bookacti_get_interval_of_events( booking_system, interval );
-				if( ! $j.isEmptyObject( new_interval ) ) { bookacti_get_booking_system_data_by_interval( booking_system, new_interval ); }
+				new_events_interval = bookacti_get_interval_of_events( booking_system, interval );
+				if( ! $j.isEmptyObject( new_events_interval ) ) {
+					bookacti_get_booking_system_data_by_interval( booking_system, new_events_interval );
+				}
 			}
 			
-			booking_system.trigger( 'bookacti_calendar_view_render', [ info ] );
+			if( $j.isEmptyObject( new_events_interval ) && parseInt( bookacti.booking_system?.[ booking_system_id ]?.[ 'trim' ] ) ) {
+				bookacti_fc_hide_daygrid_empty_rows( booking_system );
+			}
+			
+			booking_system.trigger( 'bookacti_calendar_view_render', [ info, new_events_interval ] );
 		},
 		
 		
@@ -446,14 +503,14 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			// Add data to the event element
 			var event_start_formatted = moment.utc( info.event.start ).clone().locale( 'en' ).format( 'YYYY-MM-DD HH:mm:ss' );
 			var event_end_formatted   = moment.utc( info.event.end ).clone().locale( 'en' ).format( 'YYYY-MM-DD HH:mm:ss' );
-
+			
 			// Add some info to the event
 			$j( info.el ).data( 'event-id',         event_id );
 			$j( info.el ).attr( 'data-event-id',    event_id );
 			$j( info.el ).data( 'event-start',      event_start_formatted );
 			$j( info.el ).attr( 'data-event-start', event_start_formatted );
 			$j( info.el ).data( 'event-end',        event_end_formatted );
-			$j( info.el ).attr( 'data-event-end',   event_end_formatted );			
+			$j( info.el ).attr( 'data-event-end',   event_end_formatted );
 			
 			var event_data = bookacti.booking_system[ booking_system_id ][ 'events_data' ][ event_id ];
 			if( typeof event_data.activity_id !== 'undefined' ) {
@@ -469,7 +526,7 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 		 * Add classes to the event
 		 * It is called every time the associated event data changes
 		 * @since 1.15.0
-		 * @since 1.15.16
+		 * @since 1.16.40
 		 * @param {Object} info {
 		 *  @type {FullCalendar.EventApi} event
 		 *  @type {String} timeText
@@ -515,8 +572,11 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			// If the event or its group is not available, disable the event
 			var bookings_only = bookacti.booking_system[ booking_system_id ][ 'bookings_only' ] == 1 ? true : false;
 			if( ! bookings_only ) {
-				var is_available = bookacti_is_event_available( booking_system, info.event );
-				if( ! is_available ) { return_object.class_names.push( 'bookacti-event-unavailable' ); }
+				var is_available        = bookacti_is_event_available( booking_system, info.event );
+				var has_available_group = bookacti_is_event_in_available_group( booking_system, info.event );
+				if( ! is_available && ! has_available_group ) {
+					return_object.class_names.push( 'bookacti-event-unavailable' );
+				}
 			}
 			
 			// Add classes to the event according to its expected size
@@ -576,7 +636,7 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 				'class': 'fc-event-time', 
 				'html': '<span class="bookacti-event-time-start">' + moment.utc( info.event.start ).format( time_format ) + '</span>' 
 				      + '<span class="bookacti-event-time-separator"> - </span>' 
-					  + '<span class="bookacti-event-time-end">' + moment.utc( info.event.end ).format( time_format ) + '</span>'
+				      + '<span class="bookacti-event-time-end">' + moment.utc( info.event.end ).format( time_format ) + '</span>'
 			} );
 			return_object.domNodes.push( time_div[ 0 ] );
 			
@@ -590,7 +650,7 @@ function bookacti_set_calendar_up( booking_system, reload_events ) {
 			if( avail_div ) { return_object.domNodes.push( avail_div[ 0 ] ); }
 			
 			booking_system.trigger( 'bookacti_calendar_event_content', [ return_object, info ] );
-
+			
 			return return_object;
 		},
 		
@@ -734,7 +794,7 @@ function bookacti_fc_get_events_by_groupId( booking_system, groupId ) {
 /**
  * Fill calendar with events
  * @since 1.15.0 (was bookacti_display_events_on_calendar)
- * @version 1.15.1
+ * @version 1.16.3
  * @param {HTMLElement} booking_system
  * @param {Object} events
  */
@@ -755,6 +815,8 @@ function bookacti_fc_add_events( booking_system, events ) {
 	booking_system.trigger( 'bookacti_fc_events', [ source ] );
 	
 	bookacti.fc_calendar[ booking_system_id ].addEventSource( source );
+	
+	booking_system.trigger( 'bookacti_fc_events_added', [ source ] );
 }
 
 
@@ -882,4 +944,70 @@ function bookacti_exit_calendar_loading_state( calendar ) {
 	calendar.find( '.fc-toolbar button:not(.bookacti-was-disabled)' ).attr( 'disabled', false );
 	calendar.find( '.fc-toolbar button.bookacti-was-disabled' ).removeClass( 'bookacti-was-disabled' );
 	calendar.find( '.bookacti-loading-overlay' ).remove();
+}
+
+
+/**
+ * Hide rows without any events on Day Grid views
+ * @version 1.16.10
+ * @param {HTMLElement} booking_system
+ */
+function bookacti_fc_hide_daygrid_empty_rows( booking_system ) {
+	var booking_system_id = booking_system.attr( 'id' );
+	if( typeof bookacti.fc_calendar[ booking_system_id ] === 'undefined' ) { return; }
+	if( typeof bookacti.fc_calendar[ booking_system_id ].view.type.indexOf( 'dayGrid' ) < 0 ) { return; }
+	
+	var calendar = booking_system.find( '.bookacti-calendar' );
+	if( ! calendar.length ) { return; }
+	if( ! calendar.find( '.fc-daygrid-body' ).length ) { return; }
+	
+	var fc_events = bookacti.fc_calendar[ booking_system_id ].getEvents();
+	
+	calendar.find( 'tr.bookacti-no-events-row' ).remove();
+	calendar.find( '.fc-daygrid-body > table > tbody > tr' ).removeClass( 'bookacti-daygrid-week-month-start bookacti-daygrid-week-disabled bookacti-daygrid-week-empty' );
+		
+	calendar.find( '.fc-daygrid-body > table > tbody > tr' ).each( function() {
+		var are_days_empty    = true;
+		var are_days_disabled = true;
+		$j( this ).find( '> td' ).each( function() {
+			var date = $j( this ).data( 'date' );
+			if( ! date ) { return true; } // continue
+			
+			// Check if an event exists
+			var has_events = false;
+			var day_date   = moment.utc( date );
+			$j.each( fc_events, function( i, fc_event ) {
+				var day_start = moment.utc( fc_event.startStr.substr( 0, 10 ) + ' 00:00:00' );
+				var day_end   = moment.utc( fc_event.endStr.substr( 0, 10 ) + ' 23:59:59' );
+				if( day_date.isBetween( day_start, day_end, 'second', '[]' ) ) {
+					has_events = true;
+					return false; // break
+				}
+			});
+			
+			if( ! $j( this ).hasClass( 'fc-day-disabled' ) ) {
+				are_days_disabled = false;
+				if( has_events ) {
+					are_days_empty = false;
+				}
+			}
+		});
+		if( $j( this ).find( '.fc-daygrid-month-start' ).length ) {
+			$j( this ).addClass( 'bookacti-daygrid-week-month-start' );
+		}
+		if( are_days_disabled ) {
+			$j( this ).addClass( 'bookacti-daygrid-week-disabled' );
+		}
+		if( are_days_empty ) {
+			$j( this ).addClass( 'bookacti-daygrid-week-empty' );
+		}
+	});
+	
+	if( ! calendar.find( '.fc-daygrid-body > table > tbody > tr:visible' ).length ) {
+		var colspan   = calendar.find( '.fc-daygrid-body > table > tbody > tr:first > td' ).length;
+		var no_events = typeof bookacti_localized.no_events !== 'undefined' ? bookacti_localized.no_events : 'No events.';
+		calendar.find( '.fc-daygrid-body > table > tbody' ).append( '<tr class="bookacti-no-events-row" colspan="' + colspan + '"><td><div class="bookacti-no-events">' + no_events + '</div></td></tr>' );
+	} else {
+		bookacti_booking_method_rerender_events( booking_system );
+	}
 }

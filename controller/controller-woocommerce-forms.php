@@ -99,9 +99,9 @@ add_action( 'bookacti_calendar_dialog_actions_tab_before_tables', 'bookacti_form
  * @return array
  */
 function bookacti_default_wc_booking_system_attributes( $atts ) {
-	$atts[ 'product_by_activity' ]			= array();
-	$atts[ 'product_by_group_category' ]	= array();
-	$atts[ 'products_page_url' ]			= array();
+	$atts[ 'product_by_activity' ]       = array();
+	$atts[ 'product_by_group_category' ] = array();
+	$atts[ 'products_page_url' ]         = array();
 	return $atts;
 }
 add_filter( 'bookacti_booking_system_default_attributes', 'bookacti_default_wc_booking_system_attributes', 10, 1 );
@@ -333,12 +333,13 @@ add_filter( 'bookacti_sanitized_field_data', 'bookacti_sanitize_wc_field_data', 
 /**
  * Add new possible actions when the user clicks an event
  * @since 1.7.0
+ * @version 1.16.32
  * @param array $options
  * @param array $params
  * @return array
  */
 function bookacti_add_wc_form_action_options( $options ) {
-	$options[ 'redirect_to_product_page' ] = esc_html__( 'Redirect to a product page', 'booking-activities' );
+	$options[ 'redirect_to_product_page' ] = esc_html__( 'Redirect to a product page (no bookings made)', 'booking-activities' );
 	$options[ 'add_product_to_cart' ] = esc_html__( 'Add a product to cart', 'booking-activities' );
 	return $options;
 }
@@ -348,7 +349,7 @@ add_filter( 'bookacti_form_action_options', 'bookacti_add_wc_form_action_options
 /**
  * Add columns to the activity redirect URL table
  * @since 1.7.0
- * @version 1.7.19
+ * @version 1.16.44
  * @param array $url_array
  * @param array $params
  * @return array
@@ -375,7 +376,7 @@ function bookacti_add_wc_columns_to_activity_redirect_url_table( $url_array, $pa
 		if( ! in_array( $activity_id, $missing_activities, true ) ) { continue; }
 		$url_array[ 'body' ][] = array( 
 			'activity'     => intval( $activity_id ),
-			'redirect_url' => '<input type="text" name="redirect_url_by_activity[ ' . intval( $activity_id ) . ' ]" value="" />'
+			'redirect_url' => '<input type="text" name="redirect_url_by_activity[' . intval( $activity_id ) . ']" value=""/>'
 		);
 	}
 	
@@ -394,7 +395,7 @@ add_filter( 'bookacti_activity_redirect_url_table', 'bookacti_add_wc_columns_to_
 /**
  * Add columns to the group category redirect URL table
  * @since 1.7.19 (was bookacti_add_wc_columns_to_group_activity_redirect_url_table)
- * @version 1.8.3
+ * @version 1.16.44
  * @param array $url_array
  * @param array $params
  * @return array
@@ -420,7 +421,7 @@ function bookacti_add_wc_columns_to_group_category_redirect_url_table( $url_arra
 		if( ! in_array( $group_category_id, $missing_group_categories, true ) ) { continue; }
 		$url_array[ 'body' ][] = array( 
 			'group_category' => intval( $group_category_id ),
-			'redirect_url' => '<input type="text" name="redirect_url_by_group_category[ ' . intval( $group_category_id ) . ' ]" value="" />'
+			'redirect_url' => '<input type="text" name="redirect_url_by_group_category[' . intval( $group_category_id ) . ']" value=""/>'
 		);
 	}
 	
@@ -439,7 +440,7 @@ add_filter( 'bookacti_group_category_redirect_url_table', 'bookacti_add_wc_colum
 /**
  * Search products for AJAX selectbox
  * @since 1.7.19
- * @version 1.14.0
+ * @version 1.16.18
  */
 function bookacti_controller_search_select2_products() {
 	// Check nonce
@@ -462,7 +463,7 @@ function bookacti_controller_search_select2_products() {
 	// Add products options
 	foreach( $products_titles as $product_id => $product ) {
 		$product_title = $product[ 'title' ] !== '' ? esc_html( apply_filters( 'bookacti_translate_text_external', $product[ 'title' ], false, true, array( 'domain' => 'woocommerce', 'object_type' => 'product', 'object_id' => $product_id, 'field' => 'post_title' ) ) ) : $product[ 'title' ];
-		if( $product[ 'type' ] === 'variable' && ! empty( $product[ 'variations' ] ) ) {
+		if( ! empty( $product[ 'variations' ] ) ) {
 			$children_options = array();
 			foreach( $product[ 'variations' ] as $variation_id => $variation ) {
 				$variation_title = $variation[ 'title' ] !== '' ? esc_html( apply_filters( 'bookacti_translate_text_external', $variation[ 'title' ], false, true, array( 'domain' => 'woocommerce', 'object_type' => 'product_variation', 'object_id' => $variation_id, 'field' => 'post_excerpt', 'product_id' => $product_id ) ) ) : $variation[ 'title' ];
@@ -490,11 +491,10 @@ add_action( 'wp_ajax_bookactiSelect2Query_products', 'bookacti_controller_search
 /**
  * Add products bound to the selected events to cart
  * @since 1.7.0
- * @version 1.15.8
+ * @version 1.16.0
  */
 function bookacti_controller_add_bound_product_to_cart() {
 	$form_id       = intval( $_POST[ 'form_id' ] );
-	$quantity      = empty( $_REQUEST[ 'quantity' ] ) ? 1 : wc_stock_amount( wp_unslash( $_REQUEST[ 'quantity' ] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$picked_events = ! empty( $_POST[ 'selected_events' ] ) ? bookacti_format_picked_events( $_POST[ 'selected_events' ], true ) : array();
 	$return_array  = array( 'status' => 'failed', 'error' => '', 'messages' => array(), 'message' => '', 'products' => array() );
 	
@@ -749,3 +749,47 @@ function bookacti_wc_reset_password_notification_callback( $callback ) {
 	return 'bookacti_wc_send_reset_password_notification';
 }
 add_filter( 'bookacti_reset_password_notification_callback', 'bookacti_wc_reset_password_notification_callback', 10, 1 );
+
+
+/**
+ * Replace default login link with WC My Account page
+ * @since 1.6.33
+ * @param string $link
+ * @param boolean|string $redirect
+ * @param boolean $url_only
+ * @return string
+ */
+function bookacti_wc_login_link( $link, $redirect, $url_only ) {
+	$my_account_page_id = get_option( 'woocommerce_myaccount_page_id' );
+	$login_url          = $my_account_page_id ? get_permalink( $my_account_page_id ) : '';
+
+	if( $login_url ) {
+		if( $redirect ) {
+			$redirect_url = is_string( $redirect ) ? $redirect : home_url( $_SERVER[ 'REQUEST_URI' ] );
+			$login_url    = add_query_arg( array( 'redirect_to' => urlencode( $redirect_url ) ), $login_url );
+		}
+
+		$link = $url_only ? $login_url : '<a href="' . esc_url( $login_url ) . '">' . esc_html__( 'Log in', 'booking-activities' ) . '</a>';
+	}
+	
+	return $link;
+}
+add_filter( 'bookacti_login_link', 'bookacti_wc_login_link', 10, 3 );
+
+
+/**
+ * Redirect users to the desired page
+ * @since 1.16.43
+ * @param string $redirect
+ * @param object $user
+ * @return string
+ */
+function bookacti_wc_login_form_redirect( $redirect, $user = null ) {
+	if( ! empty( $_GET[ 'redirect_to' ] ) ) { 
+		$redirect = rawurldecode( wp_unslash( $_GET[ 'redirect_to' ] ) );
+	}
+	
+	return $redirect;
+}
+add_filter( 'woocommerce_login_redirect', 'bookacti_wc_login_form_redirect', 10, 2 ); 
+add_filter( 'woocommerce_registration_redirect', 'bookacti_wc_login_form_redirect', 10, 2 ); 

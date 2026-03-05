@@ -77,7 +77,7 @@ $j( document ).ready( function() {
 	/**
 	 * Convert duration from days/hours/minutes to seconds - on change
 	 * @since 1.8.0
-	 * @version 1.15.8
+	 * @version 1.16.45
 	 */
 	$j( 'body' ).on( 'keyup mouseup change', '.bookacti-duration-field', function() {
 		var field_value = $j( this ).closest( '.bookacti-duration-field-container' ).siblings( '.bookacti-duration-value' );
@@ -92,12 +92,6 @@ $j( document ).ready( function() {
 			if( $j.isNumeric( days ) )    { value += parseInt( days ) * 86400; }
 		}
 		field_value.val( value ).trigger( 'change' );
-		
-		// Display an hint below avilability period fields to help setting the appropriate value - on change
-		$j( this ).closest( '.bookacti-duration-field-container' ).siblings( '.bookacti-duration-hint' ).remove();
-		if( ! $j.isNumeric( value ) ) { value = 0; }
-		var hint = moment.utc().add( value + bookacti_localized.utc_offset, 's' ).formatPHP( bookacti_localized.date_format_long );
-		$j( this ).closest( '.bookacti-duration-field-container' ).parent().find( '.bookacti-duration-field-container' ).last().after( '<div class="bookacti-duration-hint">' + hint + '</div>' );
 	});
 	
 	
@@ -342,20 +336,22 @@ function bookacti_fill_fields_from_array( fields, field_prefix, scope ) {
 
 /**
  * Switch a selectbox to multiple
- * @version 1.15.13
+ * @version 1.16.28
  * @param {HTMLElement} checkbox
  */
 function bookacti_switch_select_to_multiple( checkbox ) {
 	if( ! $j( checkbox ).length ) { return; }
 	
-	var select_id	= $j( checkbox ).data( 'select-id' );
-	var select_name	= $j( 'select#' + select_id ).attr( 'name' );
-	var is_checked	= $j( checkbox ).is( ':checked' );
+	var select_id   = $j( checkbox ).data( 'select-id' );
+	var select_name = $j( 'select#' + select_id ).attr( 'name' );
+	var is_checked  = $j( checkbox ).is( ':checked' );
 	
 	// Get the currently selected values
 	var values = $j( 'select#' + select_id ).val();
 	
 	$j( 'select#' + select_id ).prop( 'multiple', is_checked );
+	
+	$j( 'select#' + select_id ).trigger( 'bookacti_switch_multiple_before', [ is_checked ] );
 	
 	// Forbidden values if multiple selection is allowed
 	$j( 'select#' + select_id + ' option[value="all"]' ).prop( 'disabled', is_checked );
@@ -393,19 +389,18 @@ function bookacti_switch_select_to_multiple( checkbox ) {
 	}
 	
 	if( $j( 'select#' + select_id ).hasClass( 'select2-hidden-accessible' ) ) {
-		if( ! $j.fn.select2 ) { return; }
-		$j( 'select#' + select_id ).select2( 'destroy' );
+		bookacti_select2_destroy( $j( 'select#' + select_id ) );
 		bookacti_select2_init();
 	}
 	
-	$j( 'select#' + select_id ).trigger( 'bookacti_switched_multiple' );
+	$j( 'select#' + select_id ).trigger( 'bookacti_switched_multiple', [ is_checked ] );
 }
 
 
 /**
  * Fill item boxes
  * @since 1.8.3
- * @version 1.15.4
+ * @version 1.16.28
  * @param {HTMLElement} selectbox
  * @param {Array} item_ids
  * @param {string} item_type
@@ -460,7 +455,10 @@ function bookacti_fill_items_selectbox( selectbox, item_ids, item_type ) {
 						selectbox.find( '.bookacti-unknown-item[value="' + option.id + '"]' ).html( option.text ).removeClass( 'bookacti-unknown-item' );
 					});
 					// Refresh select2
-					if( selectbox.hasClass( 'select2-hidden-accessible' ) ) { selectbox.select2( 'destroy' ); bookacti_select2_init(); }
+					if( selectbox.hasClass( 'select2-hidden-accessible' ) ) { 
+						bookacti_select2_destroy( selectbox ); 
+						bookacti_select2_init();
+					}
 				}
 			
 			} else if( response.status === 'failed' ) {
@@ -482,7 +480,7 @@ function bookacti_fill_items_selectbox( selectbox, item_ids, item_type ) {
 
 /**
  * Show or hide activities depending on the selected template
- * @version 1.8.6
+ * @version 1.16.28
  * @param {array} template_ids
  * @param {HTMLElement} options
  */
@@ -535,23 +533,27 @@ function bookacti_show_hide_template_related_options( template_ids, options ) {
 	});
 	
 	// Refresh select2
-	if( options.parent( 'select' ).hasClass( 'select2-hidden-accessible' ) ) { options.parent( 'select' ).select2( 'destroy' ); bookacti_select2_init(); }
+	if( options.parent( 'select' ).hasClass( 'select2-hidden-accessible' ) ) {
+		bookacti_select2_destroy( options.parent( 'select' ) );
+		bookacti_select2_init();
+	}
 }
 
 
 /**
  * Update multilangual fields with qTranslate-XT
+ * @version 1.16.46
  * @param {HTMLElement} field
  */
-function bookacti_update_qtx_field( field ){
-	if( typeof qTranslateConfig !== 'undefined' ) {
-		var qtx = qTranslateConfig.js.get_qtx();
-		var active_lang = qtx.getActiveLanguage();
-		var input_name	= $j( field ).attr( 'name' );
+function bookacti_update_qtx_field( field ) {
+	var qtx = typeof qTranx !== 'undefined' ? qTranx?.hooks : ( typeof qTranslateConfig !== 'undefined' ? qTranslateConfig?.js.get_qtx?.() : null );
+	if( ! qtx ) { return; }
+	
+	var active_lang = qtx.getActiveLanguage();
+	var input_name  = $j( field ).attr( 'name' );
 
-		if( active_lang !== undefined ) {
-			$j( 'input[name="qtranslate-fields[' + input_name + '][' + active_lang + ']"]' ).val( $j( field ).val() );
-		}
+	if( active_lang !== undefined ) {
+		$j( 'input[name="qtranslate-fields[' + input_name + '][' + active_lang + ']"]' ).val( $j( field ).val() );
 	}
 }
 
@@ -559,22 +561,23 @@ function bookacti_update_qtx_field( field ){
 /**
  * Refresh multilingual field to make a correct display 
  * E.g.: '[:en]Hello[:fr]Bonjour[:]' become 'Hello' and 'Bonjour' each in its own switchable field (with the LSB)
+ * @version 1.16.46
  * @param {HTMLElement} field
  */
-function bookacti_refresh_qtx_field( field ){
-	if( typeof qTranslateConfig !== 'undefined' ) {
-		var qtx = qTranslateConfig.js.get_qtx();
-		$j( field ).removeClass('qtranxs-translatable');
-		var h = qtx.refreshContentHook( field );
-		$j( field ).addClass('qtranxs-translatable');
-		
-		// Refresh tinyMCE (from "qtranslate-xt\admin\js\common.js" updateTinyMCE line 588)
-		if( typeof tinyMCE !== 'undefined' ) {
-			if( tinyMCE && $j( '#' + field.id ).hasClass( 'wp-editor-area' ) ) {
-				if( tinyMCE.get( field.id ) ) {
-					h.mce = tinyMCE.get( field.id );
-					h.mce.setContent( h.contentField.value, { format: 'html' } );
-				}
+function bookacti_refresh_qtx_field( field ) {
+	var qtx = typeof qTranx !== 'undefined' ? qTranx?.hooks : ( typeof qTranslateConfig !== 'undefined' ? qTranslateConfig?.js.get_qtx?.() : null );
+	if( ! qtx ) { return; }
+	
+	$j( field ).removeClass( 'qtranxs-translatable' );
+	var h = qtx.refreshContentHook( field );
+	$j( field ).addClass( 'qtranxs-translatable' );
+
+	// Refresh tinyMCE (from "qtranslate-xt\admin\js\common.js" updateTinyMCE line 588)
+	if( typeof tinyMCE !== 'undefined' ) {
+		if( tinyMCE && $j( '#' + field.id ).hasClass( 'wp-editor-area' ) ) {
+			if( tinyMCE.get( field.id ) ) {
+				h.mce = tinyMCE.get( field.id );
+				h.mce.setContent( h.contentField.value, { format: 'html' } );
 			}
 		}
 	}

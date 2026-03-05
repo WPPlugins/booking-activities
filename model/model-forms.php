@@ -2,18 +2,17 @@
 // Exit if accessed directly
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-
 // FORMS
 
 /**
  * Get forms according to filters
  * @since 1.5.0
+ * @version 1.16.2
  * @global wpdb $wpdb
  * @param array $filters Use bookacti_format_form_filters() before
  * @return array
  */
 function bookacti_get_forms( $filters = array() ) {
-		
 	global $wpdb;
 	
 	$query	= ' SELECT DISTINCT F.* ' 
@@ -86,7 +85,12 @@ function bookacti_get_forms( $filters = array() ) {
 	if( $variables ) {
 		$query = $wpdb->prepare( $query, $variables );
 	}
-	$forms = $wpdb->get_results( $query, OBJECT );
+	$results = $wpdb->get_results( $query, OBJECT );
+	
+	$forms = array();
+	foreach( $results as $result ) {
+		$forms[ $result->id ] = $result;
+	}
 	
 	return $forms;
 }
@@ -241,6 +245,28 @@ function bookacti_update_form( $form_id, $title = '', $user_id = -1, $creation_d
 	}
 	
 	// Update form
+	$updated = $wpdb->query( $query );
+	
+	return $updated;
+}
+
+
+/**
+ * Update forms' author id
+ * @since 1.16.21
+ * @global wpdb $wpdb
+ * @param int $old_user_id
+ * @param int $new_user_id
+ * @return int|false
+ */
+function bookacti_update_forms_user_id( $old_user_id, $new_user_id ) {
+	global $wpdb;
+	
+	$query = 'UPDATE ' . BOOKACTI_TABLE_FORMS
+	       . ' SET user_id = %d '
+	       . ' WHERE user_id = %d ';
+	
+	$query   = $wpdb->prepare( $query, $new_user_id, $old_user_id );
 	$updated = $wpdb->query( $query );
 	
 	return $updated;
@@ -482,6 +508,53 @@ function bookacti_get_form_field_by_name( $form_id, $field_name ) {
 
 
 /**
+ * Get fields by name per form
+ * @since 1.16.2
+ * @global wpdb $wpdb
+ * @param int $form_ids
+ * @param string $field_name
+ * @return array
+ */
+function bookacti_get_forms_field_by_name( $form_ids, $field_name ) {
+	global $wpdb;
+	
+	$query = 'SELECT id as field_id, form_id, name, type, title, label, options, value, placeholder, tip, required, active FROM ' . BOOKACTI_TABLE_FORM_FIELDS . ' as FF '
+	       . ' WHERE FF.form_id IN ( %d ';
+	
+	$array_count = count( $form_ids );
+	if( $array_count >= 2 ) {
+		for( $i=1; $i<$array_count; ++$i ) {
+			$query .= ', %d ';
+		}
+	}
+	
+	$query .= ') AND FF.name = %s ';
+	
+	$variables = array_merge( $form_ids, array( $field_name ) );
+	
+	if( $variables ) {
+		$query = $wpdb->prepare( $query, $variables );
+	}
+	
+	$results = $wpdb->get_results( $query, ARRAY_A );
+	if( ! $results ) { return array(); }
+	
+	$forms_fields = array();
+	foreach( $results as $result ) {
+		$form_id = intval( $result[ 'form_id' ] );
+		if( isset( $forms_fields[ $form_id ] ) ) { continue; }
+		$field = array();
+		foreach( $result as $field_key => $field_value ) {
+			$field[ $field_key ] = maybe_unserialize( $field_value );
+		}
+		$forms_fields[ $form_id ] = $field;
+	}
+	
+	return $forms_fields;
+}
+
+
+/**
  * Get the fields of the desired form
  * @since 1.5.0
  * @version 1.14.0
@@ -522,7 +595,7 @@ function bookacti_get_form_fields( $form_id, $active_only = true ) {
 /**
  * Update a form field
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.16.45
  * @global wpdb $wpdb
  * @param array $field_data
  * @return int|false
@@ -532,13 +605,13 @@ function bookacti_update_form_field( $field_data ) {
 	
 	$query = 'UPDATE ' . BOOKACTI_TABLE_FORM_FIELDS 
 	       . ' SET '
-	       . ' title = NULLIF( IFNULL( NULLIF( %s, "" ), title ), "null" ), '
-	       . ' label = NULLIF( IFNULL( NULLIF( %s, "" ), label ), "null" ), '
-	       . ' placeholder = NULLIF( IFNULL( NULLIF( %s, "" ), placeholder ), "null" ), '
-	       . ' tip = NULLIF( IFNULL( NULLIF( %s, "" ), tip ), "null" ), '
-	       . ' options = NULLIF( IFNULL( NULLIF( %s, "" ), options ), "null" ), '
-	       . ' value = NULLIF( IFNULL( NULLIF( %s, "" ), value ), "null" ), '
-	       . ' required = IFNULL( NULLIF( %d, -1 ), required ) '
+	       . ' title       = NULLIF( IFNULL( NULLIF( IFNULL( NULLIF( %s, "" ), title ), "empty" ), "" ), "null" ), '
+	       . ' label       = NULLIF( IFNULL( NULLIF( IFNULL( NULLIF( %s, "" ), label ), "empty" ), "" ), "null" ), '
+	       . ' placeholder = NULLIF( IFNULL( NULLIF( IFNULL( NULLIF( %s, "" ), placeholder ), "empty" ), "" ), "null" ), '
+	       . ' tip         = NULLIF( IFNULL( NULLIF( IFNULL( NULLIF( %s, "" ), tip ), "empty" ), "" ), "null" ), '
+	       . ' options     = NULLIF( IFNULL( NULLIF( IFNULL( NULLIF( %s, "" ), options ), "empty" ), "a:0:{}" ), "null" ), '
+	       . ' value       = NULLIF( IFNULL( NULLIF( IFNULL( NULLIF( %s, "" ), value ), "empty" ), "" ), "null" ), '
+	       . ' required    = IFNULL( NULLIF( %d, -1 ), required ) '
 	       . ' WHERE id = %d ';
 	
 	$variables = array(

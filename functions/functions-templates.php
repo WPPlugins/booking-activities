@@ -41,20 +41,20 @@ function bookacti_get_editor_booking_system_data( $atts, $template_id ) {
 
 /**
  * Check if user is allowed to manage template
- * @version 1.8.0
+ * @version 1.16.2
  * @param int|array $template_ids
  * @param int|false $user_id False for current user
  * @return boolean
  */
 function bookacti_user_can_manage_template( $template_ids, $user_id = false ) {
 	$user_can_manage_template = false;
-	$bypass_template_managers_check = apply_filters( 'bookacti_bypass_template_managers_check', false, $user_id );
 	if( ! $user_id ) { $user_id = get_current_user_id(); }
+	$bypass_template_managers_check = apply_filters( 'bookacti_bypass_template_managers_check', false, $user_id );
 	if( is_super_admin( $user_id ) || $bypass_template_managers_check ) { $user_can_manage_template = true; }
 	else {
 		$admins = bookacti_get_template_managers( $template_ids );
 		if( $admins ) {
-			if( in_array( $user_id, $admins, true ) ) { $user_can_manage_template = true; }
+			if( in_array( intval( $user_id ), $admins, true ) ) { $user_can_manage_template = true; }
 		}
 	}
 
@@ -64,7 +64,7 @@ function bookacti_user_can_manage_template( $template_ids, $user_id = false ) {
 
 /**
  * Check if user is allowed to manage activity
- * @version 1.8.0
+ * @version 1.16.2
  * @param int|array $activity_ids
  * @param int|false $user_id False for current user
  * @param array|false $admins False to retrieve the activity managers
@@ -72,13 +72,13 @@ function bookacti_user_can_manage_template( $template_ids, $user_id = false ) {
  */
 function bookacti_user_can_manage_activity( $activity_ids, $user_id = false, $admins = false ) {
 	$user_can_manage_activity = false;
-	$bypass_activity_managers_check = apply_filters( 'bookacti_bypass_activity_managers_check', false, $user_id );
 	if( ! $user_id ) { $user_id = get_current_user_id(); }
+	$bypass_activity_managers_check = apply_filters( 'bookacti_bypass_activity_managers_check', false, $user_id );
 	if( is_super_admin( $user_id ) || $bypass_activity_managers_check ) { $user_can_manage_activity = true; }
 	else {
 		$admins = $admins === false ? bookacti_get_activity_managers( $activity_ids ) : $admins;
 		if( $admins ) {
-			if( in_array( $user_id, $admins, true ) ) { $user_can_manage_activity = true; }
+			if( in_array( intval( $user_id ), $admins, true ) ) { $user_can_manage_activity = true; }
 		}
 	}
 
@@ -88,37 +88,53 @@ function bookacti_user_can_manage_activity( $activity_ids, $user_id = false, $ad
 
 /**
  * Get template managers
- * @version 1.9.2
+ * @version 1.16.2
  * @param int|array $template_ids
  * @return array
  */
 function bookacti_get_template_managers( $template_ids ) {
-	$managers = bookacti_get_managers( 'template', $template_ids );
+	$template_ids = bookacti_ids_to_array( $template_ids );
+	$managers     = $template_ids ? bookacti_get_managers( 'template', $template_ids ) : array();
 	
-	$merged_managers = array();
-	foreach( $managers as $user_ids ) {
-		$merged_managers = array_merge( $merged_managers, bookacti_ids_to_array( $user_ids ) );
+	$i = 0;
+	$intersect_managers = array();
+	foreach( $template_ids as $template_id ) {
+		$manager_ids = ! empty( $managers[ $template_id ] ) ? bookacti_ids_to_array( $managers[ $template_id ] ) : array();
+		if( $i === 0 ) {
+			$intersect_managers = $manager_ids;
+		} else {
+			$intersect_managers = array_intersect( $intersect_managers, $manager_ids );
+		}
+		++$i;
 	}
 	
-	return array_unique( $merged_managers );
+	return array_values( bookacti_ids_to_array( $intersect_managers ) );
 }
 
 
 /**
  * Get activity managers
- * @version 1.9.2
+ * @version 1.16.2
  * @param int|array $activity_ids
  * @return array
  */
-function bookacti_get_activity_managers( $activity_ids ) {	
-	$managers = bookacti_get_managers( 'activity', $activity_ids );
+function bookacti_get_activity_managers( $activity_ids ) {
+	$activity_ids = bookacti_ids_to_array( $activity_ids );
+	$managers     = $activity_ids ? bookacti_get_managers( 'activity', $activity_ids ) : array();
 	
-	$merged_managers = array();
-	foreach( $managers as $user_ids ) {
-		$merged_managers = array_merge( $merged_managers, bookacti_ids_to_array( $user_ids ) );
+	$i = 0;
+	$intersect_managers = array();
+	foreach( $activity_ids as $activity_id ) {
+		$manager_ids = ! empty( $managers[ $activity_id ] ) ? bookacti_ids_to_array( $managers[ $activity_id ] ) : array();
+		if( $i === 0 ) {
+			$intersect_managers = $manager_ids;
+		} else {
+			$intersect_managers = array_intersect( $intersect_managers, $manager_ids );
+		}
+		++$i;
 	}
 	
-	return array_unique( $merged_managers );
+	return array_values( bookacti_ids_to_array( $intersect_managers ) );
 }
 
 
@@ -128,7 +144,7 @@ function bookacti_get_activity_managers( $activity_ids ) {
 
 /**
  * Retrieve template activities list
- * @version 1.15.0
+ * @version 1.16.4
  * @param array $activities see bookacti_get_activities_by_template
  * @param int $template_id
  * @return string 
@@ -149,19 +165,20 @@ function bookacti_get_template_activities_list( $activities, $template_id = 0 ) 
 	
 	ob_start();
 	foreach( $ordered_activities as $activity ) {
-		$title = $activity[ 'title' ];
+		$title    = $activity[ 'title' ];
 		$duration = $activity[ 'duration' ] ? $activity[ 'duration' ] : '000.01:00:00';
+		$color    = isset( $activity[ 'settings' ][ 'text_color' ] ) ? sanitize_hex_color( $activity[ 'settings' ][ 'text_color' ] ) : '#fff';
 		?>
 		<div class='bookacti-activity' data-activity-id='<?php echo esc_attr( $activity[ 'id' ] ); ?>'>
 			<div class='bookacti-activity-visibility dashicons dashicons-visibility' data-activity-visible='1'></div>
 			<div class='bookacti-activity-container'>
 				<div
 					class='bookacti-activity-draggable'
-					data-event='{"title": "<?php echo htmlentities( esc_attr( $title ), ENT_QUOTES ); ?>", "duration": "<?php echo esc_attr( $duration ); ?>", "color": "<?php echo esc_attr( $activity[ 'color' ] ); ?>", "extendedProps": { "activity_id": <?php echo intval( $activity[ 'id' ] ); ?> } }' 
+					data-event='{"title": "<?php echo htmlentities( esc_attr( $title ), ENT_QUOTES ); ?>", "duration": "<?php echo esc_attr( $duration ); ?>", "textColor": "<?php echo esc_attr( $color ) ?>", "color": "<?php echo esc_attr( $activity[ 'color' ] ); ?>", "extendedProps": { "activity_id": <?php echo intval( $activity[ 'id' ] ); ?> } }' 
 					data-activity-id='<?php echo esc_attr( $activity[ 'id' ] ); ?>'
 					data-duration='<?php echo esc_attr( $duration ); ?>'
 					title='<?php esc_attr_e( $title ); ?>'
-					style='border-color:<?php echo esc_attr( $activity[ 'color' ] ); ?>; background-color:<?php echo esc_attr( $activity[ 'color' ] ); ?>'
+					style='border-color:<?php echo esc_attr( $activity[ 'color' ] ); ?>; background-color:<?php echo esc_attr( $activity[ 'color' ] );?>;  color: <?php echo esc_attr( $color ); ?>'
 				>
 					<?php echo $title; ?>
 				</div>
@@ -244,8 +261,8 @@ function bookacti_get_templates_data( $template_ids = array(), $raw = false, $us
  */
 function bookacti_get_mixed_template_data( $template_ids ) {
 	$templates_data = bookacti_get_templates_data( $template_ids );
-	$mixed_data = array();
-	$mixed_settings	= array();
+	$mixed_data     = array();
+	$mixed_settings = array();
 
 	foreach( $templates_data as $template_data ){
 		$settings = $template_data[ 'settings' ];
@@ -322,7 +339,7 @@ function bookacti_bind_activities_to_template( $new_activities, $template_id ) {
 /**
  * Unbind selected occurrence of an event
  * @since 1.12.0 (was bookacti_unbind_selected_occurrence)
- * @version 1.13.0
+ * @version 1.16.47
  * @param object $event
  * @param string $event_start Y-m-d H:i:s
  * @param string $event_end Y-m-d H:i:s
@@ -330,6 +347,10 @@ function bookacti_bind_activities_to_template( $new_activities, $template_id ) {
  */
 function bookacti_unbind_selected_event_occurrence( $event, $event_start, $event_end ) {
 	$event_id = $event->event_id;
+	
+	// Check whether there are more than one occurrence
+	$occurrences = bookacti_get_occurrences_of_repeated_event( $event, array( 'past_events' => 1 ) );
+	if( count( $occurrences ) <= 1 ) { return 0; }
 	
 	// Duplicate the event occurrence
 	$duplicated_event_data = bookacti_sanitize_event_data( array_merge( (array) $event, array( 'start' => $event_start, 'end' => $event_end, 'repeat_freq' => 'none' ) ) );
@@ -361,7 +382,7 @@ function bookacti_unbind_selected_event_occurrence( $event, $event_start, $event
 /**
  * Unbind booked occurrences of an event
  * @since 1.12.0 (was bookacti_unbind_booked_occurrences)
- * @version 1.13.0
+ * @version 1.16.47
  * @param object $event
  * @return int
  */
@@ -369,8 +390,12 @@ function bookacti_unbind_booked_event_occurrences( $event ) {
 	$event_id = $event->event_id;
 	
 	// Get the booked occurrences (the original event will keep the booked occurrences only)
-	$booked_events = bookacti_fetch_booked_events( array( 'events' => array( $event_id ), 'active' => 1, 'past_events' => 1 ) );
-	if( empty( $booked_events[ 'events' ] ) ) { return 0; }
+	$booked_occurrences = bookacti_fetch_booked_events( array( 'events' => array( $event_id ), 'active' => 1, 'past_events' => 1 ) );
+	if( empty( $booked_occurrences[ 'events' ] ) ) { return 0; }
+	
+	// Check whether all occurrences are booked
+	$occurrences = bookacti_get_occurrences_of_repeated_event( $event, array( 'past_events' => 1 ) );
+	if( count( $occurrences ) <= 1 || count( $booked_occurrences[ 'events' ] ) === count( $occurrences ) ) { return 0; }
 	
 	// Duplicate the original event
 	$duplicated_event_id = bookacti_duplicate_event( $event_id );
@@ -388,16 +413,16 @@ function bookacti_unbind_booked_event_occurrences( $event ) {
 	$not_booked_dates = array();
 	
 	// For each booked event...
-	foreach( $booked_events[ 'events' ] as $event_to_unbind ) {
+	foreach( $booked_occurrences[ 'events' ] as $occurrence_to_unbind ) {
 		// Give back its original event id to booked occurrences
-		bookacti_update_grouped_event_id( $duplicated_event_id, $event_id, $event_to_unbind[ 'start' ], $event_to_unbind[ 'end' ] );
+		bookacti_update_grouped_event_id( $duplicated_event_id, $event_id, $occurrence_to_unbind[ 'start' ], $occurrence_to_unbind[ 'end' ] );
 
 		// Get the smallest repeat period possible
-		if( ! $booked_dates ) { $max_repeat_from = substr( $event_to_unbind[ 'start' ], 0, 10 ); }
-		$min_repeat_to = substr( $event_to_unbind[ 'start' ], 0, 10 );
+		if( ! $booked_dates ) { $max_repeat_from = substr( $occurrence_to_unbind[ 'start' ], 0, 10 ); }
+		$min_repeat_to = substr( $occurrence_to_unbind[ 'start' ], 0, 10 );
 
 		// Store the booked dates for exceptions
-		$booked_date = substr( $event_to_unbind[ 'start' ], 0, 10 );
+		$booked_date = substr( $occurrence_to_unbind[ 'start' ], 0, 10 );
 		if( ! in_array( $booked_date, $booked_dates, true ) ) { $booked_dates[] = $booked_date; }
 	}
 	
@@ -406,9 +431,9 @@ function bookacti_unbind_booked_event_occurrences( $event ) {
 		$dummy_event = clone $event;
 		$dummy_event->repeat_from = $max_repeat_from;
 		$dummy_event->repeat_to = $min_repeat_to;
-		$occurrences = bookacti_get_occurrences_of_repeated_event( $dummy_event, array( 'past_events' => 1 ) );
-		foreach( $occurrences as $occurrence ) {
-			$occurrence_date = substr( $occurrence[ 'start' ], 0, 10 );
+		$dummy_occurrences = bookacti_get_occurrences_of_repeated_event( $dummy_event, array( 'past_events' => 1 ) );
+		foreach( $dummy_occurrences as $dummy_occurrence ) {
+			$occurrence_date = substr( $dummy_occurrence[ 'start' ], 0, 10 );
 			if( ! in_array( $occurrence_date, $booked_dates, true ) ) { $not_booked_dates[] = $occurrence_date; }
 		}
 	}
@@ -432,12 +457,21 @@ function bookacti_unbind_booked_event_occurrences( $event ) {
 /**
  * Unbind future occurrences of an event
  * @since 1.12.0 (was bookacti_unbind_future_occurrences)
- * @version 1.13.0
+ * @version 1.16.47
  * @param object $event
  * @param string $unbind_from Y-m-d
  * @return int
  */
 function bookacti_unbind_future_event_occurrences( $event, $unbind_from ) {
+	// Stop the original event repetition where the new event repetition begins
+	$repeat_to_dt = DateTime::createFromFormat( 'Y-m-d', $unbind_from );
+	$repeat_to_dt->sub( new DateInterval( 'P1D' ) );
+	
+	// Make sure there are occurrences before and after
+	$occurrences_before = bookacti_get_occurrences_of_repeated_event( $event, array( 'interval' => array( 'end'   => $repeat_to_dt->format( 'Y-m-d' ) . ' 23:59:59' ), 'past_events' => 1 ) );
+	$occurrences_after  = bookacti_get_occurrences_of_repeated_event( $event, array( 'interval' => array( 'start' => $unbind_from . ' 00:00:00' ), 'past_events' => 1 ) );
+	if( ! $occurrences_before || ! $occurrences_after ) { return 0; }
+	
 	// Duplicate the original event and make its repetition begins on the desired date
 	$duplicated_event_data = bookacti_sanitize_event_data( array_merge( (array) $event, array( 'repeat_from' => $unbind_from ) ) );
 	$duplicated_event_id = bookacti_insert_event( $duplicated_event_data );
@@ -452,10 +486,6 @@ function bookacti_unbind_future_event_occurrences( $event, $unbind_from ) {
 	// Change the event_id of bookings made on future events
 	bookacti_update_bookings_event_id( $event->event_id, $duplicated_event_id, '', '', $unbind_from . ' 00:00:00' );
 	
-	// Stop the original event repetition where the new event repetition begins
-	$repeat_to_dt = DateTime::createFromFormat( 'Y-m-d', $unbind_from );
-	$repeat_to_dt->sub( new DateInterval( 'P1D' ) );
-	
 	// Update the original event dates
 	$original_event_data = bookacti_sanitize_event_data( array_merge( (array) $event, array( 'repeat_to' => $repeat_to_dt->format( 'Y-m-d' ) ) ) );
 	bookacti_update_event( $original_event_data );
@@ -467,26 +497,26 @@ function bookacti_unbind_future_event_occurrences( $event, $unbind_from ) {
 /**
  * Unbind each occurrence of an event
  * @since 1.12.0 (was bookacti_unbind_all_occurrences)
- * @version 1.13.0
+ * @version 1.16.47
  * @param object $event
  * @return array
  */
 function bookacti_unbind_all_event_occurrences( $event ) {
 	// Get the event occurrences (skip exceptions)
 	$occurrences = bookacti_get_occurrences_of_repeated_event( $event, array( 'past_events' => 1 ) );
-	if( ! $occurrences ) { return array(); }
+	if( count( $occurrences ) <= 1 ) { return array(); }
 	
 	$occurrences_ids = array();
 	foreach( $occurrences as $occurrence ) {
 		// Get the occurrence data
 		$occurrence_data = bookacti_sanitize_event_data( array( 
-			'template_id'   => $event->template_id,
-			'activity_id'   => $event->activity_id,
-			'title'         => $event->title,
-			'start'         => $occurrence[ 'start' ],
-			'end'           => $occurrence[ 'end' ],
-			'availability'	=> $event->availability,
-			'repeat_freq'	=> 'none'
+			'template_id'  => $event->template_id,
+			'activity_id'  => $event->activity_id,
+			'title'        => $event->title,
+			'start'        => $occurrence[ 'start' ],
+			'end'          => $occurrence[ 'end' ],
+			'availability' => $event->availability,
+			'repeat_freq'  => 'none'
 		));
 		
 		// Create one event per occurrence
@@ -519,7 +549,7 @@ function bookacti_unbind_all_event_occurrences( $event ) {
 /**
  * Unbind selected occurrence of a group of events
  * @since 1.12.0
- * @version 1.13.0
+ * @version 1.16.47
  * @param array $group
  * @param string $group_date
  * @return int
@@ -529,6 +559,9 @@ function bookacti_unbind_selected_group_of_events_occurrence( $group, $group_dat
 	
 	// Make sure the group occurrence exists
 	if( ! $group_date || empty( $group[ 'groups' ][ $group_date ] ) ) { return 0; }
+	
+	// Check whether there are more than one occurrence
+	if( count( $group[ 'groups' ] ) <= 1 ) { return 0; }
 	
 	// Duplicate the group occurrence
 	$duplicated_group_data = bookacti_sanitize_group_of_events_data( array_merge( $group[ 'data' ], array( 'id' => 0, 'repeat_freq' => 'none', 'events' => $group[ 'groups' ][ $group_date ], 'title' => $group[ 'data' ][ 'multilingual_title' ] ) ) );
@@ -561,7 +594,7 @@ function bookacti_unbind_selected_group_of_events_occurrence( $group, $group_dat
 /**
  * Unbind booked occurrences of a group of events
  * @since 1.12.0
- * @version 1.13.0
+ * @version 1.16.47
  * @param array $group
  * @return int
  */
@@ -579,22 +612,26 @@ function bookacti_unbind_booked_group_of_events_occurrences( $group ) {
 			}
 		}
 	}
-	if( ! $booked_dates ) { return 0; }
 	
-	$occurrences_dates	= array_keys( $group[ 'groups' ] );
-	$booked_dates		= array_intersect( $occurrences_dates, $booked_dates );
-	$not_booked_dates	= array_diff( $occurrences_dates, $booked_dates );
+	// Check whether all occurrences are booked, or none are booked
+	if( count( $group[ 'groups' ] ) <= 1 || ! $booked_dates || count( $group[ 'groups' ] ) === count( $booked_dates ) ) { return 0; }
+	
+	$occurrences_dates = array_keys( $group[ 'groups' ] );
+	$booked_dates      = array_intersect( $occurrences_dates, $booked_dates );
+	$not_booked_dates  = array_diff( $occurrences_dates, $booked_dates );
 	
 	// Duplicate group of events
 	$duplicated_group_exceptions_merged = ! empty( $group[ 'data' ][ 'repeat_exceptions' ] ) && is_array( $group[ 'data' ][ 'repeat_exceptions' ] ) ? $group[ 'data' ][ 'repeat_exceptions' ] : array();
 	foreach( $booked_dates as $booked_date ) { $duplicated_group_exceptions_merged[] = array( 'from' => $booked_date, 'to' => $booked_date ); }
 	$duplicated_group_data = bookacti_sanitize_group_of_events_data( array_merge( $group[ 'data' ], array( 'id' => 0, 'repeat_exceptions' => $duplicated_group_exceptions_merged, 'title' => $group[ 'data' ][ 'multilingual_title' ] ) ) );
-	$duplicated_group_id = bookacti_insert_group_of_events( $duplicated_group_data );
+	$duplicated_group_id   = bookacti_insert_group_of_events( $duplicated_group_data );
 	if( ! $duplicated_group_id ) { return 0; }
 	
-	// Insert duplicated grouped events
-	$grouped_events = $duplicated_group_data[ 'repeat_freq' ] !== 'none' && $duplicated_group_data[ 'repeat_from' ] && ! empty( $group[ 'groups' ][ $duplicated_group_data[ 'repeat_from' ] ] ) ? $group[ 'groups' ][ $duplicated_group_data[ 'repeat_from' ] ] : $group[ 'data' ][ 'events' ];
-	$inserted = bookacti_insert_events_into_group( $duplicated_group_id, $grouped_events );
+	// Insert duplicated grouped events (not booked occurrences)
+	$first_not_booked_date = reset( $not_booked_dates );
+	$not_booked_date       = $duplicated_group_data[ 'repeat_freq' ] !== 'none' && $duplicated_group_data[ 'repeat_from' ] ? $duplicated_group_data[ 'repeat_from' ] : $first_not_booked_date;
+	$grouped_events        = $not_booked_date && ! empty( $group[ 'groups' ][ $not_booked_date ] ) ? $group[ 'groups' ][ $not_booked_date ] : $group[ 'data' ][ 'events' ];
+	$inserted              = bookacti_insert_events_into_group( $duplicated_group_id, $grouped_events );
 	if( ! $inserted ) { return 0; }
 	
 	// Duplicate group metadata
@@ -607,9 +644,11 @@ function bookacti_unbind_booked_group_of_events_occurrences( $group ) {
 	bookacti_update_group_of_events( $original_group_data );
 	
 	// Update original grouped events
-	if( $original_group_data[ 'repeat_freq' ] !== 'none' && $original_group_data[ 'repeat_from' ] && ! empty( $group[ 'groups' ][ $original_group_data[ 'repeat_from' ] ] ) ) {
+	$first_booked_date = reset( $booked_dates );
+	$booked_date       = $original_group_data[ 'repeat_freq' ] !== 'none' && $original_group_data[ 'repeat_from' ] ? $original_group_data[ 'repeat_from' ] : $first_booked_date;
+	if( ! empty( $group[ 'groups' ][ $booked_date ] ) ) {
 		bookacti_delete_events_from_group( $group_id );
-		bookacti_insert_events_into_group( $group_id, $group[ 'groups' ][ $original_group_data[ 'repeat_from' ] ] );
+		bookacti_insert_events_into_group( $group_id, $group[ 'groups' ][ $booked_date ] );
 	}
 	
 	return $duplicated_group_id;
@@ -619,7 +658,7 @@ function bookacti_unbind_booked_group_of_events_occurrences( $group ) {
 /**
  * Unbind future occurrences of a group of events
  * @since 1.12.0
- * @version 1.13.0
+ * @version 1.16.47
  * @param array $group
  * @param string $unbind_from Y-m-d
  * @return int
@@ -630,9 +669,16 @@ function bookacti_unbind_future_group_of_events_occurrences( $group, $unbind_fro
 	// Make sure the group occurrence exists
 	if( ! $unbind_from || empty( $group[ 'groups' ][ $unbind_from ] ) ) { return 0; }
 	
+	// Make sure there are occurrences before and after
+	$occurrences_dates  = array_keys( $group[ 'groups' ] );
+	$occurrence_i       = array_search( $unbind_from, $occurrences_dates );
+	$occurrences_before = array_slice( $occurrences_dates, 0, $occurrence_i );
+	$occurrences_after  = array_slice( $occurrences_dates, $occurrence_i );
+	if( ! $occurrences_before || ! $occurrences_after ) { return 0; }
+	
 	// Duplicate the original group of events and make its repetition begins on the desired date
 	$duplicated_group_data = bookacti_sanitize_group_of_events_data( array_merge( $group[ 'data' ], array( 'id' => 0, 'repeat_from' => $unbind_from, 'title' => $group[ 'data' ][ 'multilingual_title' ] ) ) );
-	$duplicated_group_id = bookacti_insert_group_of_events( $duplicated_group_data );
+	$duplicated_group_id   = bookacti_insert_group_of_events( $duplicated_group_data );
 	if( ! $duplicated_group_id ) { return 0; }
 	
 	// Insert the events in the group
@@ -660,20 +706,24 @@ function bookacti_unbind_future_group_of_events_occurrences( $group, $unbind_fro
 /**
  * Unbind each occurrence of a group of events
  * @since 1.12.0
+ * @version 1.16.47
  * @param array $group
  * @return array
  */
 function bookacti_unbind_all_group_of_events_occurrences( $group ) {
 	$group_id = $group[ 'data' ][ 'id' ];
 	
+	// Check whether there are more than one occurrence
+	if( count( $group[ 'groups' ] ) <= 1 ) { return array(); }
+	
 	$occurrences_ids = array();
 	foreach( $group[ 'groups' ] as $group_date => $group_events ) {
 		// Sanitize the occurrence data
 		$occurrence_data = bookacti_sanitize_group_of_events_data( array( 
-			'template_id'   => $group[ 'data' ][ 'template_id' ],
-			'category_id'   => $group[ 'data' ][ 'category_id' ],
-			'title'         => $group[ 'data' ][ 'multilingual_title' ],
-			'repeat_freq'	=> 'none'
+			'template_id' => $group[ 'data' ][ 'template_id' ],
+			'category_id' => $group[ 'data' ][ 'category_id' ],
+			'title'       => $group[ 'data' ][ 'multilingual_title' ],
+			'repeat_freq' => 'none'
 		));
 		
 		// Create one group of events per occurrence
@@ -766,7 +816,7 @@ function bookacti_update_events_of_group( $group_id, $new_events ) {
 function bookacti_get_template_groups_of_events_list( $categories, $groups, $template_id = 0 ) {
 	if( ! $categories || ! $groups ) { return ''; }
 
-	$current_user_can_edit_template	= current_user_can( 'bookacti_edit_templates' );
+	$current_user_can_edit_template = current_user_can( 'bookacti_edit_templates' );
 	
 	// Sort the group categories by custom order
 	$ordered_categories = $categories;
@@ -836,21 +886,21 @@ function bookacti_get_template_groups_of_events_list( $categories, $groups, $tem
 
 /**
  * Display a promo area of Prices and Credits add-on
- * @version 1.15.0
+ * @version 1.16.46
  * @param string $type
  */
 function bookacti_promo_for_bapap_addon( $type = 'event' ) {
 	$is_plugin_active = bookacti_is_plugin_active( 'ba-prices-and-credits/ba-prices-and-credits.php' );
-	$license_status = get_option( 'bapap_license_status' );
+	$license_status   = get_option( 'bapap_license_status' );
 
 	// If the plugin is activated but the license is not active yet
-	if( $is_plugin_active && ( empty( $license_status ) || $license_status !== 'valid' ) ) {
+	if( $is_plugin_active && $license_status !== 'valid' ) {
 		?>
 		<div class='bookacti-addon-promo'>
 			<p>
 			<?php 
 				/* translators: %s = add-on name */
-				echo sprintf( esc_html__( 'Thank you for purchasing %s add-on!', 'booking-activities' ), '<strong>Prices and Credits</strong>' ); 
+				echo sprintf( esc_html__( 'Thank you for purchasing %s add-on!', 'booking-activities' ), '<strong>Prices&nbsp;and&nbsp;Credits</strong>' ); 
 			?>
 			</p><p>
 				<?php esc_html_e( 'It seems you didn\'t activate your license yet. Please follow these instructions to activate your license:', 'booking-activities' ); ?>
@@ -859,7 +909,7 @@ function bookacti_promo_for_bapap_addon( $type = 'event' ) {
 					<a href='https://booking-activities.fr/en/docs/user-documentation/get-started-with-prices-and-credits-add-on/prerequisite-installation-license-activation-of-prices-and-credits-add-on/?utm_source=plugin&utm_medium=plugin&utm_content=encart-promo-<?php echo esc_attr( $type ); ?>' target='_blank'>
 						<?php 
 						/* translators: %s = add-on name */
-							echo sprintf( esc_html__( 'How to activate %s license?', 'booking-activities' ), 'Prices and Credits' ); 
+							echo sprintf( esc_html__( 'How to activate %s license?', 'booking-activities' ), 'Prices&nbsp;and&nbsp;Credits' ); 
 						?>
 					</a>
 				</strong>
@@ -868,11 +918,11 @@ function bookacti_promo_for_bapap_addon( $type = 'event' ) {
 		<?php
 	}
 
-	else if( empty( $license_status ) || $license_status !== 'valid' ) {
+	else if( $license_status !== 'valid' ) {
 		?>
 		<div class='bookacti-addon-promo'>
 			<?php 
-			$addon_link = '<a href="https://booking-activities.fr/en/downloads/prices-and-credits/?utm_source=plugin&utm_medium=plugin&utm_medium=plugin&utm_campaign=prices-and-credits&utm_content=encart-promo-' . $type . '" target="_blank" >Prices and Credits</a>';
+			$addon_link = '<strong><a href="https://booking-activities.fr/en/downloads/prices-and-credits/?utm_source=plugin&utm_medium=plugin&utm_medium=plugin&utm_campaign=prices-and-credits&utm_content=encart-promo-' . $type . '" target="_blank" >Prices&nbsp;and&nbsp;Credits</a></strong>';
 			$message = '';
 			$event_name = '';
 			if( $type === 'group-of-events' ) {
@@ -897,8 +947,8 @@ function bookacti_promo_for_bapap_addon( $type = 'event' ) {
 						<div class='bookacti-availability-container'>
 							<span class='bookacti-available-places bookacti-not-booked'>
 								<span class='bookacti-available-places-number'>50</span>
-								<span class='bookacti-available-places-unit-name'> </span>
-								<span class='bookacti-available-places-avail-particle'> <?php esc_html( _ex( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ) ); ?></span>
+								<span class='bookacti-available-places-unit-name'></span>
+								<span class='bookacti-available-places-avail-particle'> <?php echo esc_html_x( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
 							</span>
 						</div>
 					</div>
@@ -914,8 +964,8 @@ function bookacti_promo_for_bapap_addon( $type = 'event' ) {
 						<div class='bookacti-availability-container'>
 							<span class='bookacti-available-places bookacti-not-booked'>
 								<span class='bookacti-available-places-number'>50</span>
-								<span class='bookacti-available-places-unit-name'> </span>
-								<span class='bookacti-available-places-avail-particle'> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
+								<span class='bookacti-available-places-unit-name'></span>
+								<span class='bookacti-available-places-avail-particle'> <?php echo esc_html_x( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
 							</span>
 						</div>
 					</div>
@@ -936,8 +986,8 @@ function bookacti_promo_for_bapap_addon( $type = 'event' ) {
 						<div class='bookacti-availability-container'>
 							<span class='bookacti-available-places bookacti-not-booked'>
 								<span class='bookacti-available-places-number'>50</span>
-								<span class='bookacti-available-places-unit-name'> </span>
-								<span class='bookacti-available-places-avail-particle'> <?php _ex( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
+								<span class='bookacti-available-places-unit-name'></span>
+								<span class='bookacti-available-places-avail-particle'> <?php echo esc_html_x( 'avail.', 'Short for availabilities [plural noun]', 'booking-activities' ); ?></span>
 							</span>
 						</div>
 					</div>
