@@ -627,14 +627,14 @@ function bookacti_get_active_add_ons( $prefix = '', $exclude = array( 'balau' ) 
 /**
  * Get add-on data by prefix
  * @since 1.7.14
- * @version 1.17.1
+ * @version 1.18.7
  * @param string $prefix
  * @param array $exclude
  * @return array
  */
 function bookacti_get_add_ons_data( $prefix = '', $exclude = array( 'balau' ) ) {
-	$addons_data = array( 
-		'badp' => array( 
+	$addons_data = array(
+		'badp' => array(
 			'title'       => 'Display Pack', 
 			'slug'        => 'display-pack', 
 			'plugin_name' => 'ba-display-pack', 
@@ -642,55 +642,55 @@ function bookacti_get_add_ons_data( $prefix = '', $exclude = array( 'balau' ) ) 
 			'download_id' => 482,
 			'min_version' => '1.5.15'
 		),
-		'banp' => array( 
+		'banp' => array(
 			'title'       => 'Notification Pack', 
 			'slug'        => 'notification-pack', 
 			'plugin_name' => 'ba-notification-pack', 
 			'end_of_life' => '', 
 			'download_id' => 1393,
-			'min_version' => '1.3.12'
+			'min_version' => '1.5.0'
 		),
-		'bapap' => array( 
+		'bapap' => array(
 			'title'       => 'Prices and Credits', 
 			'slug'        => 'prices-and-credits', 
 			'plugin_name' => 'ba-prices-and-credits', 
 			'end_of_life' => '', 
 			'download_id' => 438,
-			'min_version' => '1.8.37'
+			'min_version' => '1.9.0'
 		),
-		'baaf' => array( 
+		'baaf' => array(
 			'title'       => 'Advanced Forms', 
 			'slug'        => 'advanced-forms', 
 			'plugin_name' => 'ba-advanced-forms', 
 			'end_of_life' => '', 
 			'download_id' => 2705,
-			'min_version' => '1.5.7'
+			'min_version' => '1.5.9'
 		),
-		'baofc' => array( 
+		'baofc' => array(
 			'title'	      => 'Order for Customers', 
 			'slug'        => 'order-for-customers', 
 			'plugin_name' => 'ba-order-for-customers', 
 			'end_of_life' => '', 
 			'download_id' => 436,
-			'min_version' => '1.3.9'
+			'min_version' => '1.3.12'
 		),
-		'bara' => array( 
+		'bara' => array(
 			'title'       => 'Resource Availability', 
 			'slug'        => 'resource-availability', 
 			'plugin_name' => 'ba-resource-availability', 
 			'end_of_life' => '', 
 			'download_id' => 29249,
-			'min_version' => '1.3.0'
+			'min_version' => '1.3.3'
 		),
-		'bawl' => array( 
+		'bawl' => array(
 			'title'       => 'Waiting List', 
 			'slug'        => 'waiting-list', 
 			'plugin_name' => 'ba-waiting-list', 
 			'end_of_life' => '', 
 			'download_id' => 39100,
-			'min_version' => '1.0.3'
+			'min_version' => '1.0.7'
 		),
-		'balau' => array( 
+		'balau' => array(
 			'title'       => 'Licenses & Updates', 
 			'slug'        => 'licenses-and-updates', 
 			'plugin_name' => 'ba-licenses-and-updates', 
@@ -698,7 +698,7 @@ function bookacti_get_add_ons_data( $prefix = '', $exclude = array( 'balau' ) ) 
 			'download_id' => 880,
 			'min_version' => '1.1.11'
 		),
-		'bapos' => array( 
+		'bapos' => array(
 			'title'       => 'Points of Sale', 
 			'slug'        => 'points-of-sale', 
 			'plugin_name' => 'ba-points-of-sale', 
@@ -709,10 +709,14 @@ function bookacti_get_add_ons_data( $prefix = '', $exclude = array( 'balau' ) ) 
 	);
 	
 	// Exclude undesired add-ons
-	if( $exclude ) { $addons_data = array_diff_key( $addons_data, array_flip( $exclude ) ); }
+	if( $exclude ) {
+		$addons_data = array_diff_key( $addons_data, array_flip( $exclude ) );
+	}
 	
-	if( ! $prefix ) { return $addons_data; }
-
+	if( ! $prefix ) {
+		return $addons_data;
+	}
+	
 	return isset( $addons_data[ $prefix ] ) ? $addons_data[ $prefix ] : array();
 }
 
@@ -1493,6 +1497,7 @@ function bookacti_display_tags_fieldset( $args_raw = array() ) {
 /**
  * Sanitize text from HTML editor in form fields
  * @since 1.5.2
+ * @version 1.18.8
  * @param string $html
  * @return string
  */
@@ -1501,6 +1506,9 @@ function bookacti_sanitize_form_field_free_text( $html ) {
 	// Strip form tags
 	$tags = array( 'form', 'input', 'textarea', 'select', 'option', 'output' );
 	$html = preg_replace( '#<(' . implode( '|', $tags) . ')(?:[^>]+)?>.*?</\1>#s', '', $html );
+	
+	if( is_serialized( $html ) ) { $html = ''; }
+	
 	return $html;
 }
 
@@ -2549,7 +2557,7 @@ function bookacti_maybe_decode_json( $string, $assoc = false ) {
 /**
  * Sanitize the values of an array
  * @since 1.5.0
- * @version 1.16.20
+ * @version 1.18.8
  * @param array $default_data
  * @param array $raw_data
  * @param array $keys_by_type
@@ -2615,11 +2623,13 @@ function bookacti_sanitize_values( $default_data, $raw_data, $keys_by_type, $san
 		// Sanitize text
 		else if( in_array( $key, $keys_by_type[ 'str' ], true ) ) { 
 			$sanitized_data[ $key ] = is_string( $raw_data[ $key ] ) ? sanitize_text_field( stripslashes( $raw_data[ $key ] ) ) : $default_value;
+			if( is_serialized( $sanitized_data[ $key ] ) ) { $sanitized_data[ $key ] = ''; }
 		}
 
 		// Sanitize text with html
 		else if( in_array( $key, $keys_by_type[ 'str_html' ], true ) ) { 
 			$sanitized_data[ $key ] = is_string( $raw_data[ $key ] ) ? wp_kses_post( stripslashes( $raw_data[ $key ] ) ) : $default_value;
+			if( is_serialized( $sanitized_data[ $key ] ) ) { $sanitized_data[ $key ] = ''; }
 		}
 		
 		// Sanitize hex color
@@ -2958,3 +2968,4 @@ function bookacti_bypass_managers_check_for_administrators( $true, $user_id = 0 
 add_filter( 'bookacti_bypass_template_managers_check', 'bookacti_bypass_managers_check_for_administrators', 100, 2 );
 add_filter( 'bookacti_bypass_activity_managers_check', 'bookacti_bypass_managers_check_for_administrators', 100, 2 );
 add_filter( 'bookacti_bypass_form_managers_check', 'bookacti_bypass_managers_check_for_administrators', 100, 2 );
+add_filter( 'bookacti_bypass_notification_managers_check', 'bookacti_bypass_managers_check_for_administrators', 100, 2 );

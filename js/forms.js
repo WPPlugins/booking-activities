@@ -39,6 +39,7 @@ $j( document ).ready( function() {
 	/**
 	 * Switch to "Log in" tab - on click on "Log in" link
 	 * @since 1.16.33
+	 * @version 1.18.9
 	 * @param {Event} e
 	 */
 	$j( 'body' ).on( 'click', '.bookacti-login-link', function( e ) {
@@ -58,6 +59,17 @@ $j( document ).ready( function() {
 			
 			// Remove error message
 			$j( this ).closest( '.bookacti-booking-form, .bookacti-form-fields' ).find( '.bookacti-notices' ).empty();
+		}
+		
+		else {
+			// Add current URL as redirect_to parameter
+			var redirect_url = window.location.href;
+			var link_url     = $j( this ).attr( 'href' );
+			link_url += ( link_url.indexOf( '?' ) >= 0 ? '&' : '?' ) + 'redirect_to=' + encodeURIComponent( redirect_url );
+			
+			// Change the link destination
+			$j( this ).attr( 'href', link_url );
+			e.originalEvent.currentTarget.href = link_url;
 		}
 	});
 	

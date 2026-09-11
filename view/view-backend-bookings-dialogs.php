@@ -1,7 +1,7 @@
 <?php 
 /**
  * Backend booking dialogs
- * @version 1.16.45
+ * @version 1.18.2
  */
 
 // Exit if accessed directly
@@ -180,7 +180,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 						'tip'     => sprintf(
 							/* Translators: %s is a link to the "Notifications settings" */
 							esc_html__( 'Send the booking status change notifications configured in %s.', 'booking-activities' ), 
-							'<a href="' . admin_url( 'admin.php?page=bookacti_settings&tab=notifications' ) . '">' . esc_html__( 'Notifications settings', 'booking-activities' ) . '</a>'
+							'<a href="' . admin_url( 'admin.php?page=bookacti_notifications' ) . '">' . esc_html__( 'Notifications settings', 'booking-activities' ) . '</a>'
 						)
 					)
 				));
@@ -256,24 +256,23 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		<input type='hidden' name='nonce' value='<?php echo wp_create_nonce( 'bookacti_send_booking_notification' ); ?>'/>
 		<?php
 			// Get notifications
-			$notifications_ids      = array_keys( bookacti_get_notifications_default_settings() );
-			$notifications_settings = array();
-			foreach( $notifications_ids as $notification_id ) {
-				$notifications_settings[ $notification_id ] = bookacti_get_notification_settings( $notification_id, false );
-			}
-			
-			// Sort notifications
-			$notifications_settings = bookacti_sort_notifications( $notifications_settings );
+			$notifications_data = bookacti_get_notifications_data( false );
+			$default_filters    = bookacti_get_default_notification_filters();
 			
 			// Build notification options
 			$notification_options = array();
-			foreach( $notifications_settings as $notification_id => $notification_settings ) {
-				$notification_options[ $notification_id ] = substr( $notification_id, 0, 6 ) === 'admin_' ? esc_html__( 'Administrator', 'booking-activities' ) : esc_html__( 'Customer', 'booking-activities' );
+			foreach( $notifications_data as $notification_id => $notification_data ) {
+				if( ! in_array( $notification_data[ 'status' ], array( 'publish', 'permanent' ), true ) ) { continue; }
+				
+				$notification_type = $notification_data[ 'target' ] . '_' . $notification_data[ 'trigger' ];
+				if( $default_filters[ 'in__notification_type' ] && ! in_array( $notification_type, $default_filters[ 'in__notification_type' ], true ) ) { continue; }
+				
+				$notification_options[ $notification_id ]  = $notification_data[ 'target' ] === 'admin' ? esc_html__( 'Administrator', 'booking-activities' ) : esc_html__( 'Customer', 'booking-activities' );
 				$notification_options[ $notification_id ] .= ' - ';
-				$notification_options[ $notification_id ] .= ! empty( $notification_settings[ 'title' ] ) ? $notification_settings[ 'title' ] : $notification_id;
+				$notification_options[ $notification_id ] .= ! empty( $notification_data[ 'title' ] ) ? $notification_data[ 'title' ] . ' (' . $notification_id . ' / #' . $notification_data[ 'db_id' ] . ')' : $notification_id;
 			}
-
-			$fields = array(
+			
+			$fields = apply_filters( 'bookacti_send_booking_notification_fields', array(
 				'notification_id' => array(
 					'name'        => 'notification_id',
 					'type'        => 'select',
@@ -286,8 +285,22 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 					'value'       => '', 
 					'title'       => esc_html__( 'Notification', 'booking-activities' ),
 					'tip'         => esc_html__( 'The notification to send.', 'booking-activities' )
+				),
+				'async' => array(
+					'type'  => 'checkbox',
+					'name'  => 'async',
+					'id'    => 'bookacti-booking-notification-async',
+					'value' => 1,
+					'title' => esc_html__( 'Send asynchronously', 'booking-activities' ),
+					'tip'   => esc_html__( 'Send the notifications asynchronously. You do not need to wait until all notifications are sent, they will be automatically sent later in the background, on the next page refresh.', 'booking-activities' ) . ' ' . esc_html__( 'Notifications sent to the same recipient will be merged.', 'booking-activities' )
 				)
-			);
+			) );
+			
+			$allow_async = apply_filters( 'bookacti_allow_async_notifications', bookacti_get_setting_value( 'bookacti_notifications_settings', 'notifications_async' ) );
+			if( ! $allow_async ) {
+				unset( $fields[ 'async' ] );
+			}
+			
 			bookacti_display_fields( $fields );
 
 			do_action( 'bookacti_send_booking_notification_form_after' );
@@ -296,11 +309,11 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 			<span class='dashicons dashicons-warning'></span>
 			<span>
 			<?php 
-				$settings_url = admin_url( 'admin.php?page=bookacti_settings&tab=notifications' );
+				$settings_url = admin_url( 'admin.php?page=bookacti_notifications' );
 				echo sprintf( 
-						/* translators: %s = link to "Booking Activities > Settings > Notifications" */
+						/* translators: %s = link to "Booking Activities > Notifications" */
 						esc_html__( 'The notification is sent according to its settings, so make sure to properly configure it before, in %s.', 'booking-activities' ), 
-						'<a href="' . $settings_url . '">Booking Activities > ' . esc_html__( 'Settings', 'booking-activities' ) . ' > ' . esc_html__( 'Notifications', 'booking-activities' ) . '</a>'
+						'<a href="' . $settings_url . '">Booking Activities > ' . esc_html__( 'Notifications', 'booking-activities' ) . '</a>'
 					);
 			?>
 			</span>
@@ -321,6 +334,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		// Display tabs
 		$user_settings  = bookacti_get_bookings_export_settings();
 		$export_columns = bookacti_get_bookings_export_columns();
+		$tags           = bookacti_get_bookings_export_event_tags();
 		$export_tabs    = apply_filters( 'bookacti_export_bookings_dialog_tabs', array(
 			array( 
 				'label'      => esc_html__( 'CSV', 'booking-activities' ),
@@ -333,7 +347,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				'label'      => esc_html__( 'iCal', 'booking-activities' ),
 				'id'         => 'ical',
 				'callback'   => 'bookacti_fill_export_bookings_ical_tab',
-				'parameters' => array( 'user_settings' => $user_settings, 'export_columns' => $export_columns ),
+				'parameters' => array( 'user_settings' => $user_settings, 'export_columns' => $export_columns, 'tags' => $tags ),
 				'order'      => 20
 			)
 		), $user_settings );
@@ -415,7 +429,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		/**
 		 * Display the content of the "iCal" tab of the "Export bookings" dialog
 		 * @since 1.8.0
-		 * @version 1.15.4
+		 * @version 1.18.1
 		 * @param array $args
 		 */
 		function bookacti_fill_export_bookings_ical_tab( $args ) {
@@ -460,12 +474,12 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 				<span><?php esc_html_e( 'HTML may not be supported by your calendar app.', 'booking-activities' ); ?></span>
 			</div>
 			<?php
-				$tags_args = array( 
+				$tags_args = apply_filters( 'bookacti_export_bookings_ical_tags_field', array( 
 					'title' => esc_html__( 'Available tags', 'booking-activities' ),
 					'tip'   => esc_html__( 'Use these tags in the event title and description to display event specific data.', 'booking-activities' ),
-					'tags'  => bookacti_get_bookings_export_event_tags(),
+					'tags'  => $args[ 'tags' ],
 					'id'    => 'bookacti-tags-ical-bookings-export'
-				);
+				), $args );
 				bookacti_display_tags_fieldset( $tags_args );
 			?>
 			<fieldset id='booakcti-ical-booking-list-fields-container' class='bookacti-fieldset-no-css'>
@@ -547,7 +561,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 		<div id='bookacti-export-bookings-url-container' style='display:none;'>
 			<p><strong><?php esc_html_e( 'Secret address', 'booking-activities' ); ?></strong></p>
 			<div class='bookacti_export_url'>
-				<div class='bookacti_export_url_field'><input type='text' id='bookacti_export_bookings_url_secret' value='' readonly onfocus='this.select();'/></div>
+				<div class='bookacti_export_url_field'><input type='text' id='bookacti_export_bookings_url_secret' value='' readonly onfocus='this.select(); document.execCommand("Copy");'/></div>
 				<div class='bookacti_export_button'><input type='button' value='<?php echo esc_html_x( 'Export', 'action', 'booking-activities' ); ?>' class='button button-primary button-large'/></div>
 			</div>
 			<p>

@@ -2,8 +2,8 @@
 Contributors: bookingactivities, yoancutillas
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=7EKU434L7NEVC
 Tags: booking, reservation, booking form, woocommerce booking, booking events
-Tested up to: 7.0
-Stable tag: 1.17.1
+Tested up to: 7.1
+Stable tag: 1.18.9
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -211,7 +211,7 @@ Or read the full [features description](https://booking-activities.fr/en/documen
 
 
 = Display user's booking list = 
-*Make sure the user has bookings and he / she is logged in, otherwise it will not show anything* 
+*Make sure the user has bookings and they are logged in, otherwise it will not show anything* 
 
 1. Past this shortcode in any post or page you like: `[bookingactivities_list]`
 2. Go on this post / page frontend, the booking list appears!
@@ -234,7 +234,7 @@ Or read the full [features description](https://booking-activities.fr/en/documen
 = Does this plugin accept reservation online payments? =
 Yes, you can accept payments for bookings through WooCommerce. Booking Activities is perfectly integrated to WooCommerce:
 
-* Booking forms will appears automatically on product pages 
+* Booking forms will appear automatically on product pages 
 * A cart expiration system is implemented to make sure that bookings in the shopping basket won't stay in the basket forever, taking the place of someone else
 * Bookings are automatically validated when the payment is received, or cancelled if not
 * If you change order quantity or state, so do the bookings, and vice versa
@@ -321,9 +321,67 @@ If you don't receive a reply within 48h by email, a technical problem has probab
 
 == Changelog ==
 
+= 1.18.9 - 2026/09/11 =
+* Tweak - Security: Remove "New user role" option from "User data (login / registration)" form fields settings, use bookacti_register_user_data PHP hook instead
+* Tweak - Security: Do not save form values ​​in the redirect URL when navigating back and forth between the booking form page and the login page
+
+= 1.18.8 - 2026/09/11 =
+* Fix - Security: Prevent using trashed or inactive booking form in booking request
+* Fix - Security: Do not allow serialized value when sanitizing text field (bis)
+* Fix - Security: Remove any serialized PHP objects from wp_bookacti_meta table and prevent unserializing PHP objects
+
+= 1.18.7.1 - 2026/08/28 =
+* Fix - Apply bookacti_product_is_activity and bookacti_product_booking_form_id hooks to cached values
+
+= 1.18.7 - 2026/08/28 =
+* Tweak - Booking forms bound to WooCommerce products can no longer be used for direct booking (with their shortcode). You need to change its form action, or to create a separate booking form.
+* Fix - Regression where wrong booking form was loaded on product page with persistent object cache
+
+= 1.18.6 - 2026/08/27 =
+* Tweak - Add new notification tags: {order_id}, {booking_old_event_id} (for reschedule notifications)
+* Dev - Improve functions performance: bookacti_product_is_activity and bookacti_get_product_form_id
+
+= 1.18.5 - 2026/08/03 =
+* Fix - Do not allow serialized value when sanitizing text field for security reasons
+* Lib - Update FullCalendar to 6.1.21
+
+= 1.18.4 - 2026/07/14 =
+* Fix - Caching issue may occur after editing a booking form until object cache is cleared
+
+= 1.18.3 - 2026/06/09 =
+* Fix - Option to display past events may not work depending on the value of other options related to the availability period
+* Fix - PHP warning undefined variable may occur when sending a single notification asynchronously
+
+= 1.18.2 - 2026/06/02 =
+* Feature - Add an option to send notification right away in send booking notification dialog (if async notification is allowed)
+* Tweak - Improve feedback message in send booking notification dialog
+* Fix - JS error when trying to delete a group of events if events have already been deleted
+* Fix - When paying for a Failed WC order containing booking groups, the order may not be marked as Completed and Paid
+* Dev - Add bookacti_send_booking_notification_args hook
+* Dev - Remove unused activity_id column from wp_bookacti_bookings database table
+* Dev - Pass full booking object in bookacti_send_booking_status_change_notification function instead of partial data
+* Dev - Replace bookacti_form_data hook with bookacti_forms_data
+* Dev - Refactor booking form data, all functions using form data has been adapted
+
+= 1.18.1 - 2026/05/27 =
+* Tweak - Add "Total price" column to booking export
+* Fix - Administrators or Shop Managers may not be able to see notifications in multisite installs if they were not super admin
+* Fix - Custom notifications made with Notification Pack add-on may not be migrated after updating to 1.18.0
+* Dev - Improve notification integration with add-ons or third party codes
+
+= 1.18.0 - 2026/05/20 =
+* Notification management improvements - **[See the user-friendly release note](https://booking-activities.fr/en/blog/booking-activities-1-18-improved-notification-management/?utm_source=wp-plugin-page&utm_medium=wordpress&utm_content=readme)**
+* Tweak - Keep form values after being redirected to log in page, when trying to make a booking without account with an email already associated with an account
+* Fix - Backend booking calendar was no longer restricted to Date filter after changing another filter
+* Fix - Backend booking list rows may not expand on small screens
+* Fix - Backend reschedule calendar may be restricted to the original form display period
+* Dev - Migrate notifications data from wp_options to wp_bookacti_notitfications and wp_bookacti_notitfication_channels tables
+* Dev - Refactor most functions and hooks related to notifications, and their parameters
+* Dev - Add database index on "active" columns to improve performances
+
 = 1.17.1 - 2026/03/30 =
 * Tweak - Replace booking calendar settings icon with button in Bookings page
-* Fix - Missing JS dependency for globa-function.min.js
+* Fix - Missing JS dependency for global-function.min.js
 * Fix - Grouped events may appear as available in reschedule booking form
 * Fix - Bookings calendar was not restricted by date on page load when date filters was passed via URL parameters
 * Dev - Add custom_dataset and context booking system attributes to allow third party to override booking system data processing

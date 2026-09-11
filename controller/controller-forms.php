@@ -852,7 +852,7 @@ add_action( 'wp_ajax_nopriv_bookactiSubmitLoginForm', 'bookacti_controller_valid
 /**
  * AJAX Controller - Check if booking form is correct and then book the event, or send the error message
  * @since 1.5.0
- * @version 1.16.42
+ * @version 1.18.8
  */
 function bookacti_controller_validate_booking_form() {
 	$return_array = array(
@@ -871,7 +871,7 @@ function bookacti_controller_validate_booking_form() {
 	// Check form
 	$form_id = ! empty( $_POST[ 'form_id' ] ) ? intval( $_POST[ 'form_id' ] ) : 0;
 	$form = $form_id ? bookacti_get_form_data( $form_id ) : array();
-	if( ! $form_id || ! $form ) {
+	if( ! ( $form && ! empty( $form[ 'active' ] ) && $form[ 'status' ] === 'publish' ) ) {
 		$return_array[ 'error' ] = 'invalid_form_id';
 		$return_array[ 'messages' ][ 'invalid_form_id' ] = esc_html__( 'Invalid form ID.', 'booking-activities' ) . ' ' . esc_html__( 'Please reload the page and try again.', 'booking-activities' );
 		$return_array[ 'message' ] = implode( '</li><li>', $return_array[ 'messages' ] );
@@ -880,6 +880,15 @@ function bookacti_controller_validate_booking_form() {
 	
 	// Send the redirect URL
 	$return_array[ 'redirect_url' ] = $form[ 'redirect_url' ];
+	
+	// Validate form action
+	$form_action_validated = bookacti_validate_form_action( $form_id );
+	$return_array          = array_replace_recursive( $return_array, $form_action_validated );
+	if( $form_action_validated[ 'status' ] !== 'success' ) {
+		$return_array[ 'error' ]   = 'invalid_form_action';
+		$return_array[ 'message' ] = implode( '</li><li>', $return_array[ 'messages' ] );
+		bookacti_send_json( $return_array, 'submit_booking_form' );
+	}
 	
 	// Validate the booking form fields
 	$form_fields_validated = bookacti_validate_form_fields( $form_id );
@@ -1160,7 +1169,7 @@ add_action( 'admin_footer-booking-activities_page_bookacti_forms', 'bookacti_pri
 /**
  * Create a booking form from REQUEST parameters
  * @since 1.5.0
- * @version 1.17.0
+ * @version 1.18.8
  */
 function bookacti_controller_create_form() {
 	if( empty( $_REQUEST[ 'action' ] ) || ( isset( $_REQUEST[ 'action' ] ) && $_REQUEST[ 'action' ] !== 'new' ) ) { return; }
@@ -1169,7 +1178,8 @@ function bookacti_controller_create_form() {
 	$can_create_form = current_user_can( 'bookacti_create_forms' );
 	if( ! $can_create_form ) { esc_html_e( 'You are not allowed to create booking forms.', 'booking-activities' ); exit; }
 	
-	$title = ! empty( $_REQUEST[ 'title' ] ) ? sanitize_text_field( stripslashes( $_REQUEST[ 'title' ] ) ) : '';
+	$title = ! empty( $_REQUEST[ 'title' ] ) && is_string( $_REQUEST[ 'title' ] ) ? sanitize_text_field( stripslashes( $_REQUEST[ 'title' ] ) ) : '';
+	if( is_serialized( $title ) ) { $title = ''; }
 	
 	// Switch to default language
 	$lang_switched = bookacti_switch_locale( bookacti_get_site_default_locale() );
@@ -1179,6 +1189,9 @@ function bookacti_controller_create_form() {
 	if( $lang_switched ) { bookacti_restore_locale(); }
 	
 	if( ! $form_id ) { esc_html_e( 'Error occurs when trying to create the form.', 'booking-activities' ); exit; }
+	
+	// Reset cache
+	wp_cache_delete( 'forms_data', 'bookacti' );
 	
 	// Insert calendar data (if any)
 	if( ! empty( $_REQUEST[ 'calendar_field' ] ) && is_array( $_REQUEST[ 'calendar_field' ] ) ) {
@@ -1201,6 +1214,10 @@ function bookacti_controller_create_form() {
 				// Update calendar metadata
 				if( $field_sanitized_meta ) {
 					bookacti_update_metadata( 'form_field', $field[ 'field_id' ], $field_sanitized_meta );
+					
+					// Reset cache
+					wp_cache_delete( 'form_field_data_' . $field[ 'field_id' ], 'bookacti' );
+					wp_cache_delete( 'form_field_data_' . $field[ 'name' ] . '_' . $form_id, 'bookacti' );
 				}
 			}
 		}
@@ -1218,7 +1235,7 @@ add_action( 'load-booking-activities_page_bookacti_forms', 'bookacti_controller_
 /**
  * AJAX Controller - Update a booking form
  * @since 1.5.0
- * @version 1.16.2
+ * @version 1.18.8
  */
 function bookacti_controller_update_form() {
 	// Check nonce and capabilities
@@ -1230,9 +1247,11 @@ function bookacti_controller_update_form() {
 	if( ! $is_allowed ) { bookacti_send_json_not_allowed( 'update_form' ); }
 	
 	$was_active     = ! empty( $_REQUEST[ 'is_active' ] );
-	$form_title     = ! empty( $_REQUEST[ 'form_title' ] ) ? sanitize_text_field( stripslashes( $_REQUEST[ 'form_title' ] ) ) : '';
+	$form_title     = ! empty( $_REQUEST[ 'form_title' ] ) && is_string( $_REQUEST[ 'form_title' ] ) ? sanitize_text_field( stripslashes( $_REQUEST[ 'form_title' ] ) ) : '';
 	$managers_array = isset( $_REQUEST[ 'form-managers' ] ) ? bookacti_ids_to_array( $_REQUEST[ 'form-managers' ] ) : array();
 	$form_managers  = bookacti_format_form_managers( $managers_array );
+	
+	if( is_serialized( $form_title ) ) { $form_title = ''; }
 	
 	// Update author ID (Administrators only)
 	$user_id = -1;
@@ -1252,6 +1271,9 @@ function bookacti_controller_update_form() {
 	// Update Managers
 	bookacti_update_managers( 'form', $form_id, $form_managers );
 	
+	// Reset cache
+	wp_cache_delete( 'forms_data', 'bookacti' );
+	
 	do_action( 'bookacti_form_updated', $form_id );
 	
 	$message = ! $was_active ? esc_html__( 'The booking form is published.', 'booking-activities' ) : esc_html__( 'The booking form has been updated.', 'booking-activities' );
@@ -1263,7 +1285,7 @@ add_action( 'wp_ajax_bookactiUpdateForm', 'bookacti_controller_update_form' );
 /**
  * Duplicate a booking form
  * @since 1.7.18
- * @version 1.16.47
+ * @version 1.18.4
  */
 function bookacti_controller_duplicate_form() {
 	if( empty( $_REQUEST[ 'form_id' ] ) || empty( $_REQUEST[ 'action' ] ) || empty( $_REQUEST[ 'page' ] ) ) { return; }
@@ -1360,6 +1382,9 @@ function bookacti_controller_duplicate_form() {
 	
 	if( $lang_switched ) { bookacti_restore_locale(); }
 	
+	// Reset cache
+	wp_cache_delete( 'forms_data', 'bookacti' );
+	
 	// Allow plugins to hook here
 	do_action( 'bookacti_form_duplicated', $form_id, $original_form_id );
 	
@@ -1374,7 +1399,7 @@ add_action( 'all_admin_notices', 'bookacti_controller_duplicate_form', 10 );
 /**
  * Trash / Remove / Restore a booking form according to URL parameters and display an admin notice to feedback
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.18.4
  */
 function bookacti_controller_remove_form() {
 	if( empty( $_REQUEST[ 'form_id' ] ) || empty( $_REQUEST[ 'action' ] ) || empty( $_REQUEST[ 'page' ] ) ) { return; }
@@ -1413,6 +1438,9 @@ function bookacti_controller_remove_form() {
 		}
 		
 		if( $removed ) {
+			// Reset cache
+			wp_cache_delete( 'forms_data', 'bookacti' );
+			
 			do_action( 'bookacti_form_removed', $form_id );
 			
 			$notice[ 'type' ] = 'success';
@@ -1435,6 +1463,9 @@ function bookacti_controller_remove_form() {
 		$restored = bookacti_activate_form( $form_id );
 		
 		if( $restored ) {
+			// Reset cache
+			wp_cache_delete( 'forms_data', 'bookacti' );
+			
 			do_action( 'bookacti_form_restored', $form_id );
 			
 			$notice[ 'type' ] = 'success';
@@ -1454,7 +1485,7 @@ add_action( 'all_admin_notices', 'bookacti_controller_remove_form', 10 );
 /**
  * AJAX Controller - Update form meta
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.18.4
  */
 function bookacti_controller_update_form_meta() {
 	$form_id = intval( $_POST[ 'form_id' ] );
@@ -1476,7 +1507,10 @@ function bookacti_controller_update_form_meta() {
 	// Update form metadata
 	$updated = bookacti_update_metadata( 'form', $form_id, $form_meta );
 	if( $updated === false ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated' ), 'update_form_meta' ); }
-
+	
+	// Reset cache
+	wp_cache_delete( 'forms_data', 'bookacti' );
+	
 	do_action( 'bookacti_form_meta_updated', $form_id );
 	
 	// Get form data
@@ -1499,7 +1533,7 @@ add_action( 'wp_ajax_bookactiUpdateFormMeta', 'bookacti_controller_update_form_m
 /**
  * AJAX Controller - Insert a form field
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.18.4
  */
 function bookacti_controller_insert_form_field() {
 	// Check nonce
@@ -1548,6 +1582,8 @@ function bookacti_controller_insert_form_field() {
 	$field_order[] = $field_id;
 	bookacti_update_metadata( 'form', $form_id, array( 'field_order' => $field_order ) );
 	
+	// Reset cache
+	wp_cache_delete( 'forms_data', 'bookacti' );
 	wp_cache_delete( 'form_fields_' . $form_id, 'bookacti' );
 	wp_cache_delete( 'form_fields_data_' . $form_id, 'bookacti' );
 	wp_cache_delete( 'form_fields_order_' . $form_id, 'bookacti' );
@@ -1573,7 +1609,7 @@ add_action( 'wp_ajax_bookactiInsertFormField', 'bookacti_controller_insert_form_
 /**
  * AJAX Controller - Remove a form field
  * @since 1.5.0
- * @version 1.14.0
+ * @version 1.18.4
  */
 function bookacti_controller_remove_form_field() {
 	$field_id = intval( $_POST[ 'field_id' ] );
@@ -1593,7 +1629,8 @@ function bookacti_controller_remove_form_field() {
 
 	if( $removed === false ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated' ), 'remove_form_field' ); }
 
-	// Remove cache
+	// Reset cache
+	wp_cache_delete( 'forms_data', 'bookacti' );
 	wp_cache_delete( 'form_fields_' . $field[ 'form_id' ], 'bookacti' );
 	wp_cache_delete( 'form_fields_data_' . $field[ 'form_id' ], 'bookacti' );
 	wp_cache_delete( 'form_field_data_' . $field_id, 'bookacti' );
@@ -1624,7 +1661,7 @@ add_action( 'wp_ajax_bookactiRemoveFormField', 'bookacti_controller_remove_form_
 /**
  * AJAX Controller - Save form field order
  * @since 1.5.0
- * @version 1.15.5
+ * @version 1.18.4
  */
 function bookacti_controller_save_form_field_order() {
 	$form_id = intval( $_POST[ 'form_id' ] );
@@ -1640,6 +1677,7 @@ function bookacti_controller_save_form_field_order() {
 	$updated	 = bookacti_update_metadata( 'form', $form_id, array( 'field_order' => $field_order ) );
 	if( $updated === false ) { bookacti_send_json( array( 'status' => 'failed', 'error' => 'not_updated' ), 'save_form_field_order' ); }
 	
+	wp_cache_delete( 'forms_data', 'bookacti' );
 	wp_cache_delete( 'form_fields_order_' . $form_id, 'bookacti' );
 	
 	do_action( 'bookacti_form_field_order_updated', $form_id, $field_order );

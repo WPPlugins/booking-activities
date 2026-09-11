@@ -1245,7 +1245,7 @@ function bookacti_wc_validate_order_item_bookings_new_quantity( $order_item_book
 /**
  * Update bookings attached to all order items
  * @since 1.9.0
- * @version 1.16.45
+ * @version 1.18.2
  * @param int|WC_Order $order_id
  * @param array $new_data
  * @param array $where
@@ -1259,7 +1259,7 @@ function bookacti_wc_update_order_items_bookings( $order_id, $new_data, $where =
 	if( ! $order || ! $new_data ) { return $updated; }
 	
 	$default_args = array( 'context' => 'wc_order_status_changed' );
-	$args         = wp_parse_args( $args, $default_args );
+	$args         = array_merge( $default_args, $args );
 	
 	// Sanitize where clauses
 	$in__order_item_id    = ! empty( $where[ 'in__order_item_id' ] ) ? array_map( 'intval', $where[ 'in__order_item_id' ] ) : array();
@@ -1310,7 +1310,7 @@ function bookacti_wc_update_order_items_bookings( $order_id, $new_data, $where =
 				$is_updated1    = bookacti_update_booking_group_bookings( $sanitized_data );
 				$is_updated2    = bookacti_update_booking_group( $sanitized_data );
 				$is_updated     = $is_updated1 || $is_updated2;
-			
+				
 				$old_group_quantity = ! empty( $item_booking[ 'booking_group' ]->quantity ) ? intval( $item_booking[ 'booking_group' ]->quantity ) : intval( $item_booking[ 'bookings' ][ 0 ]->quantity );
 				$new_group_quantity = $sanitized_data[ 'quantity' ] > 0 ? $sanitized_data[ 'quantity' ] : 0;
 
@@ -1932,39 +1932,6 @@ function bookacti_display_product_selectbox( $raw_args = array() ) {
 
 
 /**
- * Tell if the product is activity or has variations that are activities
- * @version 1.16.48
- * @param WC_Product|int $product
- * @return boolean
- */
-function bookacti_product_is_activity( $product ) {
-	// Get product or variation from ID
-	if( ! is_object( $product ) ) {
-		$product_id = intval( $product );
-		$product    = wc_get_product( $product_id );
-		if( ! $product ) { return false; }
-	}
-
-	$is_activity = false;
-	
-	if( is_a( $product, 'WC_Product_Variation' ) ) {
-		$is_activity = $product->get_meta( 'bookacti_variable_is_activity' ) === 'yes';
-	}
-	else if( is_a( $product, 'WC_Product_Variable' ) ) {
-		$variations = $product->get_available_variations();
-		foreach( $variations as $variation ) {
-			if( ! empty( $variation[ 'bookacti_is_activity' ] ) ) { $is_activity = true; break; }
-		}
-	}
-	else if( ! $product->is_type( 'grouped' ) && ! $product->is_type( 'external' ) ) {
-		$is_activity = $product->get_meta( '_bookacti_is_activity' ) === 'yes';
-	}
-
-	return apply_filters( 'bookacti_product_is_activity', $is_activity, $product );
-}
-
-
-/**
  * Find matching product variation
  * @since 1.5.0
  * @version 1.14.0
@@ -2027,28 +1994,104 @@ function bookacti_get_product_default_attributes( $product ) {
 
 
 /**
- * Get the form ID bound to a product / variation
- * @since 1.9.0
- * @version 1.15.17
- * @param int $product_id
- * @param boolean $is_variation
- * @return int
+ * Check if a product is activity or has at least one available variation that is activity
+ * @version 1.18.7.1
+ * @param WC_Product|int $product
+ * @return boolean
  */
-function bookacti_get_product_form_id( $product_id, $is_variation = 'check' ) {
-	$form_id = 0;
-	$product = wc_get_product( $product_id );
+function bookacti_product_is_activity( $product ) {
+	$is_activity = false;
 	
-	if( $product ) {
-		// Check if the product is simple or a variation
-		if( $is_variation === 'check' ) {
-			$is_variation = $product->get_type() === 'variation';
-		}
-		
-		$meta_key = $is_variation ? 'bookacti_variable_form' : '_bookacti_form';
-		$form_id  = $product->get_meta( $meta_key );
+	// Get product or variation from ID
+	if( is_numeric( $product ) ) {
+		$product = wc_get_product( $product );
 	}
 	
-	return apply_filters( 'bookacti_product_booking_form_id', intval( $form_id ), $product_id, $is_variation );
+	if( is_a( $product, 'WC_Product' ) ) {
+		$product_id = $product->get_id();
+		
+		$cache = wp_cache_get( 'product_is_activity_' . $product_id, 'bookacti_wc' );
+		if( $cache !== false ) {
+			$is_activity = intval( $cache ) ? true : false;
+		}
+		
+		else {
+			if( is_a( $product, 'WC_Product_Variation' ) ) {
+				$is_activity = $product->get_meta( 'bookacti_variable_is_activity' ) === 'yes';
+			}
+			else if( is_a( $product, 'WC_Product_Variable' ) ) {
+				$is_activity = bookacti_variable_product_is_activity( $product_id ) ? true : false;
+			}
+			else if( ! $product->is_type( 'grouped' ) && ! $product->is_type( 'external' ) ) {
+				$is_activity = $product->get_meta( '_bookacti_is_activity' ) === 'yes';
+			}
+
+			wp_cache_set( 'product_is_activity_' . $product_id, $is_activity ? 1 : 0, 'bookacti_wc' );
+		}
+	}
+
+	return apply_filters( 'bookacti_product_is_activity', $is_activity, $product );
+}
+
+
+/**
+ * Get the form ID bound to a product / variation
+ * @since 1.9.0
+ * @version 1.18.7.1
+ * @param WC_Product|int $product
+ * @param boolean $check_variations
+ * @return int
+ */
+function bookacti_get_product_form_id( $product, $check_variations = false ) {
+	$form_id = 0;
+	if( is_numeric( $product ) ) {
+		$product = wc_get_product( $product );
+	}
+	
+	if( is_a( $product, 'WC_Product' ) ) {
+		if( is_a( $product, 'WC_Product_Variable' ) && ! $check_variations ) {
+			$form_id = 0;
+		}
+		
+		else {
+			$product_id = $product->get_id();
+
+			$cache = wp_cache_get( 'product_form_id_' . $product_id, 'bookacti_wc' );
+			if( $cache !== false ) {
+				$form_id = intval( $cache );
+			}
+
+			else {
+				if( is_a( $product, 'WC_Product_Variation' ) ) {
+					$form_id = intval( $product->get_meta( 'bookacti_variable_form' ) );
+				}
+				else if( is_a( $product, 'WC_Product_Variable' ) ) {
+					$form_id = bookacti_get_variable_product_form_id( $product_id );
+				}
+				else if( ! $product->is_type( 'grouped' ) && ! $product->is_type( 'external' ) ) {
+					$form_id = intval( $product->get_meta( '_bookacti_form' ) );
+				}
+
+				wp_cache_set( 'product_form_id_' . $product_id, $form_id, 'bookacti_wc' );
+			}
+		}
+	}
+	
+	return apply_filters( 'bookacti_product_booking_form_id', $form_id, $product, $check_variations );
+}
+
+
+/**
+ * Get product / variation IDs bound to the booking form
+ * @since 1.18.7
+ * @param int $form_id
+ * @return array
+ */
+function bookacti_wc_get_booking_form_product_ids( $form_id ) {
+	$product_ids_by_form = bookacti_wc_get_booking_forms_product_ids();
+	$product_ids         = ! empty( $product_ids_by_form[ $form_id ] ) ? bookacti_ids_to_array( $product_ids_by_form[ $form_id ] ) : array();
+	
+	return apply_filters( 'bookacti_wc_booking_form_product_ids', $product_ids, $form_id );
 }
 
 

@@ -338,7 +338,7 @@ add_filter( 'woocommerce_product_data_tabs', 'bookacti_create_activity_tab', 10,
 
 /**
  * Content of the activity tab
- * @version 1.15.17
+ * @version 1.18.2
  * @global WP_Post $post
  */
 function bookacti_activity_tab_content() {
@@ -349,7 +349,7 @@ function bookacti_activity_tab_content() {
 		<div class='options_group'>
 			<?php
 				$form_id_key    = '_bookacti_form'; 
-				$forms          = bookacti_get_forms( bookacti_format_form_filters( array( 'active' => 1 ) ) );
+				$forms          = bookacti_get_forms_data();
 				$current_form   = $product->get_meta( $form_id_key );
 				$can_edit_forms = current_user_can( 'bookacti_edit_forms' );
 			?>
@@ -365,13 +365,13 @@ function bookacti_activity_tab_content() {
 						<?php if( $can_edit_forms ) { echo 'style="margin-right:10px;"'; } ?> >
 				<?php
 					$forms_nb = 0;
-					foreach( $forms as $form ) {
+					foreach( $forms as $form_id => $form ) {
 						// If the user is not allowed to manage this form, do not display it at all
-						if( ! bookacti_user_can_manage_form( $form->id ) ) { continue; }
+						if( ! bookacti_user_can_manage_form( $form_id ) ) { continue; }
 						++$forms_nb;
 						?>
-						<option value='<?php echo esc_attr( $form->id ); ?>' <?php echo selected( $form->id, $current_form, true ); ?>>
-							<?php echo ! empty( $form->title ) ? esc_html( apply_filters( 'bookacti_translate_text', $form->title ) ) : sprintf( esc_html__( 'Form #%d', 'booking-activities' ), $form->id ); ?>
+						<option value='<?php echo esc_attr( $form_id ); ?>' <?php echo selected( $form_id, $current_form, true ); ?>>
+							<?php echo $form[ 'title' ] ? esc_html( $form[ 'title' ] ) : sprintf( esc_html__( 'Form #%d', 'booking-activities' ), $form_id ); ?>
 						</option>
 						<?php
 					}
@@ -407,18 +407,24 @@ add_action( 'woocommerce_product_data_panels', 'bookacti_activity_tab_content' )
 
 /**
  * Save custom activity product type and activity tab content
- * @version 1.15.17
+ * @version 1.18.7
  * @param WC_Product $product
  */
 function bookacti_save_custom_product_type_and_tab_content( $product ) { 
-	$is_activity = ! empty( $_POST['_bookacti_is_activity'] ) ? 'yes' : 'no';
+	$is_activity = ! empty( $_POST[ '_bookacti_is_activity' ] ) ? 'yes' : 'no';
 	$product->update_meta_data( '_bookacti_is_activity', sanitize_text_field( $is_activity ) );
-
-	if( isset( $_POST['_bookacti_form'] ) ) {
-		$product->update_meta_data( '_bookacti_form', intval( $_POST['_bookacti_form'] ) );
+	
+	if( isset( $_POST[ '_bookacti_form' ] ) ) {
+		$product->update_meta_data( '_bookacti_form', intval( $_POST[ '_bookacti_form' ] ) );
 	}
+	
+	// Delete cache
+	wp_cache_delete( 'product_form_id_' . $product->get_id(), 'bookacti_wc' );
+	wp_cache_delete( 'product_is_activity_' . $product->get_id(), 'bookacti_wc' );
+	wp_cache_delete( 'booking_forms_product_ids', 'bookacti_wc' );
 }
 add_action( 'woocommerce_admin_process_product_object', 'bookacti_save_custom_product_type_and_tab_content', 10, 1 ); 
+
 
 
 
@@ -455,7 +461,7 @@ add_action( 'woocommerce_variation_options', 'bookacti_add_variation_option', 10
 
 /**
  * Add custom fields for activity variation product type
- * @version 1.15.17
+ * @version 1.18.2
  * @param int $loop
  * @param array $variation_data
  * @param WP_Post $post
@@ -463,7 +469,7 @@ add_action( 'woocommerce_variation_options', 'bookacti_add_variation_option', 10
 function bookacti_add_variation_fields( $loop, $variation_data, $post ) {
 	$variation      = wc_get_product( $post );
 	$form_id_key    = 'bookacti_variable_form'; 
-	$forms          = bookacti_get_forms( bookacti_format_form_filters( array( 'active' => 1 ) ) );
+	$forms          = bookacti_get_forms_data();
 	$current_form   = $variation->get_meta( $form_id_key );
 	$can_edit_forms = current_user_can( 'bookacti_edit_forms' );
 
@@ -484,13 +490,13 @@ function bookacti_add_variation_fields( $loop, $variation_data, $post ) {
 					<?php if( $can_edit_forms ) { echo 'style="margin-right:10px;"'; } ?>>
 				<?php
 				$forms_nb = 0;
-				foreach( $forms as $form ) {
+				foreach( $forms as $form_id => $form ) {
 					// If the user is not allowed to manage this form, do not display it at all
-					if( ! bookacti_user_can_manage_form( $form->id ) ) { continue; }
+					if( ! bookacti_user_can_manage_form( $form_id ) ) { continue; }
 					++$forms_nb;
 					?>
-					<option value='<?php echo esc_attr( $form->id ); ?>' <?php echo selected( $form->id, $current_form, true ); ?>>
-						<?php echo ! empty( $form->title ) ? esc_html( apply_filters( 'bookacti_translate_text', $form->title ) ) : sprintf( esc_html__( 'Form #%d', 'booking-activities' ), $form->id ); ?>
+					<option value='<?php echo esc_attr( $form_id ); ?>' <?php echo selected( $form_id, $current_form, true ); ?>>
+						<?php echo $form[ 'title' ] ? esc_html( $form[ 'title' ] ) : sprintf( esc_html__( 'Form #%d', 'booking-activities' ), $form_id ); ?>
 					</option>
 					<?php
 				}
@@ -524,21 +530,26 @@ add_action( 'woocommerce_product_after_variable_attributes', 'bookacti_add_varia
 
 /**
  * Save custom variation product
- * @version 1.15.17
+ * @version 1.18.7
  * @param WC_Product_Variation $variation
  * @param int $i
  */
 function bookacti_save_variation_option( $variation, $i ) {
 	// Save 'is_activity' checkbox
 	if( isset( $_POST[ 'bookacti_variable_is_activity' ][ $i ] ) ) {
-		$variable_is_activity = $_POST[ 'bookacti_variable_is_activity' ][ $i ] === 'yes' ? 'yes' : 'no';
-		$variation->update_meta_data( 'bookacti_variable_is_activity', $variable_is_activity );
+		$variation_is_activity = $_POST[ 'bookacti_variable_is_activity' ][ $i ] === 'yes' ? 'yes' : 'no';
+		$variation->update_meta_data( 'bookacti_variable_is_activity', $variation_is_activity );
 	}
 	// Save form
 	if( isset( $_POST[ 'bookacti_variable_form' ][ $i ] ) ) {
-		$variable_form = intval( $_POST[ 'bookacti_variable_form' ][ $i ] );
-		$variation->update_meta_data( 'bookacti_variable_form', $variable_form );
+		$variation_form_id = intval( $_POST[ 'bookacti_variable_form' ][ $i ] );
+		$variation->update_meta_data( 'bookacti_variable_form', $variation_form_id );
 	}
+	
+	// Delete cache
+	wp_cache_delete( 'product_form_id_' . $variation->get_id(), 'bookacti_wc' );
+	wp_cache_delete( 'product_is_activity_' . $variation->get_id(), 'bookacti_wc' );
+	wp_cache_delete( 'booking_forms_product_ids', 'bookacti_wc' );
 }
 add_action( 'woocommerce_admin_process_variation_object', 'bookacti_save_variation_option', 10, 2 );
 
@@ -616,7 +627,7 @@ add_filter( 'woocommerce_settings_pages', 'bookacti_wc_settings_page_endpoint_op
 
 /**
  * Set Booking Activities roles and capabilities related to WooCommerce
- * @version 1.8.0
+ * @version 1.18.0
  */
 function bookacti_set_role_and_cap_for_woocommerce() {
 	$shop_manager = get_role( 'shop_manager' );
@@ -625,6 +636,7 @@ function bookacti_set_role_and_cap_for_woocommerce() {
 		$shop_manager->add_cap( 'bookacti_manage_bookings' );
 		$shop_manager->add_cap( 'bookacti_manage_templates' );
 		$shop_manager->add_cap( 'bookacti_manage_forms' );
+		$shop_manager->add_cap( 'bookacti_manage_notifications' );
 		$shop_manager->add_cap( 'bookacti_manage_booking_activities_settings' );
 		$shop_manager->add_cap( 'bookacti_read_templates' );
 		$shop_manager->add_cap( 'bookacti_create_templates' );
@@ -638,6 +650,7 @@ function bookacti_set_role_and_cap_for_woocommerce() {
 		$shop_manager->add_cap( 'bookacti_create_forms' );
 		$shop_manager->add_cap( 'bookacti_edit_forms' );
 		$shop_manager->add_cap( 'bookacti_delete_forms' );
+		$shop_manager->add_cap( 'bookacti_edit_notifications' );
 	}
 }
 add_action( 'bookacti_set_capabilities', 'bookacti_set_role_and_cap_for_woocommerce' );
@@ -657,7 +670,7 @@ add_action( 'wp_roles_init', 'bookacti_unset_role_and_cap_for_woocommerce_on_woo
 
 /**
  * Unset Booking Activities roles and capabilities related to WooCommerce
- * @version 1.8.0
+ * @version 1.18.0
  */
 function bookacti_unset_role_and_cap_for_woocommerce() {
 	$shop_manager = get_role( 'shop_manager' );
@@ -666,6 +679,7 @@ function bookacti_unset_role_and_cap_for_woocommerce() {
 		$shop_manager->remove_cap( 'bookacti_manage_bookings' );
 		$shop_manager->remove_cap( 'bookacti_manage_templates' );
 		$shop_manager->remove_cap( 'bookacti_manage_forms' );
+		$shop_manager->remove_cap( 'bookacti_manage_notifications' );
 		$shop_manager->remove_cap( 'bookacti_manage_booking_activities_settings' );
 		$shop_manager->remove_cap( 'bookacti_read_templates' );
 		$shop_manager->remove_cap( 'bookacti_create_templates' );
@@ -679,6 +693,7 @@ function bookacti_unset_role_and_cap_for_woocommerce() {
 		$shop_manager->remove_cap( 'bookacti_create_forms' );
 		$shop_manager->remove_cap( 'bookacti_edit_forms' );
 		$shop_manager->remove_cap( 'bookacti_delete_forms' );
+		$shop_manager->remove_cap( 'bookacti_edit_notifications' );
 	}
 }
 add_action( 'bookacti_unset_capabilities', 'bookacti_unset_role_and_cap_for_woocommerce' );
@@ -725,3 +740,4 @@ function bookacti_bypass_checks_for_shop_managers( $true, $user_id = 0 ) {
 add_filter( 'bookacti_bypass_template_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );
 add_filter( 'bookacti_bypass_activity_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );
 add_filter( 'bookacti_bypass_form_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );
+add_filter( 'bookacti_bypass_notification_managers_check', 'bookacti_bypass_checks_for_shop_managers', 10, 2 );

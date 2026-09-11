@@ -2,7 +2,7 @@
 /**
  * Form editor dialogs
  * @since 1.5.0
- * @version 1.17.0
+ * @version 1.18.9
  */
 
 // Exit if accessed directly
@@ -73,26 +73,26 @@ foreach( $fields_default as $field_name => $field_data ) {
 		?>
 		<div id='bookacti-form-meta-dialog-lang-switcher' class='bookacti-lang-switcher' ></div>
 		<div>
-			<label for='bookacti-form-meta-id'><?php esc_html_e( 'ID', 'booking-activities' ); ?></label>
+			<label for='bookacti-form-css_id'><?php esc_html_e( 'ID', 'booking-activities' ); ?></label>
 			<?php 
 				$args = array(
 					'type'  => 'text',
-					'name'  => 'id',
-					'id'    => 'bookacti-form-meta-id',
-					'value' => ! empty( $form_edit[ 'id' ] ) ? $form_edit[ 'id' ] : '',
+					'name'  => 'css_id',
+					'id'    => 'bookacti-form-css_id',
+					'value' => ! empty( $form_edit[ 'css_id' ] ) ? $form_edit[ 'css_id' ] : '',
 					'tip'   => esc_html__( 'Set the form CSS id. Leave this empty if you display this form multiple times on the same page.', 'booking-activities' )
 				);
 				bookacti_display_field( $args );
 			?>
 		</div>
 		<div>
-			<label for='bookacti-form-meta-class'><?php esc_html_e( 'Class', 'booking-activities' ); ?></label>
+			<label for='bookacti-form-css_class'><?php esc_html_e( 'Class', 'booking-activities' ); ?></label>
 			<?php 
 				$args = array(
 					'type'  => 'text',
-					'name'  => 'class',
-					'id'    => 'bookacti-form-meta-class',
-					'value' => ! empty( $form_edit[ 'class' ] ) ? $form_edit[ 'class' ] : '',
+					'name'  => 'css_class',
+					'id'    => 'bookacti-form-css_class',
+					'value' => ! empty( $form_edit[ 'css_class' ] ) ? $form_edit[ 'css_class' ] : '',
 					'tip'   => esc_html__( 'Set the form CSS classes. Leave an empty space between each class.', 'booking-activities' )
 				);
 				bookacti_display_field( $args );
@@ -135,7 +135,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		$calendar_field_edit = $calendar_field_id && ! empty( $form_fields_edit[ $calendar_field_id ] ) ? $form_fields_edit[ $calendar_field_id ] : ( ! empty( $fields_default[ 'calendar' ] ) ? $fields_default[ 'calendar' ] : array() );
 		
 		// Fill the array of tabs with their label, callback for content and display order
-		$calendar_tabs = apply_filters( 'bookacti_form_field_calendar_dialog_tabs', array (
+		$calendar_tabs = apply_filters( 'bookacti_form_field_calendar_dialog_tabs', array(
 			array( 
 				'label'      => esc_html__( 'Filters', 'booking-activities' ),
 				'id'         => 'filters',
@@ -863,7 +863,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		/**
 		 * Display the content of the "Register" tab of the "Login" dialog
 		 * @since 1.5.0
-		 * @version 1.9.0
+		 * @version 1.18.9
 		 * @param array $params
 		 */
 		function bookacti_fill_login_dialog_register_tab( $params ) {
@@ -912,30 +912,6 @@ foreach( $fields_default as $field_name => $field_data ) {
 						'id'    => 'bookacti-send-new-account-email',
 						'value' => 0,
 						'tip'   => esc_html__( 'Whether to automatically send an email to the user if the user has created an account with the booking form.', 'booking-activities' )
-					);
-					bookacti_display_field( $args );
-				?>
-			</div>
-			<div class='bookacti-hidden-field'>
-				<label for='bookacti-new-user-role'>
-					<?php /* translators: Option name corresponding to this description: Choose a role to give to a user who has registered while booking an event with this form.  */ 
-					esc_html_e( 'New user role', 'booking-activities' ); ?>
-				</label>
-				<?php 
-					// Get roles options
-					$roles = get_editable_roles();
-					$roles_options = array( 'default' => esc_html__( 'Default role', 'booking-activities' ) );
-					foreach( $roles as $role_id => $role ) { $roles_options[ $role_id ] = $role[ 'name' ]; }
-
-					$args = array(
-						'type'    => 'select',
-						'name'    => 'new_user_role',
-						'id'      => 'bookacti-new-user-role',
-						'options' => $roles_options,
-						'value'   => 'default',
-						'tip'     => esc_html__( 'Choose a role to give to a user who has registered while booking an event with this form.', 'booking-activities' )
-						          /* translators: %1$s = "Default role". %2$s = link to "New User Default Role". */
-						          . ' ' . sprintf( esc_html__( 'Select "%1$s" to use the "%2$s" option in Wordpress General settings.', 'booking-activities' ), esc_html__( 'Default role', 'booking-activities' ), '<a href="' . admin_url( 'options-general.php' ) . '">' . esc_html__( 'New User Default Role' ) . '</a>' )
 					);
 					bookacti_display_field( $args );
 				?>
@@ -1227,7 +1203,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 		<div>
 			<p><strong><?php esc_html_e( 'Secret address in iCal format', 'booking-activities' ); ?></strong></p>
 			<div class='bookacti_export_url'>
-				<div class='bookacti_export_url_field'><input type='text' id='bookacti_export_events_url_secret' data-value='<?php echo $ical_url; ?>' value='<?php echo $ical_url; ?>' readonly onfocus='this.select();'/></div>
+				<div class='bookacti_export_url_field'><input type='text' id='bookacti_export_events_url_secret' data-value='<?php echo $ical_url; ?>' value='<?php echo $ical_url; ?>' readonly onfocus='this.select(); document.execCommand("Copy");'/></div>
 				<div class='bookacti_export_button'><input type='button' value='<?php echo esc_attr_x( 'Export', 'action', 'booking-activities' ); ?>' class='button button-primary button-large'/></div>
 			</div>
 			<p>
@@ -1276,7 +1252,7 @@ foreach( $fields_default as $field_name => $field_data ) {
 	<h4><?php esc_html_e( 'Integrate in a post, page, or text widget', 'booking-activities' ) ?></h4>
 	<p><em><label for='bookacti-login-form-shortcode'><?php esc_html_e( 'Copy this shortcode and paste it into your post, page, or text widget content:', 'booking-activities' ); ?></label></em></p>
 	<p class='shortcode wp-ui-highlight'>
-		<input type='text' id='bookacti-login-form-shortcode' onfocus='this.select();' readonly='readonly' class='large-text code' value='<?php echo esc_attr( '[bookingactivities_login form="' . $form_id . '" redirect_url=""]' ); ?>' />
+		<input type='text' id='bookacti-login-form-shortcode' onfocus='this.select(); document.execCommand("Copy");' readonly='readonly' class='large-text code' value='<?php echo esc_attr( '[bookingactivities_login form="' . $form_id . '" redirect_url=""]' ); ?>' />
 	</p>
 </div>
 
