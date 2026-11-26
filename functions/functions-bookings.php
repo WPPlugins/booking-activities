@@ -1130,7 +1130,7 @@ function bookacti_booking_status_can_be_changed_to( $booking, $new_status, $is_f
 /**
  * Check if a booking quantity can be changed
  * @since 1.9.0
- * @version 1.14.0
+ * @version 1.19.7
  * @param object $booking
  * @param int $new_quantity 
  * @return boolean
@@ -1171,9 +1171,10 @@ function bookacti_booking_quantity_can_be_changed( $booking, $new_quantity = 'cu
 	// Feedback the error code and message
 	$response = array( 'status' => 'failed', 'messages' => array() );
 	if( ! $is_qty_inf_to_avail ) {
+		/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 		$response[ 'messages' ][ 'qty_sup_to_avail' ] = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, 'booking-activities' ) ), $new_quantity, $title . ' (' . $dates . ')' )
-			/* translators: %1$s is the number of available places */
-			. ' ' . sprintf( esc_html( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $is_active ? $params[ 'availability' ] + $booking->quantity : $params[ 'availability' ], 'booking-activities' ) ), $is_active ? $params[ 'availability' ] + $booking->quantity : $params[ 'availability' ] )
+			/* translators: %s is the number of available places */
+			. ' ' . sprintf( esc_html( _n( 'but only %s is available on this time slot.', 'but only %s are available on this time slot. ', $is_active ? $params[ 'availability' ] + $booking->quantity : $params[ 'availability' ], 'booking-activities' ) ), $is_active ? $params[ 'availability' ] + $booking->quantity : $params[ 'availability' ] )
 			. ' ' . esc_html__( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 		$response[ 'availability' ] = $params[ 'availability' ];
 	}
@@ -1187,10 +1188,11 @@ function bookacti_booking_quantity_can_be_changed( $booking, $new_quantity = 'cu
 			/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
 			$response[ 'messages' ][ 'qty_inf_to_min' ] .= ' ' . sprintf( esc_html__( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
 		}	
-		/* translators: %1$s is a variable quantity. */
-		$response[ 'messages' ][ 'qty_inf_to_min' ] .= $min_quantity - $qty_already_booked_with_other_bookings > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %1$s.', 'booking-activities' ), $min_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
+		/* translators: %s = quantity (integer). */
+		$response[ 'messages' ][ 'qty_inf_to_min' ] .= $min_quantity - $qty_already_booked_with_other_bookings > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %s.', 'booking-activities' ), $min_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 	}
 	if( ! $is_qty_inf_to_max ) {
+		/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 		$response[ 'messages' ][ 'qty_sup_to_max' ] = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, 'booking-activities' ) ), $new_quantity, $title . ' (' . $dates . ')' );
 		if( $qty_already_booked_with_other_bookings ) {
 			/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
@@ -1199,8 +1201,8 @@ function bookacti_booking_quantity_can_be_changed( $booking, $new_quantity = 'cu
 			/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
 			$response[ 'messages' ][ 'qty_sup_to_max' ] .= ' ' . sprintf( esc_html__( 'but the maximum number of reservations allowed per user is %1$s.', 'booking-activities' ), $max_quantity );
 		}
-		/* translators: %1$s is a variable quantity. */
-		$response[ 'messages' ][ 'qty_sup_to_max' ] .= $max_quantity - $qty_already_booked_with_other_bookings > 0  ? ' ' . sprintf( esc_html__( 'Please choose another event or decrease the quantity to %1$s.', 'booking-activities' ), $max_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
+		/* translators: %s = quantity (integer). */
+		$response[ 'messages' ][ 'qty_sup_to_max' ] .= $max_quantity - $qty_already_booked_with_other_bookings > 0  ? ' ' . sprintf( esc_html__( 'Please choose another event or decrease the quantity to %s.', 'booking-activities' ), $max_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 	}
 	if( ! $is_users_inf_to_max ) {
 		/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" has reached the maximum number of users allowed. */
@@ -1463,7 +1465,7 @@ function bookacti_booking_group_status_can_be_changed_to( $booking_group, $group
 /**
  * Check if a booking group quantity can be changed
  * @since 1.9.0
- * @version 1.15.7
+ * @version 1.19.7
  * @param array $bookings
  * @param int $new_quantity
  * @param string $context
@@ -1488,7 +1490,9 @@ function bookacti_booking_group_quantity_can_be_changed( $bookings, $new_quantit
 		if( ! $is_active )                                        { $is_active   = apply_filters( 'bookacti_booking_quantity_check_is_active', $booking->active, $booking, $new_quantity ); }
 	}
 	if( $new_quantity === 'current' ) { $new_quantity = $quantity; }
-	if( ! $title ) { $title = sprintf( esc_html__( 'Booking group #%d', 'booking-activities' ), $group_id ); }
+	
+	/* translators: %s = Booking group ID (integer) */
+	if( ! $title ) { $title = sprintf( esc_html__( 'Booking group #%s', 'booking-activities' ), $group_id ); }
 	$dates = bookacti_get_formatted_event_dates( $group_start, $group_end, false );
 	
 	$picked_events = bookacti_get_picked_events_availability( array( array( 'group_id' => 1, 'group_date' => '1992-12-26', 'events' => $events ) ) );
@@ -1520,8 +1524,10 @@ function bookacti_booking_group_quantity_can_be_changed( $bookings, $new_quantit
 	// Feedback the error code and message
 	$response = array( 'status' => 'failed', 'messages' => array() );
 	if( ! $is_qty_inf_to_avail ) {
+		/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 		$response[ 'messages' ][ 'qty_sup_to_avail' ] = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, 'booking-activities' ) ), $new_quantity, $title . ' (' . $dates . ')' )
-			. ' ' . sprintf( esc_html( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $is_active ? $params[ 'availability' ] + $quantity : $params[ 'availability' ], 'booking-activities' ) ), $is_active ? $params[ 'availability' ] + $quantity : $params[ 'availability' ] )
+			/* translators: %s is the number of available places */
+			. ' ' . sprintf( esc_html( _n( 'but only %s is available on this time slot.', 'but only %s are available on this time slot. ', $is_active ? $params[ 'availability' ] + $quantity : $params[ 'availability' ], 'booking-activities' ) ), $is_active ? $params[ 'availability' ] + $quantity : $params[ 'availability' ] )
 			. ' ' . esc_html__( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 		$response[ 'availability' ] = $params[ 'availability' ];
 	}
@@ -1535,10 +1541,11 @@ function bookacti_booking_group_quantity_can_be_changed( $bookings, $new_quantit
 			/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
 			$response[ 'messages' ][ 'qty_inf_to_min' ] .= ' ' . sprintf( esc_html__( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
 		}
-		/* translators: %1$s is a variable quantity. */
-		$response[ 'messages' ][ 'qty_inf_to_min' ] .= $min_quantity - $qty_already_booked_with_other_bookings > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %1$s.', 'booking-activities' ), $min_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
+		/* translators: %s = quantity (integer). */
+		$response[ 'messages' ][ 'qty_inf_to_min' ] .= $min_quantity - $qty_already_booked_with_other_bookings > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %s.', 'booking-activities' ), $min_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 	}
 	if( ! $is_qty_inf_to_max ) {
+		/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 		$response[ 'messages' ][ 'qty_sup_to_max' ] = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $new_quantity, 'booking-activities' ) ), $new_quantity, $title . ' (' . $dates . ')' );
 		if( $qty_already_booked_with_other_bookings ) {
 			/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
@@ -1547,8 +1554,8 @@ function bookacti_booking_group_quantity_can_be_changed( $bookings, $new_quantit
 			/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
 			$response[ 'messages' ][ 'qty_sup_to_max' ] .= ' ' . sprintf( esc_html__( 'but the maximum number of reservations allowed per user is %1$s.', 'booking-activities' ), $max_quantity );
 		}
-		/* translators: %1$s is a variable quantity. */
-		$response[ 'messages' ][ 'qty_sup_to_max' ] .= $max_quantity - $qty_already_booked_with_other_bookings > 0  ? ' ' . sprintf( esc_html__( 'Please choose another event or decrease the quantity to %1$s.', 'booking-activities' ), $max_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
+		/* translators: %s = quantity (integer). */
+		$response[ 'messages' ][ 'qty_sup_to_max' ] .= $max_quantity - $qty_already_booked_with_other_bookings > 0  ? ' ' . sprintf( esc_html__( 'Please choose another event or decrease the quantity to %s.', 'booking-activities' ), $max_quantity - $qty_already_booked_with_other_bookings ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 	}
 	if( ! $is_users_inf_to_max ) {
 		/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" has reached the maximum number of users allowed. */
@@ -1563,7 +1570,7 @@ function bookacti_booking_group_quantity_can_be_changed( $bookings, $new_quantit
 /**
  * Check if a booking group user can be changed
  * @since 1.9.0
- * @version 1.14.0
+ * @version 1.19.7
  * @param array|int $bookings
  * @param string $new_user_id Default to current user
  * @return array
@@ -1591,7 +1598,8 @@ function bookacti_booking_group_user_can_be_changed( $bookings, $new_user_id = '
 	}
 	
 	if( $new_user_id === 'current' ) { $new_user_id = $user_id; }
-	if( ! $title ) { $title = sprintf( esc_html__( 'Booking group #%d', 'booking-activities' ), $group_id ); }
+	/* translators: %s = Booking group ID (integer) */
+	if( ! $title ) { $title = sprintf( esc_html__( 'Booking group #%s', 'booking-activities' ), $group_id ); }
 	
 	$dates = bookacti_get_formatted_event_dates( $group_start, $group_end, false );
 	
@@ -2748,7 +2756,7 @@ function bookacti_get_selected_bookings_refund_actions( $selected_bookings, $is_
 /**
  * Get refund actions html
  * @since 1.16.0 (was bookacti_get_booking_refund_options_html)
- * @version 1.16.0
+ * @version 1.19.8
  * @param array $actions
  * @return string
  */
@@ -2768,6 +2776,7 @@ function bookacti_get_refund_actions_html( $actions = array() ) {
 			$warning = sprintf( 
 				/* translators: %1$s = Number of bookings compatible. %2$s = Total number of bookings. */
 				esc_html( _n( 'Only %1$s out of %2$s is compatible with this refund method.', 'Only %1$s out of %2$s are compatible with this refund method.', $compatible_nb, 'booking-activities' ) ), 
+				/* translators: %s is the number of bookings */
 				'<strong>' . sprintf( esc_html( _n( '%s booking', '%s bookings', $compatible_nb, 'booking-activities' ) ), $compatible_nb ) . '</strong>', 
 				$bookings_nb
 			);
@@ -2777,17 +2786,17 @@ function bookacti_get_refund_actions_html( $actions = array() ) {
 		?>
 			<div class='bookacti-refund-option' >
 				<div class='bookacti-refund-option-radio'>
-					<input type='radio' name='refund_action' value='<?php echo $action_id; ?>' id='bookacti-refund-action-<?php echo $action_id; ?>' class='bookacti-refund-action'/>
+					<input type='radio' name='refund_action' value='<?php echo esc_attr( $action_id ); ?>' id='<?php echo esc_attr( 'bookacti-refund-action-' . $action_id ); ?>' class='bookacti-refund-action'/>
 				</div>
 				<div class='bookacti-refund-option-text'>
-					<label class='bookacti-refund-option-label' for='bookacti-refund-action-<?php echo $action_id; ?>'>
+					<label class='bookacti-refund-option-label' for='<?php echo esc_attr( 'bookacti-refund-action-' . $action_id ); ?>'>
 						<span><?php echo esc_html( $action[ 'label' ] ); ?></span>
 						<span class='bookacti-refund-option-description'><?php echo esc_html( $action[ 'description' ] ); ?></span>
 					</label>
 					<?php if( $warning ) { ?>
 					<span class='bookacti-warning bookacti-refund-option-warning'>
 						<span class='dashicons dashicons-warning'></span>
-						<span><em><?php echo $warning ?></em></span>
+						<span><em><?php echo esc_html( $warning )?></em></span>
 					</span>
 					<?php } ?>
 				</div>
@@ -3326,7 +3335,7 @@ function bookacti_get_user_booking_list_items( $filters, $columns = array() ) {
 /**
  * Display a booking list
  * @since 1.7.6
- * @version 1.16.45
+ * @version 1.19.8
  * @param array $filters
  * @param array $columns
  * @param int $per_page
@@ -3354,9 +3363,9 @@ function bookacti_get_user_booking_list( $filters, $columns = array(), $per_page
 	
 	ob_start();
 	?>
-	<div id='bookacti-user-booking-list-<?php echo $bookacti_booking_list_count; ?>' class='bookacti-user-booking-list <?php echo empty( $booking_list_items ) ? 'bookacti-no-items' : '' ?>' data-user-id='<?php echo $filters[ 'user_id' ] ? $filters[ 'user_id' ] : ''; ?>' >
+	<div id='<?php echo esc_attr( 'bookacti-user-booking-list-' . $bookacti_booking_list_count ); ?>' class='bookacti-user-booking-list <?php echo empty( $booking_list_items ) ? 'bookacti-no-items' : '' ?>' data-user-id='<?php echo esc_attr( $filters[ 'user_id' ] ? $filters[ 'user_id' ] : '' ); ?>' >
 		<?php
-			echo bookacti_get_user_booking_list_table_html( $booking_list_items, $columns );
+			echo bookacti_get_user_booking_list_table_html( $booking_list_items, $columns ); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */
 		
 		if( $page_max > 1 ) { ?>
 		<div class='bookacti-user-booking-list-pagination'>
@@ -3372,7 +3381,7 @@ function bookacti_get_user_booking_list( $filters, $columns = array(), $per_page
 			}
 			?>
 			<span class='bookacti-user-booking-list-current-page'>
-				<span class='bookacti-user-booking-list-page-counter'><strong><?php echo $page_nb; ?></strong><span> / </span><em><?php echo $page_max; ?></em></span>
+				<span class='bookacti-user-booking-list-page-counter'><strong><?php echo esc_html( $page_nb ); ?></strong><span> / </span><em><?php echo esc_html( $page_max ); ?></em></span>
 				<span class='bookacti-user-booking-list-total-bookings'><?php /* translators: %s is the number of bookings */ echo esc_html( sprintf( _n( '%s booking', '%s bookings', $bookings_nb, 'booking-activities' ), $bookings_nb ) ); ?></span>
 			</span>
 			<?php
@@ -3433,7 +3442,7 @@ function bookacti_include_booking_dialogs( $context = 'front', $in_footer = true
 /**
  * Get the booking list table HTML
  * @since 1.8.0
- * @version 1.16.33
+ * @version 1.19.8
  * @param array $booking_items
  * @param array $columns
  * @return array
@@ -3449,9 +3458,9 @@ function bookacti_get_user_booking_list_table_html( $booking_items, $columns = a
 				$columns_labels = bookacti_get_user_booking_list_columns_labels();
 				foreach( $columns as $column_id ) {
 				?>
-					<th class='bookacti-column-<?php echo sanitize_title_with_dashes( $column_id ); ?>' >
-						<div class='bookacti-column-title-<?php echo $column_id; ?>' >
-							<?php echo ! empty( $columns_labels[ $column_id ] ) ? esc_html( $columns_labels[ $column_id ] ) : $column_id; ?>
+					<th class='<?php echo esc_attr( 'bookacti-column-' . $column_id ); ?>' >
+						<div class='<?php echo esc_attr( 'bookacti-column-title-' . $column_id ); ?>' >
+							<?php echo esc_html( ! empty( $columns_labels[ $column_id ] ) ? $columns_labels[ $column_id ] : $column_id ); ?>
 						</div>
 					</th>
 				<?php
@@ -3461,7 +3470,7 @@ function bookacti_get_user_booking_list_table_html( $booking_items, $columns = a
 		</thead>
 		<tbody>
 		<?php
-			echo bookacti_get_user_booking_list_rows( $booking_items, $columns );
+			echo bookacti_get_user_booking_list_rows( $booking_items, $columns ); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */
 		?>
 		</tbody>
 	</table>
@@ -3473,7 +3482,7 @@ function bookacti_get_user_booking_list_table_html( $booking_items, $columns = a
 /**
  * Display booking list rows
  * @since 1.7.6
- * @version 1.16.0
+ * @version 1.19.8
  * @param array $booking_list_items
  * @param array $columns
  * @return string
@@ -3494,16 +3503,17 @@ function bookacti_get_user_booking_list_rows( $booking_list_items, $columns = ar
 			</td>
 		</tr>
 	<?php
-	} 
+	}
 	
 	// Display rows
 	else {
 		foreach( $booking_list_items as $list_item ) {
 			$booking_type = ! empty( $list_item[ 'booking_type' ] ) && $list_item[ 'booking_type' ] === 'group' ? 'group' : 'single';
-			$tr_data  = ! empty( $list_item[ 'booking_id_raw' ] ) && $booking_type !== 'group' ? ' data-booking-id="' . $list_item[ 'booking_id_raw' ] . '"' : '';
-			$tr_data .= ! empty( $list_item[ 'booking_group_id_raw' ] ) ? ' data-booking-group-id="' . $list_item[ 'booking_group_id_raw' ] . '"' : '';
 		?>
-			<tr class='<?php echo ! empty( $list_item[ 'tr_class' ] ) ? $list_item[ 'tr_class' ] : ''; ?>' <?php echo $tr_data; ?>>
+			<tr class='<?php echo esc_attr( ! empty( $list_item[ 'tr_class' ] ) ? $list_item[ 'tr_class' ] : '' ); ?>' 
+			<?php echo ( ! empty( $list_item[ 'booking_id_raw' ] ) && $booking_type !== 'group' ? ' data-booking-id="' . esc_attr( $list_item[ 'booking_id_raw' ] ) . '"' : '' )
+					 . ( ! empty( $list_item[ 'booking_group_id_raw' ] ) ? ' data-booking-group-id="' . esc_attr( $list_item[ 'booking_group_id_raw' ] ) . '"' : '' ); ?>
+			>
 			<?php
 				foreach( $columns as $column_id ) {
 					$value        = isset( $list_item[ $column_id ] ) && ( is_string( $list_item[ $column_id ] ) || is_numeric( $list_item[ $column_id ] ) ) ? $list_item[ $column_id ] : '';
@@ -3511,9 +3521,9 @@ function bookacti_get_user_booking_list_rows( $booking_list_items, $columns = ar
 					$class_group  = $list_item[ 'booking_type' ] === 'group' ? 'bookacti-booking-group-' . $column_id : '';
 					$column_label = ! empty( $columns_labels[ $column_id ] ) ? $columns_labels[ $column_id ] : $column_id;
 				?>
-					<td data-column-id='<?php echo esc_attr( $column_id ); ?>' data-column-label='<?php echo esc_attr( $column_label ); ?>' class='bookacti-column-<?php echo $column_id . ' ' . $class_empty; ?>' >
-						<div class='bookacti-booking-<?php echo $column_id . ' ' . $class_group; ?>' >
-							<?php echo $value; ?>
+					<td data-column-id='<?php echo esc_attr( $column_id ); ?>' data-column-label='<?php echo esc_attr( $column_label ); ?>' class='<?php echo esc_attr( 'bookacti-column-' . $column_id . ' ' . $class_empty ); ?>'>
+						<div class='<?php echo esc_attr( 'bookacti-booking-' . $column_id . ' ' . $class_group ); ?>' >
+							<?php echo wp_kses_post( $value ); ?>
 						</div>
 					</td>
 				<?php

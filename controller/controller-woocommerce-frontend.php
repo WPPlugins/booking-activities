@@ -12,7 +12,7 @@ if( ! isset( $GLOBALS[ 'global_bookacti_wc' ] ) ) { $GLOBALS[ 'global_bookacti_w
 
 /**
  * Add woocommerce related translations
- * @version 1.16.9
+ * @version 1.19.7
  * @param array $translation_array
  * @param array $messages
  * @return array
@@ -26,7 +26,7 @@ function bookacti_woocommerce_translation_array( $translation_array, $messages )
 	$translation_array[ 'cart_item_expired' ]               = esc_html__( 'This item has expired.', 'booking-activities' );
 	$translation_array[ 'cart_item_pending' ]               = esc_html__( 'This item is pending payment.', 'booking-activities' );
 	$translation_array[ 'error_cart_expired' ]              = esc_html__( 'Your cart has expired.', 'booking-activities' );
-	$translation_array[ 'add_product_to_cart_button_text' ] = esc_html__( 'Add to cart', 'woocommerce' );
+	$translation_array[ 'add_product_to_cart_button_text' ] = esc_html__( 'Add to cart', 'woocommerce' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
 	$translation_array[ 'add_booking_to_cart_button_text' ] = ! empty( $messages[ 'booking_form_submit_button' ][ 'value' ] ) ? $messages[ 'booking_form_submit_button' ][ 'value' ] : esc_html__( 'Book', 'booking-activities' );
 	$translation_array[ 'price_format' ]                    = get_woocommerce_price_format();
 	$translation_array[ 'price_currency_symbol' ]           = get_woocommerce_currency_symbol();
@@ -266,7 +266,7 @@ add_action( 'woocommerce_before_single_product_summary', 'bookacti_move_add_to_c
 
 /**
  * Add booking forms to single product page (front-end)
- * @version 1.18.6
+ * @version 1.19.8
  * @global WC_Product $product
  */
 function bookacti_add_booking_system_in_single_product_page() {
@@ -338,7 +338,7 @@ function bookacti_add_booking_system_in_single_product_page() {
 	// Convert $form_atts array to inline attributes
 	$form_attributes_str = '';
 	foreach( $form_atts as $form_attribute_key => $form_attribute_value ) {
-		if( $form_attribute_value !== '' ) { $form_attributes_str .= $form_attribute_key . '="' . $form_attribute_value . '" '; }
+		if( $form_attribute_value !== '' ) { $form_attributes_str .= sanitize_title_with_dashes( $form_attribute_key ) . '="' . esc_attr( $form_attribute_value ) . '" '; }
 	}
 
 	// If no default variation are selected, or if it's not an activity, or if doesn't have a form bound
@@ -349,15 +349,15 @@ function bookacti_add_booking_system_in_single_product_page() {
 	}
 
 	?>
-	<div <?php echo $form_attributes_str; ?>>
+	<div <?php echo $form_attributes_str; /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */ ?>>
 		<?php 
 			$form_html = bookacti_display_form( $form_id, $form_atts[ 'id' ], 'wc_product_init', false ); 
-			echo $form_html;
+			echo $form_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			if( empty( $form_atts[ 'data-default-variation-id' ] ) && ! empty( $form_atts[ 'data-variation-id' ] ) ) {
 			?>
 				<script>
 					if( typeof bookacti.form_fields === 'undefined' ) { bookacti.form_fields = []; }
-					bookacti.form_fields[ '<?php echo $form_id; ?>' ] = <?php echo json_encode( $form_html ); ?>;
+					bookacti.form_fields[ '<?php echo intval( $form_id ); ?>' ] = <?php echo json_encode( $form_html ); ?>;
 				</script>
 			<?php
 			}
@@ -868,7 +868,7 @@ add_action( 'woocommerce_cart_emptied', 'bookacti_wc_clean_session_data' );
 
 /**
  * Add the timeout to cart and checkout
- * @version 1.9.0
+ * @version 1.19.8
  * @global WooCommerce $woocommerce
  */
 function bookacti_add_timeout_to_cart() { 
@@ -900,9 +900,8 @@ function bookacti_add_timeout_to_cart() {
 			$cart_expiration_dt = new DateTime( $cart_expiration_date );
 			$now_dt = new DateTime();
 			if( $cart_expiration_dt > $now_dt ) {
-				$container = '<div class="bookacti-cart-expiration-container woocommerce-info">' . bookacti_get_message( 'cart_countdown' ) . '</div>';
 				$countdown_html = '<span class="bookacti-countdown bookacti-cart-expiration" data-expiration-date="' . esc_attr( $cart_expiration_date ) . '" ></span>';
-				echo str_replace( '{countdown}', $countdown_html, $container );
+				echo '<div class="bookacti-cart-expiration-container woocommerce-info">' . str_replace( '{countdown}', $countdown_html, esc_html( bookacti_get_message( 'cart_countdown' ) ) ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 		}
 	} else {
@@ -934,7 +933,7 @@ add_filter( 'woocommerce_cart_item_remove_link', 'bookacti_add_timeout_to_cart_i
 
 /**
  * Delete cart items if they are expired
- * @version 1.16.30
+ * @version 1.19.7
  * @global WooCommerce $woocommerce
  */
 function bookacti_remove_expired_product_from_cart() {
@@ -1004,12 +1003,8 @@ function bookacti_remove_expired_product_from_cart() {
 	
 	// Display feedback to tell user that (part of) his cart has expired
 	if( $nb_deleted_cart_item > 0 ) {
-		/* translators: %d is a variable number of products */
-		$message = sprintf( esc_html( _n(
-			'%d product has expired and has been automatically removed from cart.', 
-			'%d products have expired and have been automatically removed from cart.', 
-			$nb_deleted_cart_item, 'booking-activities' )
-		), $nb_deleted_cart_item );
+		/* translators: %s is a number of products (integer). */
+		$message = sprintf( esc_html( _n( '%s product has expired and has been automatically removed from cart.', '%s products have expired and have been automatically removed from cart.', $nb_deleted_cart_item, 'booking-activities' ) ), $nb_deleted_cart_item );
 		if( ! wc_has_notice( $message, 'error' ) ) { wc_add_notice( $message, 'error' ); }
 	}
 }
@@ -1602,6 +1597,7 @@ add_filter( 'woocommerce_cart_item_name', 'bookacti_add_timeout_to_cart_item_in_
 /**
  * Cart item price display
  * @since 1.16.20 (was bookacti_wc_cart_item_price)
+ * @version 1.19.8
  * @param string $default_unit_price
  * @param array $cart_item
  * @param string $cart_item_key
@@ -1641,7 +1637,7 @@ function bookacti_wc_cart_item_price_html( $default_unit_price, $cart_item, $car
 	ob_start();
 	foreach( $subtotals as $key => $subtotal ) {
 		if( empty( $subtotal[ 'display_value' ] ) ) { continue; }
-		echo '<div class="bookacti-cart-item-price bookacti-cart-item-price-' . $key . '">' . $subtotal[ 'display_value' ] . '</div>';
+		echo '<div class="bookacti-cart-item-price ' . esc_attr( 'bookacti-cart-item-price-' . $key ) . '">' . wp_kses_post( $subtotal[ 'display_value' ] ) . '</div>';
 	}
 	
 	return ob_get_clean();
@@ -1652,7 +1648,7 @@ add_filter( 'woocommerce_cart_item_price', 'bookacti_wc_cart_item_price_html', 1
 /**
  * Cart item total price displayed in cart
  * @since 1.15.15
- * @version 1.16.0
+ * @version 1.19.8
  * @global WooCommerce $woocommerce
  * @param string $default_subtotal
  * @param array $cart_item
@@ -1695,7 +1691,7 @@ function bookacti_wc_cart_item_displayed_subtotals( $default_subtotal, $cart_ite
 	ob_start();
 	foreach( $subtotals as $key => $subtotal ) {
 		if( empty( $subtotal[ 'display_value' ] ) ) { continue; }
-		echo '<div class="bookacti-cart-item-subtotal bookacti-cart-item-subtotal-' . $key . '">' . $subtotal[ 'display_value' ] . '</div>';
+		echo '<div class="bookacti-cart-item-subtotal ' . esc_attr( 'bookacti-cart-item-subtotal-' . $key ) . '">' . wp_kses_post( $subtotal[ 'display_value' ] ) . '</div>';
 	}
 	
 	return ob_get_clean();
@@ -1706,7 +1702,7 @@ add_filter( 'woocommerce_cart_item_subtotal', 'bookacti_wc_cart_item_displayed_s
 /**
  * Check bookings availability before validating checkout in case that "in_cart" state is not active
  * @since 1.3.0
- * @version 1.16.18
+ * @version 1.19.7
  * @global WooCommerce $woocommerce
  * @param array $posted_data An array of posted data.
  * @param WP_Error $errors
@@ -1745,10 +1741,8 @@ function bookacti_availability_check_before_checkout( $posted_data, $errors = nu
 	
 	// Prevent checkout if a booking has been removed from cart
 	if( $nb_deleted_cart_item ) {
-		$expired_message = sprintf( esc_html( _n( 
-			'%d product has expired and has been automatically removed from cart.', 
-			'%d products have expired and have been automatically removed from cart.', 
-			$nb_deleted_cart_item, 'booking-activities' ) ), $nb_deleted_cart_item );
+		/* translators: %s is a number of products (integer). */
+		$expired_message = sprintf( esc_html( _n( '%s product has expired and has been automatically removed from cart.', '%s products have expired and have been automatically removed from cart.', $nb_deleted_cart_item, 'booking-activities' ) ), $nb_deleted_cart_item );
 		$errors->add( 'expired_booking', $expired_message );
 	}
 }
@@ -1835,7 +1829,7 @@ add_action( 'woocommerce_checkout_create_order', 'bookacti_wc_checkout_create_on
 /**
  * Check availability before paying for an order
  * @since 1.7.13
- * @version 1.16.45
+ * @version 1.19.7
  * @param WC_Order $order
  */
 function bookacti_availability_check_before_pay_action( $order ) {
@@ -1907,7 +1901,7 @@ function bookacti_availability_check_before_pay_action( $order ) {
 		}
 		
 		// Display default error message
-		wc_add_notice( esc_html__( 'Sorry, this order is invalid and cannot be paid for.', 'woocommerce' ), 'error' );
+		wc_add_notice( esc_html__( 'Sorry, this order is invalid and cannot be paid for.', 'woocommerce' ), 'error' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch
 		
 		// Refresh page
 		$checkout_url = $order->get_checkout_payment_url();
@@ -1921,7 +1915,7 @@ add_action( 'woocommerce_before_pay_action', 'bookacti_availability_check_before
 /**
  * Change order bookings status after the customer validates checkout
  * @since 1.16.0 (was bookacti_change_booking_state_after_checkout)
- * @version 1.16.48
+ * @version 1.19.8
  * @param int $order_id
  * @param array $posted_data
  * @param WC_Order $order
@@ -1946,7 +1940,13 @@ function bookacti_wc_checkout_order_processed_booking_status( $order_id, $posted
 						$last_booking     = end( $order_item_booking[ 'bookings' ] );
 						$first_booking    = reset( $order_item_booking[ 'bookings' ] );
 						$dates            = bookacti_get_formatted_event_dates( $first_booking->event_start, $last_booking->event_end, false );
-						$error_messages[] = sprintf( esc_html__( 'You have already purchased the booking #%1$s "%2$s" in the order #%3$s.', 'booking-activities' ), $order_item_booking[ 'id' ], $title ? apply_filters( 'bookacti_translate_text', $title ) . ' (' . $dates . ')' : $dates, $booking_order_id );
+						$error_messages[] = sprintf( 
+							/* translators: %1$s = the booking ID. %2$s = the event title and dates. %3$s = the order ID. */
+							esc_html__( 'You have already purchased the booking #%1$s "%2$s" in the order #%3$s.', 'booking-activities' ), 
+							$order_item_booking[ 'id' ], 
+							$title ? apply_filters( 'bookacti_translate_text', $title ) . ' (' . $dates . ')' : $dates, 
+							$booking_order_id
+						);
 						wc_delete_order_item( $item_id );
 					}
 				}
@@ -1954,7 +1954,7 @@ function bookacti_wc_checkout_order_processed_booking_status( $order_id, $posted
 		}
 	}
 	
-	if( $error_messages ) { throw new Exception( implode( '<br/>', $error_messages ) ); }
+	if( $error_messages ) { throw new Exception( wp_kses_post( implode( '<br/>', $error_messages ) ) ); }
 	if( $order->get_status() === 'failed' ) { return; }
 	
 	$needs_payment = WC()->cart->needs_payment();
@@ -2129,7 +2129,7 @@ add_filter( 'bookacti_user_booking_list_default_columns', 'bookacti_reorder_wooc
 /**
  * Add WC data to the user booking list
  * @since 1.7.12 (was bookacti_fill_wc_price_column_in_booking_list)
- * @version 1.16.24
+ * @version 1.19.7
  * @param array $booking_list_items
  * @param array $bookings
  * @param array $booking_groups
@@ -2244,6 +2244,7 @@ function bookacti_add_wc_data_to_user_booking_list_items( $booking_list_items, $
 				$coupon_class = is_wp_error( $coupon_valid ) ? 'bookacti-refund-coupon-not-valid bookacti-refund-coupon-error-' . esc_attr( $coupon_valid->get_error_code() ) : 'bookacti-refund-coupon-valid';
 				$coupon_error_label = is_wp_error( $coupon_valid ) ? $coupon_valid->get_error_message() : '';
 				
+				/* translators: %s is the coupon code used for the refund */
 				$coupon_label = sprintf( esc_html__( 'Refunded with coupon %s', 'booking-activities' ), '<span class="bookacti-refund-coupon-code ' . esc_attr( $coupon_class ) . '">' . strtoupper( $coupon_code ) . '</span>' );
 				$coupon_tip   = $coupon_error_label ? $coupon_label . '<br/>' . $coupon_error_label : $coupon_label;
 				$booking_list_items[ $booking_id ][ 'status' ] = '<span class="bookacti-booking-status bookacti-booking-status-refunded bookacti-converted-to-coupon bookacti-tip" data-booking-status="refunded" data-tip="' . esc_attr( $coupon_tip ) . '" aria-label="' . esc_attr( $coupon_tip ) . '">' . $coupon_label . '</span>';

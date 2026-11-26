@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * Get a booking system based on given parameters
- * @version 1.17.0
+ * @version 1.19.8
  * @param array $atts (see bookacti_format_booking_system_attributes())
  * @return string
  */
@@ -36,7 +36,7 @@ function bookacti_get_booking_system( $atts ) {
 		<script>
 			// Compatibility with Optimization plugins
 			if( typeof bookacti === 'undefined' ) { var bookacti = { booking_system:[] }; }
-			bookacti.booking_system[ '<?php echo $booking_system_data[ 'id' ]; ?>' ] = <?php echo json_encode( $public_booking_system_data ); ?>;
+			bookacti.booking_system[ '<?php echo esc_attr( $booking_system_data[ 'id' ] ); ?>' ] = <?php echo json_encode( $public_booking_system_data ); ?>;
 		</script>
 				
 		<div class='bookacti-booking-system-inputs'>
@@ -44,11 +44,11 @@ function bookacti_get_booking_system( $atts ) {
 				$i = 0;
 				foreach( $booking_system_data[ 'picked_events' ] as $picked_event ) {
 				?>
-					<input type='hidden' name='selected_events[<?php echo $i; ?>][group_id]' value='<?php echo esc_attr( $picked_event[ 'group_id' ] ); ?>'/>
-					<input type='hidden' name='selected_events[<?php echo $i; ?>][group_date]' value='<?php echo esc_attr( $picked_event[ 'group_date' ] ); ?>'/>
-					<input type='hidden' name='selected_events[<?php echo $i; ?>][id]' value='<?php echo esc_attr( $picked_event[ 'id' ] ); ?>'/>
-					<input type='hidden' name='selected_events[<?php echo $i; ?>][start]' value='<?php echo esc_attr( $picked_event[ 'start' ] ); ?>'/>
-					<input type='hidden' name='selected_events[<?php echo $i; ?>][end]' value='<?php echo esc_attr( $picked_event[ 'end' ] ); ?>'/>
+					<input type='hidden' name='selected_events[<?php echo esc_attr( $i ); ?>][group_id]' value='<?php echo esc_attr( $picked_event[ 'group_id' ] ); ?>'/>
+					<input type='hidden' name='selected_events[<?php echo esc_attr( $i ); ?>][group_date]' value='<?php echo esc_attr( $picked_event[ 'group_date' ] ); ?>'/>
+					<input type='hidden' name='selected_events[<?php echo esc_attr( $i ); ?>][id]' value='<?php echo esc_attr( $picked_event[ 'id' ] ); ?>'/>
+					<input type='hidden' name='selected_events[<?php echo esc_attr( $i ); ?>][start]' value='<?php echo esc_attr( $picked_event[ 'start' ] ); ?>'/>
+					<input type='hidden' name='selected_events[<?php echo esc_attr( $i ); ?>][end]' value='<?php echo esc_attr( $picked_event[ 'end' ] ); ?>'/>
 				<?php
 					++$i;
 				}
@@ -59,8 +59,8 @@ function bookacti_get_booking_system( $atts ) {
 		<?php do_action( 'bookacti_booking_system_container_before', $atts, $booking_system_data ); ?>
 		
 		<div id='<?php echo esc_attr( $booking_system_data[ 'id' ] ); ?>' class='bookacti-booking-system <?php echo esc_attr( $booking_system_data[ 'class' ] ); ?>'>
-			<?php echo bookacti_get_booking_method_html( $booking_system_data[ 'method' ], $booking_system_data ); 
-			if( $booking_system_data[ 'auto_load' ] ) { echo bookacti_get_loading_html(); } ?>
+			<?php echo bookacti_get_booking_method_html( $booking_system_data[ 'method' ], $booking_system_data ); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */
+			if( $booking_system_data[ 'auto_load' ] ) { echo bookacti_get_loading_html(); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */ } ?>
 		</div>
 		
 		<?php do_action( 'bookacti_after_booking_system', $atts, $booking_system_data ); ?>
@@ -82,7 +82,7 @@ function bookacti_get_booking_system( $atts ) {
 		
 		<?php do_action( 'bookacti_booking_system_container_after', $atts, $booking_system_data ); ?>
 	</div>
-	<div id='<?php echo $atts[ 'id' ] . '-dialogs'; ?>' class='bookacti-booking-system-dialogs'>
+	<div id='<?php echo esc_attr( $atts[ 'id' ] . '-dialogs' ); ?>' class='bookacti-booking-system-dialogs'>
 		<?php
 			bookacti_display_booking_system_dialogs( $booking_system_data[ 'id' ] );
 		?>
@@ -426,19 +426,19 @@ function bookacti_get_booking_system_data( $atts ) {
 /**
  * Display booking system dialogs
  * @since 1.5.0
- * @version 1.15.5
+ * @version 1.19.8
  * @param string $booking_system_id
  */
 function bookacti_display_booking_system_dialogs( $booking_system_id ) {
 ?>
 	<!-- Choose a group of events -->
-	<div id='<?php echo $booking_system_id . '-choose-group-of-events-dialog'; ?>' 
-		 data-booking-system-id='<?php echo $booking_system_id; ?>' 
+	<div id='<?php echo esc_attr( $booking_system_id . '-choose-group-of-events-dialog' ); ?>' 
+		 data-booking-system-id='<?php echo esc_attr( $booking_system_id ); ?>' 
 		 class='bookacti-backend-dialog bookacti-choose-group-of-events-dialog bookacti-booking-system-dialog' 
-		 title='<?php echo bookacti_get_message( 'choose_group_dialog_title' ); ?>' 
-		 style='display:none;' >
-		<?php echo bookacti_get_message( 'choose_group_dialog_content' ); ?>
-		<div id='<?php echo $booking_system_id . '-groups-of-events-list' ?>' class='bookacti-groups-of-events-list' ></div>
+		 title='<?php echo esc_attr( bookacti_get_message( 'choose_group_dialog_title' ) ); ?>' 
+		 style='display:none;'>
+		<?php echo wp_kses_post( bookacti_get_message( 'choose_group_dialog_content' ) ); ?>
+		<div id='<?php echo esc_attr( $booking_system_id . '-groups-of-events-list' ); ?>' class='bookacti-groups-of-events-list'></div>
 	</div>
 
 	<?php do_action( 'bookacti_display_booking_system_dialogs', $booking_system_id );
@@ -485,7 +485,7 @@ function bookacti_get_booking_method_html( $method, $booking_system_data = array
 /**
  * Retrieve Calendar booking system HTML to include in the booking system
  * @since 1.8.0 (was bookacti_retrieve_calendar_elements)
- * @version 1.17.0
+ * @version 1.19.8
  * @param array $booking_system_data
  * @return string
  */
@@ -495,7 +495,7 @@ function bookacti_get_calendar_html( $booking_system_data = array() ) {
 	ob_start();
 	?>
 		<div class='bookacti-calendar-title bookacti-booking-system-title <?php if( $hide_calendar ) { echo 'bookacti-hidden-field'; } ?>'>
-			<?php echo bookacti_get_message( 'calendar_title' ); ?>
+			<?php echo wp_kses_post( bookacti_get_message( 'calendar_title' ) ); ?>
 		</div>
 		<div class='bookacti-calendar <?php if( $hide_calendar ) { echo 'bookacti-hidden-field'; } ?>'></div>
 	<?php
@@ -1552,7 +1552,7 @@ function bookacti_get_fullcalendar_fields_default_data( $fields = array() ) {
 /**
  * Check picked event / group of events availability
  * @since 1.15.6 (was bookacti_validate_booking_form)
- * @version 1.16.45
+ * @version 1.19.7
  * @param array $picked_events formatted with bookacti_format_picked_events with $one_entry_per_group = false
  * @param array $args {
  *  @type int $quantity Desired number of bookings
@@ -1751,10 +1751,11 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 					/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or increase the quantity.' */
 					$message .= ' ' . sprintf( esc_html__( 'but the minimum number of reservations required per user is %1$s.', 'booking-activities' ), $min_quantity );
 				}
-				/* translators: %1$s is a variable quantity. */
-				$message .= $min_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %1$s.', 'booking-activities' ), $min_quantity - $quantity_already_booked ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
+				/* translators: %s = quantity (integer). */
+				$message .= $min_quantity - $quantity_already_booked > 0 ? ' ' . sprintf( esc_html__( 'Please choose another event or increase the quantity to %s.', 'booking-activities' ), $min_quantity - $quantity_already_booked ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 			} else if( ! $is_qty_inf_to_max ) {
 				$error = 'qty_sup_to_max';
+				/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 				$message = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $args[ 'quantity' ], 'booking-activities' ) ), $args[ 'quantity' ], $title . ' (' . $dates . ')' );
 				if( $quantity_already_booked ) {
 					/* translators: %1$s and %2$s are variable numbers of bookings, always >= 1. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
@@ -1763,16 +1764,18 @@ function bookacti_validate_picked_events( $picked_events, $args = array() ) {
 					/* translators: %1$s is a variable number of bookings. This sentence is preceded by : 'You want to make %1$s booking of "%2$s"' and followed by 'Please choose another event or decrease the quantity.' */
 					$message .= ' ' . sprintf( esc_html__( 'but the maximum number of reservations allowed per user is %1$s.', 'booking-activities' ), $max_quantity );
 				}
-				/* translators: %1$s is a variable quantity. */
-				$message .= $max_quantity - $quantity_already_booked > 0  ? ' ' . sprintf( esc_html__( 'Please choose another event or decrease the quantity to %1$s.', 'booking-activities' ), $max_quantity - $quantity_already_booked ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
+				/* translators: %s = quantity (integer). */
+				$message .= $max_quantity - $quantity_already_booked > 0  ? ' ' . sprintf( esc_html__( 'Please choose another event or decrease the quantity to %s.', 'booking-activities' ), $max_quantity - $quantity_already_booked ) : ' ' . esc_html__( 'Please choose another event.', 'booking-activities' );
 			} else if( ! $is_users_inf_to_max ) {
 				$error = 'users_sup_to_max';
 				/* translators: %s = The event title and dates. E.g.: The event "Basketball (Sep, 22nd - 3:00 PM to 6:00 PM)" has reached the maximum number of users allowed. */
 				$message = sprintf( esc_html__( 'The event "%s" has reached the maximum number of users allowed. Bookings from other users are no longer accepted. Please choose another event.', 'booking-activities' ), $title . ' (' . $dates . ')' );
 			} else if( ! $is_qty_inf_to_avail ) {
 				$error = 'qty_sup_to_avail';
+				/* translators: %1$s is a variable number of bookings, %2$s is the event title. */
 				$message = sprintf( esc_html( _n( 'You want to make %1$s booking of "%2$s"', 'You want to make %1$s bookings of "%2$s"', $args[ 'quantity' ], 'booking-activities' ) ), $args[ 'quantity' ], $title . ' (' . $dates . ')' )
-				         . ' ' . sprintf( esc_html( _n( 'but only %1$s is available on this time slot.', 'but only %1$s are available on this time slot. ', $availability, 'booking-activities' ) ), $availability )
+				         /* translators: %s is the number of available places */
+				         . ' ' . sprintf( esc_html( _n( 'but only %s is available on this time slot.', 'but only %s are available on this time slot. ', $availability, 'booking-activities' ) ), $availability )
 				         . ' ' . esc_html__( 'Please choose another event or decrease the quantity.', 'booking-activities' );
 			} else if( ! $has_allowed_roles ) {
 				$error = 'role_not_allowed';
@@ -3937,7 +3940,7 @@ function bookacti_is_date_in_days_off( $date, $days_off ) {
 /**
  * Build a user-friendly events list
  * @since 1.1.0
- * @version 1.14.0
+ * @version 1.19.7
  * @param array $booking_events
  * @param boolean $show_quantity
  * @return string
@@ -3949,8 +3952,8 @@ function bookacti_get_formatted_booking_events_list( $booking_events, $show_quan
 	$formatted_events = array();
 	foreach( $booking_events as $booking_event ) {
 		$formatted_events[] = array( 
-			/* translators: %d = the booking group ID */
-			'group_title' => ! empty( $booking_event->group_title ) ? apply_filters( 'bookacti_translate_text', $booking_event->group_title ) : ( isset( $booking_event->group_id ) ? sprintf( esc_html__( 'Booking group #%d', 'booking-activities' ), $booking_event->group_id ) : '' ),
+			/* translators: %s = Booking group ID (integer) */
+			'group_title' => ! empty( $booking_event->group_title ) ? apply_filters( 'bookacti_translate_text', $booking_event->group_title ) : ( isset( $booking_event->group_id ) ? sprintf( esc_html__( 'Booking group #%s', 'booking-activities' ), $booking_event->group_id ) : '' ),
 			'title'       => isset( $booking_event->title ) ? $booking_event->title : ( isset( $booking_event->event_title ) ? $booking_event->event_title : '' ),
 			'start'       => isset( $booking_event->start ) ? bookacti_sanitize_datetime( $booking_event->start ) : ( isset( $booking_event->event_start ) ? bookacti_sanitize_datetime( $booking_event->event_start ) : '' ),
 			'end'         => isset( $booking_event->end ) ? bookacti_sanitize_datetime( $booking_event->end ) : ( isset( $booking_event->event_end ) ? bookacti_sanitize_datetime( $booking_event->event_end ) : '' ),
@@ -4062,7 +4065,7 @@ function bookacti_get_formatted_event_dates( $start, $end, $html = true ) {
 /**
  * Build a user-friendly comma separated events list
  * @since 1.7.0
- * @version 1.14.0
+ * @version 1.19.7
  * @param array $booking_events
  * @param boolean $show_quantity
  * @return string
@@ -4073,8 +4076,9 @@ function bookacti_get_formatted_booking_events_list_raw( $booking_events, $show_
 	// Format $events
 	$formatted_events = array();
 	foreach( $booking_events as $booking_event ) {
-		$formatted_events[] = array( 
-			'group_title' => ! empty( $booking_event->group_title ) ? apply_filters( 'bookacti_translate_text', $booking_event->group_title ) : ( isset( $booking_event->group_id ) ? sprintf( esc_html__( 'Booking group #%d', 'booking-activities' ), $booking_event->group_id ) : '' ),
+		$formatted_events[] = array(
+			/* translators: %s = Booking group ID (integer) */
+			'group_title' => ! empty( $booking_event->group_title ) ? apply_filters( 'bookacti_translate_text', $booking_event->group_title ) : ( isset( $booking_event->group_id ) ? sprintf( esc_html__( 'Booking group #%s', 'booking-activities' ), $booking_event->group_id ) : '' ),
 			'title'       => isset( $booking_event->title )    ? $booking_event->title : ( isset( $booking_event->event_title ) ? $booking_event->event_title : '' ),
 			'start'       => isset( $booking_event->start )    ? bookacti_sanitize_datetime( $booking_event->start ) : ( isset( $booking_event->event_start ) ? bookacti_sanitize_datetime( $booking_event->event_start ) : '' ),
 			'end'         => isset( $booking_event->end )      ? bookacti_sanitize_datetime( $booking_event->end )   : ( isset( $booking_event->event_end ) ? bookacti_sanitize_datetime( $booking_event->event_end ) : '' ),
@@ -4197,7 +4201,7 @@ function bookacti_convert_events_to_ical( $events, $name = '', $description = ''
 /**
  * Generate a ICAL file of events according to booking system attributes
  * @since 1.6.0
- * @version 1.17.0
+ * @version 1.19.8
  * @param array $atts Booking system attributes
  * @param string $calname
  * @param string $caldesc
@@ -4260,7 +4264,7 @@ function bookacti_export_events_page( $atts, $calname = '', $caldesc = '', $sequ
 	header( 'Cache-Control: no-cache, must-revalidate' ); // HTTP/1.1
 	header( 'Expires: Sat, 26 Jul 1997 05:00:00 GMT' ); // Expired date to force third-party calendars to refresh soon
 	
-	echo bookacti_convert_events_to_ical( $events, $calname, $caldesc, $sequence );
+	echo bookacti_convert_events_to_ical( $events, $calname, $caldesc, $sequence ); /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */
 	
 	exit;
 }
